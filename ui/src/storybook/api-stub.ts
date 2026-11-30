@@ -16,6 +16,7 @@ import {
   fixtureInstallerErrorPlan,
   fixtureInstallerPlan,
   fixtureNetwork,
+  fixtureRetention,
   fixtureUpdateCheck,
   fixtureUpdateStatus,
 } from './fixtures'
@@ -83,6 +84,11 @@ export const api = {
   startWatcherSpace: noop,
   reconcileSpaces: noop,
   stopWatcher: noop,
+  // Read-only fixture so the Dormant projects section renders; saving still hits `noop`.
+  retention: async () => fixtureRetention,
+  setRetention: noop,
+  saveRetentionSettings: noop,
+  previewRetentionSweep: noop,
   indexProject: noop,
   setProjectLabel: noop,
   setProjectExcludes: noop,

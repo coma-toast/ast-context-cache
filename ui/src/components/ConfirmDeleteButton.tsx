@@ -3,11 +3,20 @@ import DeleteIcon from '@mui/icons-material/Delete'
 import { useEffect, useState } from 'react'
 
 const DISARM_AFTER_MS = 5000
+const CONFIRM_KEYS_HINT = 'Enter or Space to confirm · Esc to cancel'
+
+/** Label for the project delete actions: they remove everything, not just the index. */
+export const FULL_DELETE_LABEL = 'Delete project and its notes, memory and handoffs'
+
+/** Shown while a full project delete waits for its confirmation. */
+export const FULL_DELETE_CONFIRM =
+  'This cannot be undone. The index alone is dropped automatically when a project goes dormant or its folder disappears.'
 
 /**
  * Two-step delete without a second mouse trip: the first activation swaps in a focused
  * "Confirm" button, so Enter or Space confirms right away. Esc, moving focus elsewhere,
- * or waiting DISARM_AFTER_MS cancels.
+ * or waiting DISARM_AFTER_MS cancels. `confirmHint` is shown above the Confirm button, and `text`
+ * replaces the word "Delete" on the text variant.
  */
 export function ConfirmDeleteButton({
   label,
@@ -15,12 +24,16 @@ export function ConfirmDeleteButton({
   disabled,
   tooltip = 'Delete',
   variant = 'icon',
+  text = 'Delete',
+  confirmHint,
 }: {
   label: string
   onConfirm: () => void
   disabled?: boolean
   tooltip?: string
   variant?: 'icon' | 'text'
+  text?: string
+  confirmHint?: string
 }) {
   const [armed, setArmed] = useState(false)
 
@@ -36,7 +49,7 @@ export function ConfirmDeleteButton({
 
   if (armed) {
     return (
-      <Tooltip title="Enter or Space to confirm · Esc to cancel" open placement="top" arrow>
+      <Tooltip title={confirmHint ? `${confirmHint} ${CONFIRM_KEYS_HINT}` : CONFIRM_KEYS_HINT} open placement="top" arrow>
         <Button
           size="small"
           color="error"
@@ -66,7 +79,7 @@ export function ConfirmDeleteButton({
   if (variant === 'text') {
     return (
       <Button size="small" color="error" disabled={disabled} aria-label={`Delete ${label}`} onClick={() => setArmed(true)}>
-        Delete
+        {text}
       </Button>
     )
   }

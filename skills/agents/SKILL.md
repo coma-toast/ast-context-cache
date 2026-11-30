@@ -158,7 +158,7 @@ When working with this codebase, **always prefer MCP tools** over direct grep/re
 | `diff_impact` | Blast radius of a branch (`base_ref`...`head_ref`) or a GitHub PR (`pr`). |
 | `check_symbol_exists` | Whether a name is declared anywhere, with every declaring file and line. |
 | `check_deletion_safety` | Symbols a change removes: still referenced (unsafe) vs no callers (safe). |
-| `index_status` | Check if a project is indexed. Returns file/symbol counts. |
+| `index_status` | Check if a project is indexed. Returns file/symbol counts, its retention, last activity and days until dormant; `waking: true` after a dormant project was woken. |
 | `search_docs` | Search locally cached documentation (FTS). Try before WebFetch. |
 | `list_doc_sources` | List all tracked documentation sources (read-only). |
 | `retrieve` | RAG-style retrieval: hybrid search + reranking + context assembly (code + docs). |
@@ -176,6 +176,7 @@ When working with this codebase, **always prefer MCP tools** over direct grep/re
 |------|-------------|
 | `index_files` | Index a file or directory. Starts a file watcher for incremental re-indexing. |
 | `cache_summary` | Store a summary for a file/symbol for cheap future lookups. |
+| `set_project_retention` | Set a project's or space folder's retention: days, `never`, or `default`. Recorded with actor and time. |
 | `store_context` | Offload conversation/code notes before compaction; returns stable `ctx_*` refs. |
 | `edit_context` | Edit a stored note in place, keeping its `ctx_*` ref (`append`/`replace`/`delete`/`rewrite`/`revert`); reports `tokens_reclaimed`. |
 | `define_context_fn` / `apply_context_fn` | Define a named reusable transform and re-invoke it across notes or a session. Default off. |

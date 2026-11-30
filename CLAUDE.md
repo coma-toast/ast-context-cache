@@ -86,7 +86,7 @@ Never put credentials in a brief or scratchpad post. Full guide: [docs/handoff.m
 - **diff_impact** - Blast radius of a branch (`base_ref`...`head_ref`) or a GitHub PR by number (`pr`)
 - **check_symbol_exists** - Whether a name is declared anywhere, with every declaring file and line
 - **check_deletion_safety** - Symbols a change removes, split into still-referenced and safe
-- **index_status** - Check if a project is indexed
+- **index_status** - Check if a project is indexed; also shows its retention, last activity, days until dormant, and `waking` after a dormant project was woken
 - **search_docs** - Search cached library/framework documentation
 - **list_doc_sources** - List tracked documentation sources (core, read-only)
 - **retrieve** - RAG-style retrieval: hybrid search + reranking + context assembly (code + docs); optional `include_memory`
@@ -101,6 +101,7 @@ Never put credentials in a brief or scratchpad post. Full guide: [docs/handoff.m
 ## Extended
 - **index_files** - Index a file or directory (starts file watcher)
 - **cache_summary** - Cache summaries for future queries
+- **set_project_retention** - Set a project's (or a space folder's) retention: days, `never`, or `default`; recorded with actor and time. A dormant project lost only its index and wakes on its next tool call — [`docs/spaces-indexing.md`](docs/spaces-indexing.md#dormant-projects-and-retention)
 - **store_context** - Offload conversation/code notes with stable `ctx_*` refs before compaction; `kind=kv_repair`, `extract_memory`
 - **edit_context** - Rewrite a stored note in place keeping its ref (`append`/`replace`/`delete`/`rewrite`/`revert`); reports `tokens_reclaimed`, reversible via revisions — [`docs/context-edit.md`](docs/context-edit.md)
 - **define_context_fn / apply_context_fn / list_context_fns** - Define a named reusable context transform and re-invoke it across refs or a session; `tokens_reclaimed` per apply; default off — [`docs/context-fn.md`](docs/context-fn.md)

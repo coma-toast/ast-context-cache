@@ -109,7 +109,7 @@ When working with codebases that have an MCP server available, **always prefer M
 | `diff_impact` | Blast radius of a branch (`base_ref`...`head_ref`) or of a GitHub PR by number (`pr`, no checkout needed). |
 | `check_symbol_exists` | Is this name actually declared anywhere? Returns every file and line that declares it. |
 | `check_deletion_safety` | Symbols a change removes, split into still-referenced (unsafe) and no remaining callers (safe). |
-| `index_status` | Check if a project is indexed. Returns file/symbol counts. |
+| `index_status` | Check if a project is indexed. Returns file/symbol counts, plus `retention` (days or never, its source, last activity, `days_until_dormant`) and `waking` for a project; without `project_path`, `dormancy` lists dormant projects. |
 | `search_docs` | Search locally cached documentation (FTS). Try before WebFetch for library/framework docs. |
 | `list_doc_sources` | List all tracked documentation sources (read-only). |
 | `retrieve` | RAG-style retrieval: hybrid search + reranking + context assembly (code + docs). `format` assembles the context as `markdown`, `xml` or `json`; `output` picks the response format; optional `include_memory`, `include_chunks`. |
@@ -127,6 +127,7 @@ When working with codebases that have an MCP server available, **always prefer M
 |------|-------------|
 | `index_files` | Index a file or directory. Starts a file watcher for incremental re-indexing. Plain `.log` is not indexed unless enabled in dashboard settings; watcher ignore globs apply to paths that would otherwise be indexed as code. |
 | `cache_summary` | Store a summary for a file/symbol for cheap future lookups. |
+| `set_project_retention` | Set how long a project (or every checkout of a space folder) may go without activity before it goes dormant: days, `never`, or `default`. Recorded with actor and time; does not wake a dormant project. |
 | `store_context` | Offload arbitrary conversation/code notes before compaction; returns stable `ctx_*` refs. Supports `kind=kv_repair` and `extract_memory`. |
 | `edit_context` | Edit a stored note **in place**, keeping its `ctx_*` ref: `append`, `replace`, `delete`, `rewrite`, `revert`. Context-as-a-file; every edit is reversible — see [docs/context-edit.md](docs/context-edit.md). |
 | `define_context_fn` / `apply_context_fn` | Register and re-invoke a **named reusable transform** across notes or a whole session. Off by default (`feature_context_fn`) — see [docs/context-fn.md](docs/context-fn.md). |
@@ -179,7 +180,8 @@ Repo scripts: `{project}/scripts/code-mode/`. Manifest: [scripts/code-mode/READM
 7. **Optional filters** - On `get_context_capsule`, `search_semantic`, and `retrieve`, pass `path_prefix`, `language`, `kinds` / `kind`, and on `search_semantic` optional `doc_type` to narrow results
 8. **Supported languages** - Python, JavaScript/JSX, TypeScript/TSX, Go, Bash, Fish, YAML (see README for full list)
 9. **Pipeline stats** - `get_context_capsule` returns `pipeline` counts; `retrieve` stats include hybrid-stage counts and timings (see README / CLAUDE.md)
-10. **Indexing load** - Embeddings go through a bounded **queue** with workers (dashboard: embed queue / active). **Pin** heavy projects in Settings for priority embedding, no idle watcher stop, and warmer vector unload behavior
+10. **Dormant projects** - A project with no activity (file change or tool call) for its retention (14 days; 90 pinned; never for base clones) goes dormant: only its index is dropped, and notes, memory and handoffs stay. A tool call wakes it; the response then ends with a `[project_waking]` notice and results are partial until `index_status` stops reporting `waking`. Use `set_project_retention` to keep a project longer. See [docs/spaces-indexing.md](docs/spaces-indexing.md#dormant-projects-and-retention) and [GLOSSARY.md](GLOSSARY.md)
+11. **Indexing load** - Embeddings go through a bounded **queue** with workers (dashboard: embed queue / active). **Pin** heavy projects in Settings for priority embedding, no idle watcher stop, and warmer vector unload behavior
 
 ### Virtual context compaction
 

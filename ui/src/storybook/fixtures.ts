@@ -17,6 +17,7 @@ import type {
   MCPTier,
   MemoryData,
   NetworkState,
+  RetentionOverview,
   SettingsData,
   Stats,
   UpdateCheckResult,
@@ -1061,4 +1062,38 @@ export const fixtureUpdateStatus: UpdateStatus = {
   finished_at: '',
   from_version: '',
   to_version: '',
+}
+
+/**
+ * Dormant projects: report-only instance with the pinned default locked by its environment
+ * variable, one explicit and one space retention, a dormant project and a last sweep.
+ */
+export const fixtureRetention: RetentionOverview = {
+  settings: { enabled: false, retention_default: '30', retention_pinned: '90', retention_base_clone: 'never', base_clone_roots: ['/srv/clones'] },
+  env_locked: ['retention_pinned'],
+  projects: [
+    { project_path: '/home/demo/spaces/ai-auth/api', retention: '14', source: 'space', source_path: '/home/demo/spaces/ai-auth', dormant: false, last_activity: '2026-11-28T15:04:00Z', days_until_dormant: 12, files: 420, symbols: 9100 },
+    { project_path: '/home/demo/git/api', retention: 'never', source: 'base_clone', base_clone: true, dormant: false, last_activity: '2026-10-02T09:00:00Z', last_activity_estimated: true, files: 418, symbols: 9050 },
+    { project_path: '/home/demo/work/billing', retention: '60', source: 'explicit', set_by: 'demo', set_via: 'cli', set_at: '2026-11-12T10:00:00Z', dormant: false, last_activity: '2026-11-20T11:30:00Z', days_until_dormant: 50, files: 96, symbols: 1800 },
+  ],
+  dormant: [
+    { project_path: '/home/demo/spaces/ai-old/web', retention: '30', source: 'default', dormant: true, dormant_since: '2026-11-21T03:00:00Z' },
+  ],
+  events: [
+    { id: 2, project_path: '/home/demo/work/billing', event: 'retention_set', detail: '60', actor: 'demo', via: 'cli', at: '2026-11-12T10:00:00Z' },
+    { id: 1, project_path: '/home/demo/spaces/ai-old/web', event: 'went_dormant', detail: 'idle 31 days', at: '2026-11-21T03:00:00Z' },
+  ],
+  report: {
+    at: '2026-11-29T03:00:00Z',
+    enabled: false,
+    dry_run: false,
+    checked: 3,
+    would_go_dormant: 1,
+    went_dormant: 0,
+    skipped: 1,
+    candidates: [
+      { project_path: '/home/demo/spaces/ai-stale/web', retention: '30', source: 'default', dormant: false, idle_days: 41, outcome: 'would_go_dormant' },
+      { project_path: '/home/demo/git/web', retention: '30', source: 'default', dormant: false, idle_days: 35, outcome: 'kept_as_copy_source', reason: 'a space copies from it' },
+    ],
+  },
 }

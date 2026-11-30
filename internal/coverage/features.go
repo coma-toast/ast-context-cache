@@ -26,7 +26,7 @@ var Features = []Feature{
 	{Name: "handoff", Label: "Handoff", Tools: []string{"handoff", "open_handoff", "scratchpad"}},
 	{Name: "context_fn", Label: "Context functions", Tools: []string{"define_context_fn", "apply_context_fn", "list_context_fns"}},
 	{Name: "analysis", Label: "Code analysis", Tools: []string{"analyze_dead_code", "analyze_complexity"}},
-	{Name: "index", Label: "Indexing", Tools: []string{"index_files", "index_status", "cache_summary"}},
+	{Name: "index", Label: "Indexing", Tools: []string{"index_files", "index_status", "cache_summary", "set_project_retention"}},
 }
 
 // internalTools are query-log rows that are not agent tool calls.

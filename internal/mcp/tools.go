@@ -175,7 +175,7 @@ func GetTools() []Tool {
 		},
 		{
 			Name:        "index_status",
-			Description: "Get statistics about indexed symbols in a project. Returns own and linked subproject counts when container links exist. resources reports the server's open file descriptors against its limit (level ok|warning|critical) and the file-watcher backend; watcher shows this project's watcher, or blocked_reason when the path is a container of projects (e.g. ~/spaces) that is never watched. index_jobs lists recent directory index_files jobs (newest first: job_id, status queued|running|completed|failed, files_done, symbols_indexed, elapsed_ms, error); indexing: true while one is active. disk_pressure appears when the data volume is low on free space (embedding throttled or paused).",
+			Description: "Get statistics about indexed symbols in a project. Returns own and linked subproject counts when container links exist. retention shows the project's retention (days or never), its source (default, pinned, base_clone, space, explicit, with who set it), last activity and days_until_dormant; waking: true while a project that was dormant is re-indexing. Without project_path, dormancy lists the instance settings and every dormant project. resources reports the server's open file descriptors against its limit (level ok|warning|critical) and the file-watcher backend; watcher shows this project's watcher, or blocked_reason when the path is a container of projects (e.g. ~/spaces) that is never watched. index_jobs lists recent directory index_files jobs (newest first: job_id, status queued|running|completed|failed, files_done, symbols_indexed, elapsed_ms, error); indexing: true while one is active. disk_pressure appears when the data volume is low on free space (embedding throttled or paused).",
 			InputSchema: map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{
@@ -185,6 +185,7 @@ func GetTools() []Tool {
 			Tier:     TierCore,
 			ReadOnly: true,
 		},
+		setRetentionToolDef(),
 		{
 			Name:        "get_impact_graph",
 			Description: "Find the blast radius of a symbol. Returns files that import or depend on the given symbol, enabling impact analysis before making changes. Call this before changing or deleting an exported symbol. Requires project to be indexed first.",
