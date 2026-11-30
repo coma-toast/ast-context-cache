@@ -412,7 +412,7 @@ const [renaming, setRenaming] = useState<Record<string, string>>({})
                       Excludes{projectExcludes(p.Path).length > 0 ? ` (${projectExcludes(p.Path).length})` : ''}
                     </Button>
                     <Button size="small" color="warning" disabled={!!pendingPaths[p.Path]} onClick={() => {
-                      if (!confirm(`Reset ${p.Label}? This wipes and re-indexes all its data.`)) return
+                      if (!confirm(`Reset ${p.Label}? This drops its index so it is rebuilt from disk. Its notes, memory and handoffs are kept.`)) return
                       void withPending(p.Path, async () => {
                         try {
                           await api.resetProject(p.Path)

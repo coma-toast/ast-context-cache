@@ -178,4 +178,4 @@ Every retention change, and each time a project went dormant or woke, is kept in
 
 The deleted-project sweep (every 5 minutes, after 3 consecutive misses), the dashboard's **Prune** and the Spaces card's **Refresh** drop only the index of a project whose folder is gone. Its notes, structured memory, context functions and handoffs stay and follow their own expiry. Older versions deleted them too, pinned or not.
 
-The full delete (index plus notes, memory, context functions, handoffs, usage history, pin and retention) is only reachable from the dashboard's explicit **Delete project and its notes, memory and handoffs** action.
+The full delete (index plus notes, memory, context functions, handoffs, usage history, pin and retention) is only reachable from the dashboard's explicit **Delete project and its notes, memory and handoffs** action. **Reset project** drops the index so it is rebuilt from disk, and keeps everything saved.
