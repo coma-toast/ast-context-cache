@@ -5,6 +5,7 @@ import { EmbedQueueSettingsSection } from '../components/EmbedQueueSettingsSecti
 import { FeaturesSection } from '../components/FeaturesSection'
 import { HandoffSettingsSection } from '../components/HandoffSettingsSection'
 import { NetworkAccessSection } from '../components/NetworkAccessSection'
+import { DormantProjectsSection } from '../components/RetentionSection'
 import { fixtureIndexHealth, fixtureMcpTier, fixtureSettings } from '../storybook/fixtures'
 
 const meta: Meta = {
@@ -55,6 +56,15 @@ export const EmbedQueue: Story = {
   render: () => (
     <StoryFrame>
       <EmbedQueueSettingsSection data={fixtureSettings} indexHealth={fixtureIndexHealth} />
+    </StoryFrame>
+  ),
+}
+
+/** Dormant projects card: report-only, pinned default locked by its environment variable, last sweep shown. */
+export const DormantProjects: Story = {
+  render: () => (
+    <StoryFrame>
+      <DormantProjectsSection />
     </StoryFrame>
   ),
 }
