@@ -362,7 +362,8 @@ func handleReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectPath = watcher.NormalizeProjectPath(projectPath)
-	if err := purge.ProjectData(projectPath); err != nil {
+	// Reset rebuilds the index; it is not a delete. Notes, memory and handoffs stay.
+	if err := purge.IndexOnly(projectPath); err != nil {
 		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
@@ -1039,7 +1040,8 @@ func handleResetProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectPath = watcher.NormalizeProjectPath(projectPath)
-	if err := purge.ProjectData(projectPath); err != nil {
+	// Reset rebuilds the index; it is not a delete. Notes, memory and handoffs stay.
+	if err := purge.IndexOnly(projectPath); err != nil {
 		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}

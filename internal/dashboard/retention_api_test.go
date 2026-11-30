@@ -272,3 +272,23 @@ func TestMissingFolderActionsKeepNotesAndFullDeleteStillDeletes(t *testing.T) {
 	_, saved = projectRows(t, inSpace)
 	assert.Equal(t, 2, saved)
 }
+
+// Reset rebuilds a project's index. It is not a delete: what was saved stays.
+func TestResetProjectKeepsNotesAndMemory(t *testing.T) {
+	_, project := retentionAPI(t, 1)
+	for _, c := range []struct {
+		handler http.HandlerFunc
+		target  string
+	}{{handleResetProject, "/api/reset-project"}, {handleReset, "/api/reset"}} {
+		seedSymbol := func() {
+			_, err := db.IndexDB.Exec(`INSERT INTO symbols (name, kind, file, start_line, end_line, project_path) VALUES ('Again','function',?,1,1,?)`, filepath.Join(project, "main.go"), project)
+			require.NoError(t, err)
+		}
+		seedSymbol()
+		code, out := callJSON(t, c.handler, http.MethodPost, c.target, `{"project_path":"`+project+`"}`)
+		require.Equal(t, http.StatusOK, code, out)
+		symbols, saved := projectRows(t, project)
+		assert.Equal(t, 0, symbols, c.target)
+		assert.Equal(t, 2, saved, "%s must keep the note and the memory", c.target)
+	}
+}
