@@ -43,24 +43,27 @@ func StartDeletedProjectSweep() {
 	}()
 }
 
-// SweepDeletedProjects purges every known project whose directory has been
-// missing for missesBeforePurge consecutive sweeps. Returns the paths purged.
+// SweepDeletedProjects drops the index of every known project whose directory has
+// been missing for missesBeforePurge consecutive sweeps. Returns the paths swept.
 //
-// Pinned projects are not exempt: pinning protects a project from being evicted
-// while it is in use, and there is nothing left to protect once the directory is
-// gone.
+// Only the index goes (IndexOnly): notes, structured memory and handoffs recorded
+// under the path stay and follow their own expiry, because agent spaces are
+// retired constantly and their saved context must outlive them.
+//
+// Pinned projects are not exempt: there is no index worth keeping once the
+// directory is gone. The pin itself is kept.
 func SweepDeletedProjects() []string {
 	return purgePaths(recordScan(KnownProjectPaths(), dirExists))
 }
 
-// SweepDeletedProjectsNow purges every known project whose directory is missing right
+// SweepDeletedProjectsNow drops the index (IndexOnly) of every known project whose directory is missing right
 // now, skipping the consecutive-miss debounce SweepDeletedProjects applies for the
 // unattended background ticker (which exists so a momentarily unmounted volume or a
 // wtg operation mid-flight doesn't look like a deletion). An explicit, user-initiated
 // cleanup — the Prune action — doesn't need that caution: clicking it is itself the
 // confirmation that "gone right now" means gone, and spaces that are created and
 // destroyed frequently shouldn't have to wait out up to three 5-minute ticks before
-// their data is reclaimed. Returns the paths purged.
+// their index is reclaimed. Returns the paths swept.
 func SweepDeletedProjectsNow() []string {
 	return sweepMissingNow(KnownProjectPaths())
 }
@@ -70,8 +73,8 @@ func SweepDeletedProjectsNow() []string {
 // card "Refresh" button to reconcile ast-context-cache's indexed projects
 // against what's actually still on disk. Spaces are created and destroyed
 // constantly (see package doc), so a project no longer on disk under the
-// spaces root needs no confirmation: "gone" is unambiguous. Returns the
-// paths purged.
+// spaces root needs no confirmation: "gone" is unambiguous. Like the other
+// sweeps it drops the index only. Returns the paths swept.
 func SweepDeletedSpaceProjectsNow() []string {
 	root := projectmeta.SpacesRoot()
 	if root == "" {
@@ -105,15 +108,18 @@ func sweepMissingNow(paths []string) []string {
 	return purged
 }
 
+// purgePaths drops the index of each missing project. It is index-only: see the
+// package doc. Links to and from the path go too, because a stale link row can
+// stop a new project at the same path from being linked.
 func purgePaths(due []string) []string {
 	var purged []string
 	for _, p := range due {
-		watcher.DeleteWatcher(p)
-		if err := ProjectData(p); err != nil {
-			logger.Warn("Failed to purge deleted project", "project_path", p, "error", err)
+		if err := IndexOnly(p); err != nil {
+			logger.Warn("Failed to drop index for deleted project", "project_path", p, "error", err)
 			continue
 		}
-		logger.Info("Purged data for deleted project", "project_path", p)
+		projectlinks.RemoveLinksForPath(p)
+		logger.Info("Dropped index for deleted project; notes, memory and handoffs kept", "project_path", p)
 		purged = append(purged, p)
 	}
 	if len(purged) > 0 {

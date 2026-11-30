@@ -72,6 +72,7 @@ func Init() error {
 	defer syncPoolsOpen()
 	// A previous Init's batchers read DB; stop them before it's reassigned.
 	stopWriteBatchers()
+	resetProjectLifecycleCache()
 	var err error
 	IndexDB, err = openPool(idxPath)
 	if err != nil {

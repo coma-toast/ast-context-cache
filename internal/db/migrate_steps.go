@@ -151,4 +151,7 @@ var usageSteps = []schemaStep{
 	{version: 2, name: "queries_estimate_method", run: execSteps(addQueriesEstimateMethodColumn)},
 	{version: 3, name: "queries_ledgers", run: execSteps(addQueriesConservativeBaselineColumn, addQueriesLedgerColumn)},
 	{version: 4, name: "host_usage", run: execSteps(createHostUsageOffsetsTable, createHostUsageDailyTable)},
+	{version: 5, name: "project_lifecycle", run: execSteps(
+		createProjectLifecycleTable, createProjectLifecycleEventsTable, createProjectLifecycleEventsIndex,
+	)},
 }

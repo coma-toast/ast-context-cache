@@ -31,6 +31,7 @@ func InitUsage() error {
 		return fmtOpenErr("usage", usePath, err)
 	}
 	DB = conn
+	resetProjectLifecycleCache()
 	initUsageSchema(DB)
 	syncPoolsOpen()
 	return migrateDB(usePath, "usage", usageSteps)
