@@ -74,37 +74,45 @@ type IndexHealth struct {
 	EmbedAuxBackend          string
 	EmbedAuxModel            string
 	EmbedAuxEnabled          bool
-	EmbedComplete            int64
-	EmbedThroughput          int64
-	PinnedCount              int
-	FilteredProject          string
-	EmbedBackend             string
-	EmbedModel               string
-	EmbedRuntime             string
-	EmbedEndpoint            string
-	EmbedDim                 int
-	EmbedderState            string
-	EmbedderError            string
-	EmbedLoaded              bool
-	EmbedRecent              []EmbedActivityItem
-	EmbedInProgress          []EmbedActivityItem
-	EmbedConfiguredBackend   string
-	EmbedConfiguredModel     string
-	EmbedInSync              bool
-	WALMaintenanceActive     bool
-	WALMaintenancePhase      string
-	WALMaintenanceMode       string
-	WALMaintenanceReason     string
-	WALMaintenanceStarted    time.Time
-	WALWalStartBytes         int64
-	WALWalCurrentBytes       int64
-	WALBusyStreak            int32
-	WALInFlight              int64
-	WALLastBusy              int
-	WALPressure              string
-	DriveDisconnected        bool
-	DriveDisconnectedPath    string
-	LastAutoRecoverUnix      int64
+	// EmbedAuxLocal is true when catch-up embeds on this machine (onnx); EmbedAuxDevice names
+	// the hardware (Neural Engine, GPU, CPU, ...) or the remote backend.
+	EmbedAuxLocal          bool
+	EmbedAuxDevice         string
+	EmbedAuxLoaded         bool   // a local ONNX session is open right now
+	EmbedAuxLoading        bool   // a local ONNX session is being opened
+	EmbedAuxLoadedDevice   string // device of the open session (after any CPU fallback)
+	EmbedAuxSharesPrimary  bool   // aux workers reuse the primary embedder
+	EmbedComplete          int64
+	EmbedThroughput        int64
+	PinnedCount            int
+	FilteredProject        string
+	EmbedBackend           string
+	EmbedModel             string
+	EmbedRuntime           string
+	EmbedEndpoint          string
+	EmbedDim               int
+	EmbedderState          string
+	EmbedderError          string
+	EmbedLoaded            bool
+	EmbedRecent            []EmbedActivityItem
+	EmbedInProgress        []EmbedActivityItem
+	EmbedConfiguredBackend string
+	EmbedConfiguredModel   string
+	EmbedInSync            bool
+	WALMaintenanceActive   bool
+	WALMaintenancePhase    string
+	WALMaintenanceMode     string
+	WALMaintenanceReason   string
+	WALMaintenanceStarted  time.Time
+	WALWalStartBytes       int64
+	WALWalCurrentBytes     int64
+	WALBusyStreak          int32
+	WALInFlight            int64
+	WALLastBusy            int
+	WALPressure            string
+	DriveDisconnected      bool
+	DriveDisconnectedPath  string
+	LastAutoRecoverUnix    int64
 	// Disks are the disk card's per-disk rows; today only host disks from smartctl_exporter.
 	Disks []sys.DiskInfo
 	// HostDiskURLSet: host_disk_health_url is set. HostDiskError is why the latest poll failed

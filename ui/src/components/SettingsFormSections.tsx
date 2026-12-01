@@ -155,6 +155,18 @@ export const PerformanceSection = ({ data }: { data: SettingsData }) => {
                 ['docker', 'docker (DMR)'],
               ]}
             />
+            {draft.value('EMBED_AUX_BACKEND') === 'onnx' && (data.OnnxProviderOptions?.length ?? 0) > 0 && (
+              <DraftSelect
+                draft={draft}
+                k="EMBED_AUX_ONNX_PROVIDER"
+                label="Aux local device"
+                minWidth={200}
+                options={[
+                  ['inherit', 'Same as primary'],
+                  ...(data.OnnxProviderOptions ?? []).map((o): [string, string] => [o.value, o.label]),
+                ]}
+              />
+            )}
           </>
         )}
         {data.EmbedProbeIntervalSec != null && (
@@ -168,7 +180,9 @@ export const PerformanceSection = ({ data }: { data: SettingsData }) => {
         )}
       </Stack>
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
-        Aux controls appear on the embeddings card when the aux backend differs from the primary backend.
+        Aux controls appear on the embeddings card when the aux backend differs from the primary backend. A local
+        (onnx) aux model loads only when an aux worker picks up a job and unloads after the idle timeout, so 0 aux
+        workers means nothing embeds on this machine.
       </Typography>
     </DraftCard>
   )

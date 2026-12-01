@@ -63,6 +63,11 @@ type SettingsData struct {
 	EmbedAuxWorkerMax        int
 	EmbedAuxWorkers          int
 	EmbedAuxBackend          string
+	// EmbedAuxOnnxProvider is EMBED_AUX_ONNX_PROVIDER ("" = same as EMBED_ONNX_PROVIDER);
+	// OnnxProviderOptions are the providers this host offers (Neural Engine only on Apple Silicon).
+	EmbedAuxOnnxProvider  string
+	OnnxProviderOptions   []embedder.ONNXProviderOption
+	NeuralEngineAvailable bool
 	// AuxAvailable is false when the aux backend is onnx and ONNX Runtime can't load; the
 	// dashboard then hides the aux controls and offers the managed install.
 	AuxAvailable         bool

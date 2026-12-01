@@ -884,6 +884,8 @@ func embedAuxWorkersSnapshot() map[string]interface{} {
 		"backend":           backend,
 		"model":             model,
 		"enabled":           backend != "" && !embedder.AuxSharesPrimary(),
+		"active":            embedqueue.Snapshot().InFlightAux,
+		"location":          embedder.CurrentAuxStatus(),
 	}
 }
 
@@ -997,6 +999,7 @@ func settingsWithDefaults() map[string]string {
 		"embed_aux_worker_max":           strconv.Itoa(embedqueue.DefaultAuxMaxWorkers),
 		"EMBED_AUX_WORKERS":              "0",
 		"EMBED_AUX_BACKEND":              "onnx",
+		embedder.AuxONNXProviderSetting:  "",
 		embedder.ProbeIntervalSettingKey: "10",
 		"dashboard_log_tail_lines":       "200",
 		"dashboard_log_line_chars":       "500",

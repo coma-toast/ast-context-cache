@@ -46,6 +46,15 @@ var listSettingKeys = map[string]bool{"watcher_ignore_globs": true, "project_exc
 // embedBackends are the EMBED_BACKEND / EMBED_AUX_BACKEND values the embedder can build.
 var embedBackends = []string{"onnx", "http", "ollama", "openai", "docker"}
 
+// onnxProviderValues lists the ONNX provider values this host offers.
+func onnxProviderValues() []string {
+	var out []string
+	for _, o := range embedder.ONNXProviderOptions() {
+		out = append(out, o.Value)
+	}
+	return out
+}
+
 // reloadEmbedder rebuilds the embedder from the stored settings; tests swap it to count reloads.
 var reloadEmbedder = embedder.Reload
 
@@ -186,6 +195,15 @@ func validateSetting(key, value string, view settingsView) (string, error) {
 		return parseIntSetting(value, 5, 600, key+" must be 5–600")
 	case key == hostdisk.SettingKey:
 		return hostdisk.ValidateSetting(value)
+	case key == embedder.AuxONNXProviderSetting:
+		v := strings.ToLower(strings.TrimSpace(value))
+		if v == "inherit" {
+			v = "" // the dashboard's "same as primary" choice
+		}
+		if !embedder.ValidONNXProviderSetting(v) {
+			return "", errs.NewCode(errs.CodeInvalidInput, key+" must be empty (inherit) or one of "+strings.Join(onnxProviderValues(), ", "))
+		}
+		return v, nil
 	case key == "EMBED_BACKEND" || key == "EMBED_AUX_BACKEND":
 		v := normalizeEmbedBackendValue(value)
 		if v != "" && !slices.Contains(embedBackends, components.EmbedBackendUI(v)) {
@@ -353,7 +371,7 @@ func applySettingSideEffects(key, value string) error {
 		if _, err := embedqueue.SetAuxWorkerCount(n); err != nil {
 			logger.Warn("Failed to set aux embed workers", "workers", n, "error", err)
 		}
-	case "EMBED_AUX_BACKEND":
+	case "EMBED_AUX_BACKEND", embedder.AuxONNXProviderSetting:
 		if !embedder.AuxRuntimeReady() {
 			return nil
 		}
@@ -373,7 +391,7 @@ func applySettingSideEffects(key, value string) error {
 func settingNotifyMask(key string) realtime.Reason {
 	switch {
 	case embedder.IsSettingKey(key), key == "idle_unload_minutes", key == "embed_worker_max", key == "embed_aux_worker_max",
-		key == "EMBED_AUX_WORKERS", key == "EMBED_AUX_BACKEND", key == embedder.ProbeIntervalSettingKey:
+		key == "EMBED_AUX_WORKERS", key == "EMBED_AUX_BACKEND", key == embedder.AuxONNXProviderSetting, key == embedder.ProbeIntervalSettingKey:
 		return realtime.IndexHealth | realtime.HealthBar
 	case key == "project_exclude_paths", key == hostdisk.SettingKey:
 		return realtime.IndexHealth

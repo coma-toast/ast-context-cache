@@ -99,6 +99,9 @@ func buildSettingsData(opts settingsBuildOpts) components.SettingsData {
 	if data.EmbedAuxBackend == "" {
 		data.EmbedAuxBackend = "onnx"
 	}
+	data.EmbedAuxOnnxProvider = strings.ToLower(strings.TrimSpace(db.GetSetting(embedder.AuxONNXProviderSetting, "")))
+	data.OnnxProviderOptions = embedder.ONNXProviderOptions()
+	data.NeuralEngineAvailable = embedder.NeuralEngineAvailable()
 	data.EmbedProbeIntervalSec = int(embedder.ProbeInterval().Seconds())
 	data.EmbedQueueCaps = embedqueue.QueueCapStates()
 	data.HandoffLimits, data.HandoffEnvLocked = handoff.LoadLimits(), handoffEnvLocked()

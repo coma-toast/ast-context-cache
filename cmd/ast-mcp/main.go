@@ -566,7 +566,31 @@ func buildHealthPayload() map[string]interface{} {
 		"search_nudge": flags.Enabled(flags.KeySearchNudge),
 	}
 	addORTHealth(payload, embedder.ONNXRuntimeStatus(), embedder.AuxBackend())
+	payload["aux"] = auxHealth()
 	return payload
+}
+
+// auxHealth reports where catch-up embedding runs and what it is doing, so "is anything
+// embedding on this machine?" is answerable from /health alone.
+func auxHealth() map[string]interface{} {
+	st := embedder.CurrentAuxStatus()
+	snap := embedqueue.Snapshot()
+	return map[string]interface{}{
+		"backend":          st.Backend,
+		"model":            st.Model,
+		"local":            st.Local,
+		"shares_primary":   st.SharesPrimary,
+		"provider":         st.Provider,
+		"provider_setting": st.ProviderSet,
+		"device":           st.Device,
+		"loaded":           st.Loaded,
+		"loading":          st.Loading,
+		"loaded_provider":  st.LoadedProvider,
+		"workers":          embedqueue.AuxWorkerTarget(),
+		"workers_live":     embedqueue.AuxWorkerLive(),
+		"active":           snap.InFlightAux,
+		"running_locally":  st.Local && snap.InFlightAux > 0,
+	}
 }
 
 // addORTHealth adds the ONNX Runtime and aux embedder availability to a health payload.

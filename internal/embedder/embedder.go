@@ -53,7 +53,14 @@ type healthResponse struct {
 	Ready      bool   `json:"ready"`
 }
 
+// New opens the local ONNX embedder on the provider EMBED_ONNX_PROVIDER selects.
 func New(modelDir string) (*Embedder, error) {
+	return NewWithProvider(modelDir, ONNXProvider())
+}
+
+// NewWithProvider opens the local ONNX embedder on provider, falling back to the CPU when
+// the provider can't start.
+func NewWithProvider(modelDir, provider string) (*Embedder, error) {
 	if err := ensureONNXRuntime(); err != nil {
 		return nil, errs.WrapMessage("failed to init ONNX Runtime", err)
 	}
@@ -87,7 +94,6 @@ func New(modelDir string) (*Embedder, error) {
 		return nil, errs.WrapMessage("failed to create output tensor", err)
 	}
 
-	provider := ONNXProvider()
 	inputs := []ort.ArbitraryTensor{inputIDs, attnMask}
 	outputs := []ort.ArbitraryTensor{output}
 	session, err := newONNXSession(modelPath, provider, inputs, outputs)

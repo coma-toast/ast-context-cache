@@ -257,6 +257,7 @@ Settings → **Updates** installs the latest release in place and keeps the prev
 | `MODEL_DIR` | Model files | `./model` |
 | `DB_PATH` | Base path for DBs | `~/.astcache/usage.db` |
 | `EMBED_AUX_BACKEND` / `EMBED_AUX_WORKERS` | Aux catch-up pool | `onnx` / `0` |
+| `EMBED_AUX_ONNX_PROVIDER` | Device for a local (`onnx`) aux pool: `auto`, `coreml-ane` (Neural Engine, Apple Silicon only), `coreml-gpu`, `coreml` (any unit), `cuda`, `cpu`. The local model loads on the first aux job and unloads after `idle_unload_minutes`, so 0 aux workers runs nothing locally. Where catch-up runs is in `/health` → `aux` and on Overview → Catch-up | Unset (same as `EMBED_ONNX_PROVIDER`) |
 | `EMBED_QUEUE_PENDING_CAP` | Embed retry (pending) channel limit, 1–1024; locks Settings → Embed queue | `128` |
 | `EMBED_QUEUE_HIGH_CAP` | Embed priority channel limit, 1–1024 (pinned projects, query boost); overflow goes to background | `128` |
 | `EMBED_QUEUE_LOW_CAP` | Embed background channel limit, 1–16384; when full, indexing waits for workers | `2048` |

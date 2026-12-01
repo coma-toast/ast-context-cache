@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { IndexHealth } from '../api/types'
 import { api, formatNum } from '../api/client'
 import { useToast } from '../context/ToastContext'
+import { auxCatchupStatus } from '../lib/auxEmbedder'
 import { chartColors } from '../lib/chartColors'
 import { pendingRingCap, throughputPct } from '../lib/embedGauges'
 import {
@@ -25,6 +26,7 @@ export function EmbeddingsPanel({ data, onRefresh }: { data: IndexHealth; onRefr
   const queueCap = (data.EmbedHighCap ?? 128) + (data.EmbedLowCap ?? 2048)
   const pendingCap = pendingRingCap(data.EmbedPending, data.EmbedPendingPeak)
   const embedState = data.EmbedderState || 'unknown'
+  const catchup = auxCatchupStatus(data)
   const embedOk = embedState === 'healthy' || embedState === 'ready' || embedState === 'ok'
   const stateColor =
     embedState === 'error' ? 'error' : embedOk ? 'success' : embedState === 'degraded' ? 'warning' : 'default'
@@ -116,6 +118,21 @@ export function EmbeddingsPanel({ data, onRefresh }: { data: IndexHealth; onRefr
               walTitle={walTitle}
               onChange={onRefresh}
             />
+            {catchup && (
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mt: 1.5 }}>
+                <Typography variant="caption" color="text.secondary">
+                  Catch-up
+                </Typography>
+                <Chip
+                  size="small"
+                  variant={catchup.runningLocally ? 'filled' : 'outlined'}
+                  color={catchup.tone === 'warning' ? 'warning' : catchup.tone === 'info' ? 'info' : 'default'}
+                  label={catchup.label}
+                  title={catchup.detail}
+                  data-testid="aux-catchup-status"
+                />
+              </Box>
+            )}
             {data.EmbedAuxEnabled && (
               <>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 1.5, mb: 0.5 }}>
