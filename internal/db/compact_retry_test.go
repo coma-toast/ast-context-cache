@@ -130,3 +130,32 @@ func TestCompactStopsRetryingAfterTheLastDelay(t *testing.T) {
 	assert.NotEmpty(t, last.Error)
 	assert.Nil(t, last.RetryAt)
 }
+
+// A reader that holds a snapshot keeps the checkpoint after VACUUM from
+// finishing. The compaction says so instead of looking like it did nothing.
+func TestCompactReportsACheckpointHeldUpByAReader(t *testing.T) {
+	compactWorld(t)
+	require.NoError(t, IndexWrite(func(tx *sql.Tx) error {
+		for i := 0; i < 200; i++ {
+			if _, err := tx.Exec(`INSERT INTO vectors (content_hash, vector, doc_type, source_file, name, kind, project_path) VALUES (?, ?, 'code', 'f.go', 'X', 'function', '/p')`,
+				fmt.Sprintf("h%d", i), make([]byte, 8192)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	// An open cursor is a read transaction pinned to the snapshot before the VACUUM.
+	rows, err := IndexDB.Query(`SELECT id FROM vectors`)
+	require.NoError(t, err)
+	require.True(t, rows.Next())
+	require.NoError(t, IndexWrite(func(tx *sql.Tx) error {
+		_, err := tx.Exec(`DELETE FROM vectors WHERE project_path = '/p'`)
+		return err
+	}))
+
+	result := CompactAndWait()
+	require.NoError(t, rows.Close())
+
+	assert.Empty(t, result.Error, "the VACUUM itself worked")
+	assert.True(t, result.CheckpointPending, "but its result is still in the WAL")
+}

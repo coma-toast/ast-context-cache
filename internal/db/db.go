@@ -343,6 +343,10 @@ type CompactResult struct {
 	// Error is empty when every VACUUM succeeded. Otherwise it names each
 	// database that failed and why.
 	Error string `json:"error,omitempty"`
+	// CheckpointPending is true when a VACUUM worked but its result is still in
+	// the WAL because readers kept the checkpoint from finishing. The file on disk
+	// shrinks when the periodic WAL maintenance gets it through.
+	CheckpointPending bool `json:"checkpoint_pending,omitempty"`
 	// RetryAt is when a failed pass is tried again, nil when no retry is set.
 	RetryAt *time.Time `json:"retry_at,omitempty"`
 }
@@ -462,8 +466,12 @@ func runCompactOnce() CompactResult {
 		// In WAL mode VACUUM writes the compacted database to the WAL; the file on
 		// disk only shrinks once that is checkpointed. Best effort: a busy reader
 		// leaves it to the periodic WAL maintenance.
-		if _, err := pool.db.Exec(walCheckpointTruncateQuery); err != nil {
-			logger.Info("Checkpoint after VACUUM deferred", "db", pool.name, "error", err)
+		var busy, walFrames, checkpointed int
+		err := pool.db.QueryRow(walCheckpointTruncateQuery).Scan(&busy, &walFrames, &checkpointed)
+		if err != nil || busy != 0 || checkpointed < walFrames {
+			result.CheckpointPending = true
+			logger.Info("Checkpoint after VACUUM did not finish; the file shrinks once it does", "db", pool.name,
+				"busy", busy, "wal_frames", walFrames, "checkpointed", checkpointed, "error", err)
 		}
 	}
 	result.AfterBytes = MainDBFilesSizeBytes()

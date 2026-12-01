@@ -1040,6 +1040,8 @@ export interface CompactionResult {
   after_bytes: number
   /** Empty when every VACUUM worked; otherwise which database failed and why. */
   error?: string
+  /** The VACUUM worked but its result is still in the WAL; the file shrinks when the checkpoint finishes. */
+  checkpoint_pending?: boolean
   /** When a failed pass is tried again; absent when no retry is set. */
   retry_at?: string
 }

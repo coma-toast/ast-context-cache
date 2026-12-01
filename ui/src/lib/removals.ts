@@ -105,6 +105,7 @@ export const compactionLabel = (c: CompactionResult): string => {
     return `Compaction failed (${c.error}); ${retry}`
   }
   if (c.after_bytes < c.before_bytes) return `Database files ${bytes(c.before_bytes)} → ${bytes(c.after_bytes)}`
+  if (c.checkpoint_pending) return 'Compacted; the file on disk shrinks once the WAL checkpoint gets through (readers were busy)'
   return `Compaction ran; database files unchanged at ${bytes(c.after_bytes)}`
 }
 

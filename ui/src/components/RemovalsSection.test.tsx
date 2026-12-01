@@ -174,6 +174,13 @@ describe('IndexRemovalsSection', () => {
     expect(text()).toContain('Last compaction')
   })
 
+  it('says when a compaction worked but the file is still waiting on a checkpoint', async () => {
+    const pending = { at: '2026-12-01T03:03:00Z', before_bytes: 1024 ** 3, after_bytes: 1024 ** 3, checkpoint_pending: true }
+    await render(status([], [finished({ compaction: pending })]))
+    expect(text()).toContain('Compacted; the file on disk shrinks once the WAL checkpoint gets through (readers were busy)')
+    expect(text()).toContain('88.0 MB for reuse')
+  })
+
   it('says the daily compaction will try again once the retries are used up', async () => {
     const failed = { at: '2026-12-01T03:03:00Z', before_bytes: 1024 ** 3, after_bytes: 1024 ** 3, error: 'index: database is locked' }
     await render(status([], [], { reclaimable_bytes: 0, index_bytes: 1024 ** 3, last_compaction: failed }))
