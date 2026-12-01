@@ -7,6 +7,7 @@ import { HandoffSettingsSection } from '../components/HandoffSettingsSection'
 import { EmbeddingSection, SecondEmbedderSection } from '../components/SettingsFormSections'
 import { ProjectsSection } from '../components/ProjectsSection'
 import { NetworkAccessSection } from '../components/NetworkAccessSection'
+import { IndexRemovalsSection } from '../components/RemovalsSection'
 import { DormantProjectsSection } from '../components/RetentionSection'
 import { fixtureIndexHealth, fixtureMcpTier, fixtureSettings } from '../storybook/fixtures'
 
@@ -58,6 +59,15 @@ export const EmbedQueue: Story = {
   render: () => (
     <StoryFrame>
       <EmbedQueueSettingsSection data={fixtureSettings} indexHealth={fixtureIndexHealth} />
+    </StoryFrame>
+  ),
+}
+
+/** Index removals card: a delete reclaiming disk space, a dormancy sweep on project 2 of 3, and the recent list. */
+export const IndexRemovals: Story = {
+  render: () => (
+    <StoryFrame>
+      <IndexRemovalsSection />
     </StoryFrame>
   ),
 }

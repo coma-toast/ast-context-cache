@@ -15,6 +15,7 @@ const calls = vi.hoisted(() => ({
   pinProject: vi.fn(async () => ({})),
   resetProject: vi.fn(async () => ({})),
   deleteWatcher: vi.fn(async () => ({})),
+  removals: vi.fn(async (): Promise<unknown> => ({ active: [], recent: [] })),
   setProjectLabel: vi.fn(async () => ({})),
   setProjectExcludes: vi.fn(async () => ({})),
   savePinnedNote: vi.fn(async () => ({})),
@@ -163,6 +164,20 @@ describe('ProjectsSection', () => {
     await clickAndSettle(byLabel('Confirm delete gamma') as HTMLButtonElement)
     expect(calls.deleteWatcher).toHaveBeenCalledTimes(1)
     expect(calls.deleteWatcher).toHaveBeenCalledWith('/w/gamma')
+  })
+
+  it('shows a delete that is still running and holds Reset and Delete until it ends', async () => {
+    const removal = { id: 'rm_1', project_path: '/w/gamma', reason: 'deleted', scope: 'everything', state: 'running', phase: 'removing_vectors', rows_total: 100, rows_removed: 40, queued_at: '2026-12-01T03:00:00Z', started_at: '2026-12-01T03:00:01Z', elapsed_ms: 2000 }
+    calls.removals.mockResolvedValue({ active: [removal], recent: [] })
+    await render(data(base))
+    expect(row('gamma').textContent).toContain('Deleting')
+    await act(async () => row('gamma').click())
+    expect(detail()!.querySelector('[role="status"]')!.textContent).toContain('Deleting')
+    expect((buttonByText(detail()!, 'Reset index') as HTMLButtonElement).disabled).toBe(true)
+    expect((byLabel('Delete gamma') as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => row('alpha').click())
+    expect((buttonByText(detail()!, 'Reset index') as HTMLButtonElement).disabled).toBe(false)
+    calls.removals.mockResolvedValue({ active: [], recent: [] })
   })
 
   it('still lists projects when retention cannot be loaded', async () => {

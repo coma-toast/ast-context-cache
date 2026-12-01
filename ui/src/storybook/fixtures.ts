@@ -17,6 +17,7 @@ import type {
   MCPTier,
   MemoryData,
   NetworkState,
+  RemovalsStatus,
   RetentionOverview,
   SettingsData,
   Stats,
@@ -1134,6 +1135,27 @@ export const fixtureUpdateStatus: UpdateStatus = {
   finished_at: '',
   from_version: '',
   to_version: '',
+}
+
+/**
+ * Index removals mid-sweep: one project going dormant with a true row count, one waiting behind
+ * it, a delete reclaiming disk space, and a recent list with every reason and one failure.
+ */
+export const fixtureRemovals: RemovalsStatus = {
+  reclaimable_bytes: 1_480_000_000,
+  index_bytes: 4_760_000_000,
+  last_compaction: { at: '2026-11-30T16:03:31Z', before_bytes: 4_800_300_000, after_bytes: 4_760_000_000 },
+  active: [
+    { id: 'rm_1', project_path: '/home/demo/spaces/ai-billing/api', reason: 'deleted', scope: 'everything', state: 'running', phase: 'compacting', rows_total: 184220, rows_removed: 184220, bytes_freed: 412_300_000, bytes_kind: 'reusable', queued_at: '2026-12-01T03:00:00Z', started_at: '2026-12-01T03:00:01Z', elapsed_ms: 134000 },
+    { id: 'rm_2', project_path: '/home/demo/spaces/ai-auth/api', reason: 'went_dormant', scope: 'index', state: 'running', phase: 'removing_vectors', batch_index: 2, batch_size: 3, rows_total: 96400, rows_removed: 41200, queued_at: '2026-12-01T03:00:00Z', started_at: '2026-12-01T03:02:10Z', elapsed_ms: 65000 },
+    { id: 'rm_3', project_path: '/home/demo/spaces/ai-search/api', reason: 'went_dormant', scope: 'index', state: 'queued', queue_position: 1, batch_index: 3, batch_size: 3, rows_total: 0, rows_removed: 0, queued_at: '2026-12-01T03:00:00Z' },
+  ],
+  recent: [
+    { id: 'rm_0', project_path: '/home/demo/spaces/ai-old/api', reason: 'went_dormant', scope: 'index', state: 'done', batch_index: 1, batch_size: 3, rows_total: 51200, rows_removed: 51200, bytes_freed: 88_400_000, bytes_kind: 'reusable', queued_at: '2026-12-01T03:00:00Z', started_at: '2026-12-01T03:00:01Z', finished_at: '2026-12-01T03:02:09Z', duration_ms: 128000 },
+    { id: 'rm_a', project_path: '/home/demo/spaces/ai-gone/web', reason: 'folder_missing', scope: 'index', state: 'done', rows_total: 9100, rows_removed: 9100, bytes_freed: 12_600_000, bytes_kind: 'reusable', queued_at: '2026-11-30T18:15:00Z', started_at: '2026-11-30T18:15:00Z', finished_at: '2026-11-30T18:15:04Z', duration_ms: 4000 },
+    { id: 'rm_b', project_path: '/home/demo/git/scratch', reason: 'deleted', scope: 'everything', state: 'done', rows_total: 30210, rows_removed: 30210, bytes_freed: 40_100_000, bytes_kind: 'disk', compaction: { at: '2026-11-30T16:03:31Z', before_bytes: 4_800_300_000, after_bytes: 4_760_000_000 }, queued_at: '2026-11-30T16:02:00Z', started_at: '2026-11-30T16:02:00Z', finished_at: '2026-11-30T16:03:31Z', duration_ms: 91000 },
+    { id: 'rm_c', project_path: '/home/demo/spaces/ai-busy/api', reason: 'reset', scope: 'index', state: 'error', rows_total: 0, rows_removed: 0, error: 'failed to drop index data: database is locked', queued_at: '2026-11-30T12:00:00Z', started_at: '2026-11-30T12:00:00Z', finished_at: '2026-11-30T12:00:30Z', duration_ms: 30000 },
+  ],
 }
 
 /**

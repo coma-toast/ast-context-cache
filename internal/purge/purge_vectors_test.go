@@ -87,6 +87,8 @@ func TestProjectDataLeavesNoNoteOrMemoryVectorsWhenQuiescedMidPurge(t *testing.T
 func TestProjectDataFailsWhenQuiescedAndSweepRetries(t *testing.T) {
 	home := dbtest.Init(t)
 	t.Cleanup(func() { db.SetIndexReadGateForTest(false) })
+	// A removal waits for maintenance to end before it gives up; keep that short.
+	shortMaintenanceWait(t)
 
 	gone := filepath.Join(home, "git", "gone")
 	if err := os.MkdirAll(gone, 0o755); err != nil {

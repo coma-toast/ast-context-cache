@@ -28,6 +28,7 @@ import { SettingsSaveContext, useSettingsDraft, type SettingsSaveApi } from '../
 import { settingsCardSx, storageSaved } from '../lib/settingsSections'
 import { groupDirty, SETTINGS_GROUPS, settingsTargetFromUrl, settingsUrlForGroup } from '../lib/settingsTabs'
 import { DirectoryPicker } from '../components/DirectoryPicker'
+import { IndexRemovalsSection } from '../components/RemovalsSection'
 import { DormantProjectsSection } from '../components/RetentionSection'
 import { EmbedQueueSettingsSection } from '../components/EmbedQueueSettingsSection'
 import { FeaturesSection } from '../components/FeaturesSection'
@@ -231,6 +232,7 @@ export function SettingsTab({
       <GroupPanel id="projects" active={group} visited={visited}>
         <ProjectsSection data={data} onRefresh={onRefresh} />
         <DormantProjectsSection refreshKey={data} />
+        <IndexRemovalsSection />
         <WatcherSection data={data} />
       </GroupPanel>
     </Box>
