@@ -7,7 +7,7 @@
 - **Builds on:** PR #161 (`jd-1474-settings-tabs`) and PR #162 (`jd-1474-embedders-list`), both open. This branch is cut from `jd-1474-embedders-list`.
 - **Delivery:** one PR per phase (see [Phases](#phases)). Agents never merge.
 - **Code references** are as of `b87ce4a`.
-- **Status:** design only. Open decisions are listed under [Decisions to confirm](#decisions-to-confirm); nothing is built until they are answered.
+- **Status:** approved 2026-12-01. All six [decisions](#decisions) were confirmed as recommended. Phase 1 is being built.
 
 ---
 
@@ -238,9 +238,9 @@ One PR per phase, each green on `make test`, `make lint`, `cd ui && npm test && 
 
 | # | PR | Contents | Proves |
 |---|---|---|---|
-| 1 | Pools and runtime as a list, same config | `embedder` registry replacing `runtime.go`/`aux_runtime.go` globals; per-embedder health; one `pool` type; `ResolveList()` reading today's keys only; exactly two entries; payloads unchanged. | The refactor changes nothing: every existing embedder and queue test passes untouched, and `/health` and index health are byte-compatible on a copy of a real data dir. |
+| 1 | Pools as a list, same config | One `pool` type in `embedqueue` replacing the two copies; `embedder.ResolveList()` reading today's keys only; exactly two entries; payloads unchanged. Health stays as it is (the first entry is tracked, the second is not), so nothing about when a pool takes jobs changes. | The refactor changes nothing: existing embedder and queue tests pass with only renames of the pool internals they poke, and `/health` and index health match before and after on a throwaway instance. |
 | 2 | Vector space | Compatibility probe, `embed_space` column and stamping, per-space counts and the warning in health and index health. | The mixed-model state is detected on a throwaway instance set up like this Mac, and same-model pairs across backends pass. |
-| 3 | Stored list and API | `embedders` row, lazy migration, env overrides, mirror to flat keys, `/api/embedders*`, old endpoints as aliases, more than two entries, add/remove at run time, Prometheus labels. | Three embedders run with their own workers; an upgraded instance and an env-only instance resolve to the same pair as before; downgrade still reads current values. |
+| 3 | Stored list and API | Embedder registry with per-embedder health and probe (section 2), `embedders` row, lazy migration, env overrides, mirror to flat keys, `/api/embedders*`, old endpoints as aliases, more than two entries, add/remove at run time, Prometheus labels. | Three embedders run with their own workers; an upgraded instance and an env-only instance resolve to the same pair as before; downgrade still reads current values. |
 | 4 | Settings UI | List with Add, Remove, Move to top, compatibility chip. Rebuilt bundle. | The list is fully editable from the dashboard; screenshots for one, two and three embedders. |
 | 5 | Overview UI | Per-embedder rows and worker controls. Rebuilt bundle. | Live worker changes per embedder; one-embedder hosts lose nothing. |
 | 6 | Cleanup, one release later | Remove the flat-key mirror and translation, old endpoints and old payload fields. | Nothing reads the old names. |
@@ -249,16 +249,16 @@ Docs (`README.md` settings table, `docs/embedding-backends.md`, `docs/INSTALL.md
 
 ---
 
-## Decisions to confirm
+## Decisions
 
-Each has a recommendation; the plan above assumes it.
+Confirmed by the requester on 2026-12-01.
 
-1. **Vector rule.** One index, one vector space; new incompatible embedders are refused; an existing incompatible aux pool keeps running with a warning. Alternatives: also stop the existing pool until confirmed; or no enforcement, warning only.
-2. **Job routing.** All healthy pools take jobs all the time (today's behaviour). Alternative: add a per-embedder "standby" mode that only works while embedders above it are down.
-3. **Search failover.** First entry only, keyword fallback when it is down (today). Alternative: fail over to the next healthy compatible entry.
-4. **Storage.** One `embedders` settings row. Alternative: a new table with one row per embedder.
-5. **Old keys.** Mirror flat keys for one release so downgrade works, then remove. Alternative: one-way migration, no mirror.
-6. **Env config for extra embedders.** Dashboard and API only. Alternative: an `EMBEDDERS_JSON` env var or file that defines the whole list.
+1. **Vector rule.** One index, one vector space. New incompatible embedders are refused. An existing incompatible aux pool keeps running with a warning. Rejected: stopping the existing pool on upgrade; warning only; an index per model.
+2. **Job routing.** All healthy pools take jobs all the time (today's behaviour). Rejected for now: a per-embedder "standby" mode.
+3. **Search.** The first entry answers search, with keyword fallback when it is down (today). Rejected for now: failover to the next compatible entry.
+4. **Storage.** One `embedders` settings row. Rejected: a new table.
+5. **Old keys.** Flat keys are mirrored for one release so a downgrade works, then removed. Rejected: one-way migration.
+6. **Extra embedders.** Configured by dashboard and API only. Rejected: an `EMBEDDERS_JSON` env var.
 
 ## Risks
 
