@@ -44,7 +44,9 @@ import {
   type ProjectSortKey,
   type SortDir,
 } from '../lib/projectsTable'
+import { refreshRemovals, useRemovals } from '../hooks/useRemovals'
 import { ConfirmDeleteButton, FULL_DELETE_CONFIRM, FULL_DELETE_LABEL } from './ConfirmDeleteButton'
+import { ProjectRemovalStatus } from './RemovalsSection'
 
 /** Rows per page of the Projects table. */
 export const PROJECTS_PAGE_SIZE = 25
@@ -79,6 +81,9 @@ export function ProjectsSection({ data, onRefresh }: { data: SettingsData; onRef
   const [linkChild, setLinkChild] = useState<Record<string, string>>({})
   const [retention, setRetention] = useState<RetentionStatus[]>([])
   const [now] = useState(() => Date.now())
+  const removals = useRemovals()
+  /** Projects whose index is being removed, or is queued to be: their Reset and Delete wait. */
+  const removing = useMemo(() => new Set((removals?.active ?? []).map((r) => r.project_path)), [removals])
 
   // Retention and last activity come from the dormancy API; the table works without them.
   useEffect(() => {
@@ -130,6 +135,7 @@ export function ProjectsSection({ data, onRefresh }: { data: SettingsData; onRef
 
   const togglePin = (p: Project) => run(p.Path, p.Pinned ? 'Unpinned' : 'Pinned', () => api.pinProject(p.Path, !p.Pinned))
   const reset = (row: ProjectRow) => {
+    if (removing.has(row.project.Path)) return
     if (!confirm(`Reset ${row.label}? This drops its index so it is rebuilt from disk. Its notes, memory and handoffs are kept.`)) return
     void run(row.project.Path, 'Reset', () => api.resetProject(row.project.Path))
   }
@@ -315,7 +321,7 @@ export function ProjectsSection({ data, onRefresh }: { data: SettingsData; onRef
           <Button size="small" disabled={busy} onClick={() => void togglePin(p)}>
             {p.Pinned ? 'Unpin' : 'Pin'}
           </Button>
-          <Button size="small" color="warning" disabled={busy} onClick={() => reset(row)}>
+          <Button size="small" color="warning" disabled={busy || removing.has(p.Path)} onClick={() => reset(row)}>
             Reset index
           </Button>
           <Box sx={{ flex: 1 }} />
@@ -325,10 +331,17 @@ export function ProjectsSection({ data, onRefresh }: { data: SettingsData; onRef
             tooltip={FULL_DELETE_LABEL}
             confirmHint={FULL_DELETE_CONFIRM}
             label={row.label}
-            disabled={busy}
-            onConfirm={() => void run(p.Path, 'Deleted', () => api.deleteWatcher(p.Path), () => setOpen(null))}
+            disabled={busy || removing.has(p.Path)}
+            onConfirm={() =>
+              // The delete runs in the background; its progress shows under these actions.
+              void run(p.Path, 'Delete started', async () => {
+                await api.deleteWatcher(p.Path)
+                await refreshRemovals()
+              })
+            }
           />
         </Stack>
+        <ProjectRemovalStatus path={p.Path} />
       </Box>
     )
   }
@@ -423,6 +436,7 @@ export function ProjectsSection({ data, onRefresh }: { data: SettingsData; onRef
                             )}
                             {row.excludes.length > 0 && <Chip label={`${row.excludes.length} excluded`} size="small" variant="outlined" sx={{ height: 18, fontSize: 11 }} />}
                             {row.empty && <Chip label="empty" size="small" sx={{ height: 18, fontSize: 11 }} />}
+                            <ProjectRemovalStatus path={p.Path} compact />
                           </Stack>
                           <Typography variant="caption" color="text.secondary" noWrap title={p.Path} sx={{ ...mono, display: 'block' }}>
                             {p.Path}
@@ -472,7 +486,9 @@ export function ProjectsSection({ data, onRefresh }: { data: SettingsData; onRef
           <MenuItem onClick={fromMenu(startRename)}>Rename</MenuItem>
           <MenuItem onClick={fromMenu((row) => void togglePin(row.project))}>{menuRow?.project.Pinned ? 'Unpin' : 'Pin'}</MenuItem>
           <MenuItem onClick={fromMenu(startExcludes)}>Excludes</MenuItem>
-          <MenuItem onClick={fromMenu(reset)}>Reset index</MenuItem>
+          <MenuItem disabled={!!menuRow && removing.has(menuRow.project.Path)} onClick={fromMenu(reset)}>
+            Reset index
+          </MenuItem>
           <Divider />
           <MenuItem onClick={fromMenu((row) => setOpen(row.project.Path))} sx={{ color: 'error.main' }}>
             Delete…

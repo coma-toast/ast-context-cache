@@ -47,6 +47,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     sections: [
       { id: 'projects', label: 'Projects' },
       { id: 'dormant', label: 'Dormant projects' },
+      { id: 'removals', label: 'Index removals' },
       { id: 'watcher', label: 'Watcher' },
     ],
   },

@@ -65,7 +65,7 @@ func pruneSpaceRoot(root string, kids []string) error {
 	// Link first: once the root's own rows are gone, the links are what keep a
 	// search with the root as project_path reaching its checkouts.
 	projectlinks.LinkSpaceCheckouts(root, kids)
-	if err := IndexOnly(root); err != nil {
+	if err := IndexOnly(root, Because(ReasonSpaceRoot)); err != nil {
 		return err
 	}
 	logger.Info("Pruned space root index", "space", root, "checkouts", len(kids))

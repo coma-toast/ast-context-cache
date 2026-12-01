@@ -21,9 +21,13 @@ const (
 	selectAllSettingsQuery = "SELECT key, value FROM settings"
 	upsertIndexedFileQuery = `INSERT INTO indexed_files (file, project_path, indexed_at, parser_version) VALUES (?, ?, ?, ?)
 		ON CONFLICT(file, project_path) DO UPDATE SET indexed_at = excluded.indexed_at, parser_version = excluded.parser_version`
-	selectIndexedFilesQuery = "SELECT file, indexed_at, COALESCE(parser_version, 0) FROM indexed_files WHERE project_path = ?"
-	deleteIndexedFileQuery  = "DELETE FROM indexed_files WHERE file = ? AND project_path = ?"
-	vacuumQuery             = `VACUUM`
+	selectIndexedFilesQuery    = "SELECT file, indexed_at, COALESCE(parser_version, 0) FROM indexed_files WHERE project_path = ?"
+	deleteIndexedFileQuery     = "DELETE FROM indexed_files WHERE file = ? AND project_path = ?"
+	vacuumQuery                = `VACUUM`
+	selectFreelistCountQuery   = `PRAGMA freelist_count`
+	walCheckpointTruncateQuery = `PRAGMA wal_checkpoint(TRUNCATE)`
+	selectPageCountQuery       = `PRAGMA page_count`
+	selectPageSizeQuery        = `PRAGMA page_size`
 )
 
 // DefaultLogPath is the default ast-mcp server log file (ast-mcp start / dashboard Logs tab).
@@ -308,10 +312,52 @@ func StartWALCheckpoint() {
 
 var (
 	compactMu       sync.Mutex
+	compactIdle     = sync.NewCond(&compactMu)
 	compactRunning  bool
 	compactPending  bool
 	compactRunCount int // test-only observability; incremented under compactMu
+	// compactLast is the outcome of the most recent pass; compactRetries counts
+	// failed passes since the last one that worked.
+	compactLast    CompactResult
+	compactRetries int
+	compactRetry   *time.Timer
+
+	// vacuumDB runs VACUUM on one pool. Swapped by tests.
+	vacuumDB = func(c *sql.DB) error {
+		_, err := c.Exec(vacuumQuery)
+		return err
+	}
 )
+
+// compactRetryDelays are the waits before each retry of a failed compaction.
+// After the last one the next attempt is the daily one. A var so tests can
+// shorten it.
+var compactRetryDelays = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour}
+
+// CompactResult is the outcome of one compaction pass over the three databases.
+type CompactResult struct {
+	At time.Time `json:"at"`
+	// BeforeBytes and AfterBytes are the main database files' total size.
+	BeforeBytes int64 `json:"before_bytes"`
+	AfterBytes  int64 `json:"after_bytes"`
+	// Error is empty when every VACUUM succeeded. Otherwise it names each
+	// database that failed and why.
+	Error string `json:"error,omitempty"`
+	// CheckpointPending is true when a VACUUM worked but its result is still in
+	// the WAL because readers kept the checkpoint from finishing. The file on disk
+	// shrinks when the periodic WAL maintenance gets it through.
+	CheckpointPending bool `json:"checkpoint_pending,omitempty"`
+	// RetryAt is when a failed pass is tried again, nil when no retry is set.
+	RetryAt *time.Time `json:"retry_at,omitempty"`
+}
+
+// LastCompaction returns the outcome of the most recent compaction pass in this
+// process, or false when none has run yet.
+func LastCompaction() (CompactResult, bool) {
+	compactMu.Lock()
+	defer compactMu.Unlock()
+	return compactLast, !compactLast.At.IsZero()
+}
 
 // Compact runs VACUUM on all three databases. Several independent callers can trigger
 // this concurrently (deleting/resetting more than one project fires one goroutine each,
@@ -323,6 +369,10 @@ var (
 // after B finishes. So a concurrent call instead marks a pending flag; the in-progress
 // run checks it after finishing and does one more pass if anything came in meanwhile,
 // coalescing any number of concurrent callers into at most two actual VACUUM runs.
+//
+// A pass in which any VACUUM fails (a busy database is the usual cause) is logged
+// with the error and tried again after compactRetryDelays, instead of waiting for
+// the next daily run with the freed space still on disk.
 func Compact() {
 	compactMu.Lock()
 	if compactRunning {
@@ -342,11 +392,14 @@ func Compact() {
 	defer endWALMaintenance()
 
 	for {
-		runCompactOnce()
+		result := runCompactOnce()
 		compactMu.Lock()
 		compactRunCount++
+		scheduleCompactRetryLocked(&result)
+		compactLast = result
 		if !compactPending {
 			compactRunning = false
+			compactIdle.Broadcast()
 			compactMu.Unlock()
 			return
 		}
@@ -355,13 +408,96 @@ func Compact() {
 	}
 }
 
-func runCompactOnce() {
+// scheduleCompactRetryLocked sets the retry for a failed pass, or clears the
+// retry state after one that worked. compactMu must be held.
+func scheduleCompactRetryLocked(result *CompactResult) {
+	if compactRetry != nil {
+		compactRetry.Stop()
+		compactRetry = nil
+	}
+	if result.Error == "" {
+		compactRetries = 0
+		return
+	}
+	if compactRetries >= len(compactRetryDelays) {
+		logger.Warn("VACUUM failed again; giving up until the next daily run", "attempts", compactRetries+1, "error", result.Error)
+		compactRetries = 0
+		return
+	}
+	delay := compactRetryDelays[compactRetries]
+	compactRetries++
+	at := time.Now().Add(delay)
+	result.RetryAt = &at
+	compactRetry = time.AfterFunc(delay, Compact)
+	logger.Warn("VACUUM failed; will retry", "retry_in", delay, "attempt", compactRetries, "error", result.Error)
+}
+
+// CompactAndWait is Compact for a caller that reports on the result: it returns
+// only once a VACUUM pass that started after this call has finished. Compact
+// alone returns at once when another caller's pass is already running (it only
+// asks for a follow-up pass), which would read as "done" too early.
+func CompactAndWait() CompactResult {
+	Compact()
+	compactMu.Lock()
+	defer compactMu.Unlock()
+	for compactRunning {
+		compactIdle.Wait()
+	}
+	return compactLast
+}
+
+func runCompactOnce() CompactResult {
 	logger.Info("Running VACUUM on index, context, and usage databases")
 	start := time.Now()
-	for _, c := range []*sql.DB{IndexDB, ContextDB, DB} {
-		if c != nil {
-			c.Exec(vacuumQuery)
+	result := CompactResult{At: start, BeforeBytes: MainDBFilesSizeBytes()}
+	var failed []string
+	for _, pool := range []struct {
+		name string
+		db   *sql.DB
+	}{{"index", IndexDB}, {"context", ContextDB}, {"usage", DB}} {
+		if pool.db == nil {
+			continue
+		}
+		if err := vacuumDB(pool.db); err != nil {
+			logger.Warn("VACUUM failed", "db", pool.name, "error", err)
+			failed = append(failed, pool.name+": "+err.Error())
+			continue
+		}
+		// In WAL mode VACUUM writes the compacted database to the WAL; the file on
+		// disk only shrinks once that is checkpointed. Best effort: a busy reader
+		// leaves it to the periodic WAL maintenance.
+		var busy, walFrames, checkpointed int
+		err := pool.db.QueryRow(walCheckpointTruncateQuery).Scan(&busy, &walFrames, &checkpointed)
+		if err != nil || busy != 0 || checkpointed < walFrames {
+			result.CheckpointPending = true
+			logger.Info("Checkpoint after VACUUM did not finish; the file shrinks once it does", "db", pool.name,
+				"busy", busy, "wal_frames", walFrames, "checkpointed", checkpointed, "error", err)
 		}
 	}
-	logger.Info("VACUUM completed", "duration", time.Since(start))
+	result.AfterBytes = MainDBFilesSizeBytes()
+	result.Error = strings.Join(failed, "; ")
+	logger.Info("VACUUM finished", "duration", time.Since(start), "failed", len(failed),
+		"size_before", FormatFileSize(result.BeforeBytes), "size_after", FormatFileSize(result.AfterBytes))
+	return result
+}
+
+// IndexFreeBytes reports how much of index.db is free pages: space a removal
+// released that the file still holds until a VACUUM returns it to the disk.
+// total is the file's size in pages times the page size.
+func IndexFreeBytes() (free, total int64, err error) {
+	conn, err := IndexReader()
+	if err != nil {
+		return 0, 0, err
+	}
+	var freePages, pages, pageSize int64
+	if err := conn.QueryRow(selectFreelistCountQuery).Scan(&freePages); err != nil {
+		return 0, 0, err
+	}
+	if err := conn.QueryRow(selectPageCountQuery).Scan(&pages); err != nil {
+		return 0, 0, err
+	}
+	if err := conn.QueryRow(selectPageSizeQuery).Scan(&pageSize); err != nil {
+		return 0, 0, err
+	}
+	return freePages * pageSize, pages * pageSize, nil
 }
