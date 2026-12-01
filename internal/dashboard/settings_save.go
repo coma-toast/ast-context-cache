@@ -204,6 +204,23 @@ func validateSetting(key, value string, view settingsView) (string, error) {
 			return "", errs.NewCode(errs.CodeInvalidInput, key+" must be empty (inherit) or one of "+strings.Join(onnxProviderValues(), ", "))
 		}
 		return v, nil
+	case key == embedder.ONNXProviderSetting:
+		v := strings.ToLower(strings.TrimSpace(value))
+		if !embedder.ValidONNXProviderSetting(v) {
+			return "", errs.NewCode(errs.CodeInvalidInput, key+" must be empty (auto) or one of "+strings.Join(onnxProviderValues(), ", "))
+		}
+		return v, nil
+	case key == embedder.RemoteTimeoutSetting:
+		v := strings.TrimSpace(value)
+		if !embedder.ValidRemoteTimeoutSetting(v) {
+			return "", errs.NewCode(errs.CodeInvalidInput, key+" must be empty (300s) or a duration above zero such as 90s or 5m")
+		}
+		return v, nil
+	case key == "EMBED_OPENAI_DIMENSIONS" || key == "EMBED_DOCKER_DIMENSIONS":
+		if strings.TrimSpace(value) == "" {
+			return "", nil
+		}
+		return parseIntSetting(value, 0, 1<<16, key+" must be empty (768), 0 (let the model decide) or a positive whole number")
 	case key == "EMBED_BACKEND" || key == "EMBED_AUX_BACKEND":
 		v := normalizeEmbedBackendValue(value)
 		if v != "" && !slices.Contains(embedBackends, components.EmbedBackendUI(v)) {
@@ -314,7 +331,8 @@ func applySettings(w http.ResponseWriter, r *http.Request, vals map[string]strin
 			if err = db.SetSetting(key, value); err == nil {
 				err = applySettingSideEffects(key, value)
 			}
-			embedChanged = embedChanged || embedder.IsSettingKey(key)
+			// The remote timeout is read when an embedder is built, so a save rebuilds it too.
+			embedChanged = embedChanged || embedder.IsSettingKey(key) || key == embedder.RemoteTimeoutSetting
 			out.notify |= settingNotifyMask(key)
 		}
 		if err != nil {

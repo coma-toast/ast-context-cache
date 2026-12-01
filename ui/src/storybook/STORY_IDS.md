@@ -12,6 +12,11 @@
 - `dashboard-settings--handoff`
 - `dashboard-settings--network-access`
 - `dashboard-settings--embed-queue`
+- `dashboard-settings--embedding-onnx`
+- `dashboard-settings--embedding-http`
+- `dashboard-settings--embedding-ollama`
+- `dashboard-settings--embedding-open-ai`
+- `dashboard-settings--embedding-docker`
 - `dashboard-installer--default`
 - `dashboard-installer--preview-open`
 - `dashboard-handoffs--overview`

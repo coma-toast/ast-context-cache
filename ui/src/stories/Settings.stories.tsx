@@ -4,6 +4,7 @@ import { SettingsTab } from '../tabs/SettingsTab'
 import { EmbedQueueSettingsSection } from '../components/EmbedQueueSettingsSection'
 import { FeaturesSection } from '../components/FeaturesSection'
 import { HandoffSettingsSection } from '../components/HandoffSettingsSection'
+import { EmbeddingSection } from '../components/SettingsFormSections'
 import { NetworkAccessSection } from '../components/NetworkAccessSection'
 import { DormantProjectsSection } from '../components/RetentionSection'
 import { fixtureIndexHealth, fixtureMcpTier, fixtureSettings } from '../storybook/fixtures'
@@ -68,3 +69,36 @@ export const DormantProjects: Story = {
     </StoryFrame>
   ),
 }
+
+const embeddingStory = (backend: string, extra: Partial<typeof fixtureSettings> = {}): Story => ({
+  render: () => (
+    <StoryFrame>
+      <EmbeddingSection data={{ ...fixtureSettings, EmbedBackend: backend, EmbedActiveBackend: backend, ...extra }} />
+    </StoryFrame>
+  ),
+})
+
+/** Embedding card, local model: the device (Neural Engine / GPU / CPU), model folder and runtime library. */
+export const EmbeddingOnnx: Story = embeddingStory('onnx', { EmbedOnnxProvider: 'coreml-ane' })
+
+/** Embedding card, plain HTTP endpoint: URL, a saved bearer that is never shown, and the request timeout. */
+export const EmbeddingHttp: Story = embeddingStory('http', { EmbedHTTPURL: 'http://127.0.0.1:8080/embed', EmbedHTTPBearerSet: true })
+
+/** Embedding card, Ollama: host and model, with the host overridden by its environment variable. */
+export const EmbeddingOllama: Story = embeddingStory('ollama', { EmbedEnvOverrides: ['OLLAMA_HOST'] })
+
+/** Embedding card, OpenAI-compatible API: base URL, saved key, model, dimensions and timeout. */
+export const EmbeddingOpenAI: Story = embeddingStory('openai', {
+  EmbedOpenAIBaseURL: 'https://llm.example.com/v1',
+  EmbedOpenAIAPIKeySet: true,
+  EmbedOpenAIModel: 'text-embedding-3-small',
+  EmbedOpenAIDimensions: '768',
+  EmbedRemoteTimeout: '90s',
+})
+
+/** Embedding card, Docker Model Runner: URL, model and dimensions. */
+export const EmbeddingDocker: Story = embeddingStory('docker', {
+  EmbedDockerURL: 'http://127.0.0.1:12434',
+  EmbedDockerModel: 'ai/qwen3-embedding',
+  EmbedDockerDimensions: '768',
+})

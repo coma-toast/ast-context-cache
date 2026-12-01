@@ -24,45 +24,49 @@ type SettingsData struct {
 	QueryRetentionLastRun    string
 	EmbedBackend             string
 	EmbedModelDir            string
-	EmbedHTTPURL             string
-	EmbedHTTPBearer          string
-	EmbedHTTPBearerSet       bool
-	EmbedOllamaHost          string
-	EmbedOllamaModel         string
-	EmbedOpenAIBaseURL       string
-	EmbedOpenAIAPIKey        string
-	EmbedOpenAIAPIKeySet     bool
-	EmbedOpenAIModel         string
-	EmbedOpenAIDimensions    string
-	EmbedDockerURL           string
-	EmbedDockerModel         string
-	EmbedDockerDimensions    string
-	EmbedModels              []string
-	EmbedModelsErr           string
-	EmbedActiveBackend       string
-	EmbedActiveModel         string
-	EmbedActiveRuntime       string
-	EmbedActiveEndpoint      string
-	EmbedActiveDim           int
-	EmbedActiveLoaded        bool
-	EmbedActive              int
-	EmbedderState            string
-	EmbedderError            string
-	EmbedConfiguredBackend   string
-	EmbedConfiguredModel     string
-	EmbedInSync              bool
-	EmbedEnvOverrides        []string
-	Projects                 []Project
-	ProjectsLoading          bool
-	ContextMaxNotesSession   int
-	ContextMaxTokensSession  int
-	ContextMaxNotesGlobal    int
-	ContextMaxTokensGlobal   int
-	ContextLimitPolicy       string
-	EmbedWorkerMax           int
-	EmbedAuxWorkerMax        int
-	EmbedAuxWorkers          int
-	EmbedAuxBackend          string
+	// EmbedOnnxProvider is the stored EMBED_ONNX_PROVIDER ("" = auto): where the local model runs.
+	EmbedOnnxProvider string
+	// EmbedRemoteTimeout is the stored EMBED_REMOTE_TIMEOUT, a Go duration ("" = 300s).
+	EmbedRemoteTimeout      string
+	EmbedHTTPURL            string
+	EmbedHTTPBearer         string
+	EmbedHTTPBearerSet      bool
+	EmbedOllamaHost         string
+	EmbedOllamaModel        string
+	EmbedOpenAIBaseURL      string
+	EmbedOpenAIAPIKey       string
+	EmbedOpenAIAPIKeySet    bool
+	EmbedOpenAIModel        string
+	EmbedOpenAIDimensions   string
+	EmbedDockerURL          string
+	EmbedDockerModel        string
+	EmbedDockerDimensions   string
+	EmbedModels             []string
+	EmbedModelsErr          string
+	EmbedActiveBackend      string
+	EmbedActiveModel        string
+	EmbedActiveRuntime      string
+	EmbedActiveEndpoint     string
+	EmbedActiveDim          int
+	EmbedActiveLoaded       bool
+	EmbedActive             int
+	EmbedderState           string
+	EmbedderError           string
+	EmbedConfiguredBackend  string
+	EmbedConfiguredModel    string
+	EmbedInSync             bool
+	EmbedEnvOverrides       []string
+	Projects                []Project
+	ProjectsLoading         bool
+	ContextMaxNotesSession  int
+	ContextMaxTokensSession int
+	ContextMaxNotesGlobal   int
+	ContextMaxTokensGlobal  int
+	ContextLimitPolicy      string
+	EmbedWorkerMax          int
+	EmbedAuxWorkerMax       int
+	EmbedAuxWorkers         int
+	EmbedAuxBackend         string
 	// EmbedAuxOnnxProvider is EMBED_AUX_ONNX_PROVIDER ("" = same as EMBED_ONNX_PROVIDER);
 	// OnnxProviderOptions are the providers this host offers (Neural Engine only on Apple Silicon).
 	EmbedAuxOnnxProvider  string

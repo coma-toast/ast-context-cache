@@ -61,12 +61,38 @@ export const virtualContextSaved = (data: SettingsData): Record<string, string> 
 /** Embedding secrets: the API only says whether they are set. */
 export const EMBED_SECRET_KEYS = ['EMBED_HTTP_BEARER', 'EMBED_OPENAI_API_KEY']
 
+/** Stored value for "pick the device automatically". */
+export const ONNX_PROVIDER_AUTO = 'auto'
+
 export const embeddingSaved = (data: SettingsData): Record<string, string> => ({
   EMBED_BACKEND: data.EmbedBackend || 'onnx',
+  EMBED_ONNX_PROVIDER: data.EmbedOnnxProvider || ONNX_PROVIDER_AUTO,
+  MODEL_DIR: data.EmbedModelDir ?? '',
   EMBED_HTTP_URL: data.EmbedHTTPURL ?? '',
   EMBED_HTTP_BEARER: data.EmbedHTTPBearerSet ? SECRET_SET : '',
+  OLLAMA_HOST: data.EmbedOllamaHost ?? '',
+  OLLAMA_EMBED_MODEL: data.EmbedOllamaModel ?? '',
+  EMBED_OPENAI_BASE_URL: data.EmbedOpenAIBaseURL ?? '',
   EMBED_OPENAI_API_KEY: data.EmbedOpenAIAPIKeySet ? SECRET_SET : '',
+  EMBED_OPENAI_MODEL: data.EmbedOpenAIModel ?? '',
+  EMBED_OPENAI_DIMENSIONS: data.EmbedOpenAIDimensions ?? '',
+  EMBED_DOCKER_URL: data.EmbedDockerURL ?? '',
+  EMBED_DOCKER_MODEL: data.EmbedDockerModel ?? '',
+  EMBED_DOCKER_DIMENSIONS: data.EmbedDockerDimensions ?? '',
+  EMBED_REMOTE_TIMEOUT: data.EmbedRemoteTimeout ?? '',
 })
+
+/** The embedding settings keys each backend reads; the card shows only the selected backend's. */
+export const EMBED_BACKEND_KEYS: Record<string, string[]> = {
+  onnx: ['EMBED_ONNX_PROVIDER', 'MODEL_DIR'],
+  http: ['EMBED_HTTP_URL', 'EMBED_HTTP_BEARER', 'EMBED_REMOTE_TIMEOUT'],
+  ollama: ['OLLAMA_HOST', 'OLLAMA_EMBED_MODEL', 'EMBED_REMOTE_TIMEOUT'],
+  openai: ['EMBED_OPENAI_BASE_URL', 'EMBED_OPENAI_API_KEY', 'EMBED_OPENAI_MODEL', 'EMBED_OPENAI_DIMENSIONS', 'EMBED_REMOTE_TIMEOUT'],
+  docker: ['EMBED_DOCKER_URL', 'EMBED_DOCKER_MODEL', 'EMBED_DOCKER_DIMENSIONS', 'EMBED_REMOTE_TIMEOUT'],
+}
+
+/** Embedding keys that take effect only after ast-mcp restarts. */
+export const EMBED_RESTART_KEYS = ['MODEL_DIR']
 
 export const watcherSaved = (data: SettingsData): Record<string, string> => ({
   watcher_ignore_globs: data.WatcherIgnoreGlobs ?? '',

@@ -101,6 +101,29 @@ func TestSettingsBatch(t *testing.T) {
 			wantReloads: 1,
 		},
 		{
+			name:        "embedding device, timeout and dimensions are normalized, stored and reload once",
+			body:        `{"settings":{"EMBED_ONNX_PROVIDER":" CPU ","EMBED_REMOTE_TIMEOUT":" 90s ","EMBED_OPENAI_DIMENSIONS":" 1024 ","EMBED_DOCKER_DIMENSIONS":""}}`,
+			wantCode:    http.StatusOK,
+			wantValues:  map[string]string{"EMBED_ONNX_PROVIDER": "cpu", "EMBED_REMOTE_TIMEOUT": "90s", "EMBED_OPENAI_DIMENSIONS": "1024", "EMBED_DOCKER_DIMENSIONS": ""},
+			wantStored:  map[string]string{"EMBED_ONNX_PROVIDER": "cpu", "EMBED_REMOTE_TIMEOUT": "90s", "EMBED_OPENAI_DIMENSIONS": "1024", "EMBED_DOCKER_DIMENSIONS": ""},
+			wantReloads: 1,
+		},
+		{
+			name:        "the remote timeout alone rebuilds the embedder",
+			body:        `{"settings":{"EMBED_REMOTE_TIMEOUT":"2m"}}`,
+			wantCode:    http.StatusOK,
+			wantValues:  map[string]string{"EMBED_REMOTE_TIMEOUT": "2m"},
+			wantStored:  map[string]string{"EMBED_REMOTE_TIMEOUT": "2m"},
+			wantReloads: 1,
+		},
+		{
+			name:       "a bad device, timeout or dimension is refused and nothing is written",
+			body:       `{"settings":{"EMBED_ONNX_PROVIDER":"quantum","EMBED_REMOTE_TIMEOUT":"soon","EMBED_OPENAI_DIMENSIONS":"-3","EMBED_DOCKER_DIMENSIONS":"big","OLLAMA_HOST":"http://ollama.example:11434"}}`,
+			wantCode:   http.StatusBadRequest,
+			wantErrors: []string{"EMBED_DOCKER_DIMENSIONS", "EMBED_ONNX_PROVIDER", "EMBED_OPENAI_DIMENSIONS", "EMBED_REMOTE_TIMEOUT"},
+			wantStored: map[string]string{"EMBED_ONNX_PROVIDER": "", "EMBED_REMOTE_TIMEOUT": "", "OLLAMA_HOST": ""},
+		},
+		{
 			name:       "aux workers checked against the max in the same batch",
 			body:       `{"settings":{"embed_aux_worker_max":"4","EMBED_AUX_WORKERS":"6"}}`,
 			wantCode:   http.StatusBadRequest,
@@ -228,6 +251,22 @@ func TestDashboardSettingsRedactsEmbedSecrets(t *testing.T) {
 	assert.Equal(t, true, data["EmbedOpenAIAPIKeySet"])
 	assert.Equal(t, false, data["EmbedHTTPBearerSet"])
 	assert.Equal(t, "", data["EmbedOpenAIAPIKey"])
+}
+
+func TestDashboardSettingsReportsEmbedDeviceAndTimeout(t *testing.T) {
+	h, _ := setupSettingsBatch(t, "")
+	code, out := postBatch(t, h, http.MethodPost, `{"settings":{"EMBED_ONNX_PROVIDER":"cpu","EMBED_REMOTE_TIMEOUT":"45s","EMBED_DOCKER_DIMENSIONS":"512"}}`)
+	require.Equal(t, http.StatusOK, code, out.Error)
+	req := httptest.NewRequest(http.MethodGet, "/api/dashboard/settings", nil)
+	req.Host = "127.0.0.1:7830"
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	require.Equal(t, http.StatusOK, rr.Code)
+	var data map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &data))
+	assert.Equal(t, "cpu", data["EmbedOnnxProvider"])
+	assert.Equal(t, "45s", data["EmbedRemoteTimeout"])
+	assert.Equal(t, "512", data["EmbedDockerDimensions"])
 }
 
 func TestRedactSecret(t *testing.T) {

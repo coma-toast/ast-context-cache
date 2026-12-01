@@ -35,7 +35,7 @@ describe('EmbeddingSection', () => {
   })
 
   it('leaves a stored secret alone when blank and sends "" only after Clear', async () => {
-    h.render(<EmbeddingSection data={embedData({ EmbedOpenAIAPIKeySet: true })} />)
+    h.render(<EmbeddingSection data={embedData({ EmbedBackend: 'openai', EmbedOpenAIAPIKeySet: true })} />)
     expect(field('OpenAI API key').value).toBe('')
     expect(h.container.textContent).toContain('Saved. Leave blank to keep it')
     expect(buttonByText(h.container, 'Save').disabled).toBe(true)
@@ -46,6 +46,73 @@ describe('EmbeddingSection', () => {
     expect(h.container.textContent).toContain('Removed when you save')
     await clickAndSettle(buttonByText(h.container, 'Save'))
     expect(h.saveBatch).toHaveBeenCalledWith({ EMBED_OPENAI_API_KEY: '' })
+  })
+})
+
+const PROVIDERS = [
+  { value: 'auto', label: 'auto (CoreML (CPU/GPU/ANE))', device: 'CoreML (CPU/GPU/ANE)' },
+  { value: 'coreml-ane', label: 'Neural Engine (ANE)', device: 'Neural Engine' },
+  { value: 'cpu', label: 'CPU', device: 'CPU' },
+]
+const labels = () => [...h.container.querySelectorAll('label')].map((l) => l.textContent)
+const pick = (labelId: string, option: string) => {
+  act(() => {
+    h.container.querySelector<HTMLElement>(`[aria-labelledby~="${labelId}"]`)!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+  })
+  act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === option)!.click())
+}
+
+describe('EmbeddingSection backend fields', () => {
+  it.each([
+    ['onnx', ['Local device', 'Model directory'], ['HTTP URL', 'Ollama host', 'Base URL', 'Request timeout']],
+    ['http', ['HTTP URL', 'HTTP bearer', 'Request timeout'], ['Local device', 'Model directory', 'Ollama host', 'Base URL']],
+    ['ollama', ['Ollama host', 'Ollama model', 'Request timeout'], ['Local device', 'HTTP URL', 'Base URL', 'Dimensions']],
+    ['openai', ['Base URL', 'OpenAI API key', 'Model', 'Dimensions', 'Request timeout'], ['Local device', 'HTTP URL', 'Ollama host', 'Docker Model Runner URL']],
+    ['docker', ['Docker Model Runner URL', 'Model', 'Dimensions', 'Request timeout'], ['Local device', 'HTTP URL', 'OpenAI API key', 'Base URL']],
+  ])('shows only the %s fields', (backend, shown, hidden) => {
+    h.render(<EmbeddingSection data={embedData({ EmbedBackend: backend, OnnxProviderOptions: PROVIDERS })} />)
+    for (const l of shown) expect(labels(), l).toContain(l)
+    for (const l of hidden) expect(labels(), l).not.toContain(l)
+  })
+
+  it('saves the local device and marks the model directory as needing a restart', async () => {
+    h.render(<EmbeddingSection data={embedData({ OnnxProviderOptions: PROVIDERS, EmbedModelDir: '/models/a' })} />)
+    expect(h.container.textContent).toContain('Needs restart')
+    pick('EMBED_ONNX_PROVIDER-label', 'Neural Engine (ANE)')
+    typeInto(field('Model directory'), '/models/b')
+    await clickAndSettle(buttonByText(h.container, 'Save'))
+    expect(h.saveBatch).toHaveBeenCalledWith({ EMBED_ONNX_PROVIDER: 'coreml-ane', MODEL_DIR: '/models/b' })
+  })
+
+  it('saves the openai base URL, model and dimensions without touching the stored key', async () => {
+    h.render(<EmbeddingSection data={embedData({ EmbedBackend: 'openai', EmbedOpenAIAPIKeySet: true, EmbedOpenAIModel: 'old' })} />)
+    typeInto(field('Base URL'), 'https://llm.example/v1')
+    typeInto(field('Model'), 'text-embedding-3-small')
+    typeInto(field('Dimensions'), '768')
+    typeInto(field('Request timeout'), '90s')
+    await clickAndSettle(buttonByText(h.container, 'Save'))
+    expect(h.saveBatch).toHaveBeenCalledWith({
+      EMBED_OPENAI_BASE_URL: 'https://llm.example/v1',
+      EMBED_OPENAI_MODEL: 'text-embedding-3-small',
+      EMBED_OPENAI_DIMENSIONS: '768',
+      EMBED_REMOTE_TIMEOUT: '90s',
+    })
+  })
+
+  it('keeps another backend\'s edits out of sight but in the draft, and never shows a saved secret', () => {
+    h.render(<EmbeddingSection data={embedData({ EmbedBackend: 'http', EmbedHTTPBearerSet: true, EmbedOpenAIAPIKeySet: true })} />)
+    expect(field('HTTP bearer').value).toBe('')
+    for (const el of h.container.querySelectorAll('input')) expect(el.value).not.toContain('\u0000set')
+    typeInto(field('HTTP URL'), 'http://x/embed')
+    pick('EMBED_BACKEND-label', 'ollama')
+    expect(labels()).not.toContain('HTTP URL')
+    pick('EMBED_BACKEND-label', 'http')
+    expect(field('HTTP URL').value).toBe('http://x/embed')
+  })
+
+  it('says when an environment variable wins over a field', () => {
+    h.render(<EmbeddingSection data={embedData({ EmbedBackend: 'ollama', EmbedEnvOverrides: ['OLLAMA_HOST'] })} />)
+    expect(h.container.textContent).toContain('The OLLAMA_HOST environment variable is set and wins over this value.')
   })
 })
 

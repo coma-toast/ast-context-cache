@@ -31,6 +31,8 @@ import { useSettingsDraft, type SettingsDraft } from '../hooks/useSettingsDraft'
 import { SECRET_SET } from '../lib/settingsDraft'
 import {
   draftField,
+  EMBED_BACKEND_KEYS,
+  EMBED_RESTART_KEYS,
   EMBED_SECRET_KEYS,
   embeddingSaved,
   HOST_DISK_DOC_URL,
@@ -225,23 +227,87 @@ export const VirtualContextSection = ({ data }: { data: SettingsData }) => {
   )
 }
 
+/** Marks a field whose saved value takes effect only after ast-mcp restarts. */
+const RestartChip = () => <Chip label="Needs restart" size="small" color="warning" variant="outlined" sx={{ mt: 0.75, flexShrink: 0 }} />
+
 /**
- * Embedding backend: the backend and its URL / credentials save together, so the embedder
- * reloads once with a complete configuration instead of after each field.
+ * Embedding backend: the backend and its fields save together, so the embedder reloads once with
+ * a complete configuration instead of after each field. Only the selected backend's fields show;
+ * the other backends keep their saved values.
  */
 export const EmbeddingSection = ({ data, onRefresh }: { data: SettingsData; onRefresh?: () => void }) => {
   const { showToast } = useToast()
   const saved = embeddingSaved(data)
   const draft = useSettingsDraft('embedding', 'Embedding backend', saved, { secrets: EMBED_SECRET_KEYS })
+  const backend = draft.value('EMBED_BACKEND')
+  const keys = new Set(EMBED_BACKEND_KEYS[backend] ?? [])
+  const envSet = new Set(data.EmbedEnvOverrides ?? [])
+  const providers = data.OnnxProviderOptions ?? []
+  /** A text field for one key of the selected backend, with its env and restart markers. */
+  const text = (k: string, label: string, helper: string, placeholder = '', type?: string) => {
+    if (!keys.has(k)) return null
+    const fromEnv = envSet.has(k) ? ` The ${k} environment variable is set and wins over this value.` : ''
+    return (
+      <Stack key={k} direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+        <TextField label={label} size="small" fullWidth type={type} placeholder={placeholder} {...draftField(draft, k, helper + fromEnv)} />
+        {EMBED_RESTART_KEYS.includes(k) && <RestartChip />}
+      </Stack>
+    )
+  }
+  const dimsHelp = 'Sent with each request. Empty sends 768, the size the index stores; 0 leaves it to the model.'
   return (
     <DraftCard id="embedding" title="Embedding backend" draft={draft}>
       <Chip label={`Active: ${data.EmbedActiveBackend} / ${data.EmbedActiveModel}`} size="small" sx={{ mb: 2 }} />
       <OnnxRuntimeSection data={data} onRefresh={onRefresh ?? (() => {})} />
       <Stack spacing={2}>
         <DraftSelect draft={draft} k="EMBED_BACKEND" label="Backend" options={EMBED_BACKENDS.map((b) => [b, b])} />
-        <TextField label="HTTP URL" size="small" fullWidth {...draftField(draft, 'EMBED_HTTP_URL')} />
-        <SecretField draft={draft} k="EMBED_HTTP_BEARER" label="HTTP bearer" saved={saved} />
-        <SecretField draft={draft} k="EMBED_OPENAI_API_KEY" label="OpenAI API key" saved={saved} />
+        {envSet.has('EMBED_BACKEND') && (
+          <Typography variant="caption" color="warning.main">
+            The EMBED_BACKEND environment variable is set and wins over this value.
+          </Typography>
+        )}
+        {keys.has('EMBED_ONNX_PROVIDER') && providers.length > 0 && (
+          <Box>
+            <DraftSelect
+              draft={draft}
+              k="EMBED_ONNX_PROVIDER"
+              label="Local device"
+              minWidth={240}
+              options={providers.map((o): [string, string] => [o.value, o.label])}
+            />
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              Where the local model runs. Applies on save: the model loads on that device at its next use. Aux
+              catch-up set to "Same as primary" follows after a restart.
+              {envSet.has('EMBED_ONNX_PROVIDER') && ' The EMBED_ONNX_PROVIDER environment variable is set and wins over this value.'}
+            </Typography>
+          </Box>
+        )}
+        {text('MODEL_DIR', 'Model directory', 'Folder holding the local model. Empty uses the model folder beside the ast-mcp binary.', '/path/to/model')}
+        {backend === 'onnx' && data.ONNXRuntime && (
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+            <TextField
+              label="ONNX Runtime library"
+              size="small"
+              fullWidth
+              value={data.ONNXRuntime.path}
+              slotProps={{ htmlInput: { readOnly: true } }}
+              helperText="Read-only here. Set the ONNXRUNTIME_LIB environment variable, or use the managed install above."
+            />
+            <RestartChip />
+          </Stack>
+        )}
+        {text('EMBED_HTTP_URL', 'HTTP URL', 'The embedding endpoint. Empty uses http://127.0.0.1:8080/embed.', 'http://127.0.0.1:8080/embed')}
+        {keys.has('EMBED_HTTP_BEARER') && <SecretField draft={draft} k="EMBED_HTTP_BEARER" label="HTTP bearer" saved={saved} />}
+        {text('OLLAMA_HOST', 'Ollama host', 'Empty uses http://127.0.0.1:11434.', 'http://127.0.0.1:11434')}
+        {text('OLLAMA_EMBED_MODEL', 'Ollama model', 'Empty uses nomic-embed-text.', 'nomic-embed-text')}
+        {text('EMBED_OPENAI_BASE_URL', 'Base URL', 'An OpenAI-compatible API root including /v1 (OpenAI, LiteLLM…). Empty uses https://api.openai.com/v1.', 'https://api.openai.com/v1')}
+        {keys.has('EMBED_OPENAI_API_KEY') && <SecretField draft={draft} k="EMBED_OPENAI_API_KEY" label="OpenAI API key" saved={saved} />}
+        {text('EMBED_OPENAI_MODEL', 'Model', 'Required. Without it the server falls back to the local model.', 'text-embedding-3-small')}
+        {text('EMBED_OPENAI_DIMENSIONS', 'Dimensions', dimsHelp, '768', 'number')}
+        {text('EMBED_DOCKER_URL', 'Docker Model Runner URL', 'Empty uses http://127.0.0.1:12434.', 'http://127.0.0.1:12434')}
+        {text('EMBED_DOCKER_MODEL', 'Model', 'Empty uses ai/qwen3-embedding.', 'ai/qwen3-embedding')}
+        {text('EMBED_DOCKER_DIMENSIONS', 'Dimensions', dimsHelp, '768', 'number')}
+        {text('EMBED_REMOTE_TIMEOUT', 'Request timeout', 'How long one embedding request may take: a duration such as 90s or 5m. Empty uses 300s.', '300s')}
         <Box>
           <Button
             variant="outlined"
