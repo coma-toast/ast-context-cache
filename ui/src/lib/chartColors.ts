@@ -17,4 +17,5 @@ export const chartColors = {
   background: '#bc8cff',
   grid: '#30363d',
   track: '#21262d',
+  markerInk: '#c9d1d9',
 } as const

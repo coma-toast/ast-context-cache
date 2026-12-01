@@ -131,6 +131,10 @@ type WatcherInfo struct {
 	Workspace   string
 	Active      bool
 	LinkedCount int
+	// Pinned projects sort first in the File watchers lists.
+	Pinned bool
+	// LastActivity is the watcher's newest file event (RFC 3339); empty when it has seen none.
+	LastActivity string
 }
 
 type IndexDocSource struct {

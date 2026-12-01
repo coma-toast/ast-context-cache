@@ -4,6 +4,7 @@ import { StoryFrame } from '../storybook/StoryFrame'
 import { HealthBar } from '../components/HealthBar'
 import { IndexHealthSection } from '../tabs/IndexHealthSection'
 import { OverviewTab } from '../tabs/OverviewTab'
+import { CorpusChart } from '../components/CorpusChart'
 import { WatchersPanel } from '../components/WatchersPanel'
 import { fixtureContextSessions, fixtureFeatureCoverage, fixtureHandoffTrees, fixtureHealth, fixtureHostUsage, fixtureIndexHealth, fixtureStats, fixtureWeeklyDigest } from '../storybook/fixtures'
 
@@ -24,6 +25,9 @@ export const Hero: Story = {
       <IndexHealthSection data={fixtureIndexHealth} onRefresh={() => {}} />
       <OverviewTab stats={fixtureStats} weeklyDigest={fixtureWeeklyDigest} contextSessions={fixtureContextSessions} />
       <WatchersPanel watchers={fixtureIndexHealth.Watchers || []} onRefresh={() => {}} />
+      <Box sx={{ mt: 2 }}>
+        <CorpusChart data={fixtureIndexHealth} />
+      </Box>
     </StoryFrame>
   ),
 }

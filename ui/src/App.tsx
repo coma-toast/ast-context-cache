@@ -23,9 +23,13 @@ import { panelsToKeys, useWebSocket } from './hooks/useWebSocket'
 import { shouldHoldIndexToast } from './lib/toastStack'
 import { setInstanceScope } from './lib/scopedStorage'
 import { setFavicon } from './lib/favicon'
+import { ALL_DATA_KEYS, keysForTab, minRefreshMs, PROJECT_SCOPED_KEYS, type DataKey } from './lib/dashboardData'
+import { cacheInstanceName, readCachedInstanceName, titleFor } from './lib/instanceName'
+import { createRefreshScheduler, type RefreshScheduler } from './lib/refreshScheduler'
 import { useResizableSidebar } from './hooks/useResizableSidebar'
 import { OverviewTab } from './tabs/OverviewTab'
 import { IndexHealthSection } from './tabs/IndexHealthSection'
+import { CorpusChart } from './components/CorpusChart'
 import { WatchersPanel } from './components/WatchersPanel'
 import { MemoryTab } from './tabs/MemoryTab'
 import { ActivityTab } from './tabs/ActivityTab'
@@ -139,46 +143,71 @@ function DashboardInner() {
 
   const pid = projectId || undefined
 
-  const load = useCallback(
-    async (keys: string[]) => {
-      const failures: string[] = []
-      const run = <T,>(label: string, task: Promise<T>, apply: (v: T) => void) =>
-        task
-          .then(apply)
-          .catch((e) => {
-            failures.push(`${label}: ${e instanceof Error ? e.message : String(e)}`)
-          })
+  // The fetchers read the current filters from here, so one scheduler serves every change.
+  const params = useRef({ pid, timeseriesInterval, docSourcesPage })
+  params.current = { pid, timeseriesInterval, docSourcesPage }
+  const scheduler = useRef<RefreshScheduler<DataKey> | null>(null)
+  const failing = useRef(new Map<DataKey, string>())
 
-      const tasks: Promise<void>[] = []
-      if (keys.includes('health')) tasks.push(run('health', api.health(), setHealth))
-      if (keys.includes('stats')) tasks.push(run('stats', api.stats(pid), setStats))
-      if (keys.includes('weeklyDigest')) tasks.push(run('weeklyDigest', api.weeklyDigest(pid), setWeeklyDigest))
-      if (keys.includes('featureCoverage')) tasks.push(run('featureCoverage', api.featureCoverage(pid), setFeatureCoverage))
-      if (keys.includes('contextSessions')) {
-        tasks.push(run('contextSessions', api.contextSessions(pid), setContextSessions))
-      }
-      if (keys.includes('handoffTrees')) tasks.push(run('handoffTrees', api.handoffTrees(), setHandoffTrees))
-      if (keys.includes('hostUsage')) tasks.push(run('hostUsage', api.hostUsage(), setHostUsage))
-      if (keys.includes('indexHealth')) tasks.push(run('indexHealth', api.indexHealth(pid), setIndexHealth))
-      if (keys.includes('memory')) tasks.push(run('memory', api.memory(pid, docSourcesPage), setMemory))
-      if (keys.includes('settings')) tasks.push(run('settings', api.settings(), setSettings))
-      if (keys.includes('mcpTier')) tasks.push(run('mcpTier', api.mcpTier(), setMcpTier))
-      if (keys.includes('timeseries')) tasks.push(run('timeseries', api.timeseries(pid, timeseriesInterval), setTimeseries))
-      if (keys.includes('tools')) tasks.push(run('tools', api.tools(pid), setTools))
-      if (keys.includes('symbolKinds')) tasks.push(run('symbolKinds', api.symbolKinds(pid), setSymbols))
-      if (keys.includes('languageStats')) tasks.push(run('languageStats', api.languageStats(pid), setLanguages))
-      if (keys.includes('topImports')) tasks.push(run('topImports', api.topImports(pid), setImports))
-      if (keys.includes('recent')) {
-        tasks.push(
-          run('recent', api.recentSplit(pid), (r) => {
+  const fetchKey = useCallback(
+    (key: DataKey): Promise<void> => {
+      const at = params.current
+      // Drops a response that was requested for a filter the user has since changed.
+      const current = () => params.current.pid === at.pid && params.current.timeseriesInterval === at.timeseriesInterval && params.current.docSourcesPage === at.docSourcesPage
+      const run = <T,>(task: Promise<T>, apply: (v: T) => void) =>
+        task.then(
+          (v) => {
+            if (current()) apply(v)
+            if (failing.current.delete(key)) setLoadErrors([...failing.current.values()])
+          },
+          (e) => {
+            const message = `${key}: ${e instanceof Error ? e.message : String(e)}`
+            // The banner lists what is failing; toast only when a key starts failing or its error changes.
+            if (failing.current.get(key) !== message) showToast(message, 'error')
+            failing.current.set(key, message)
+            setLoadErrors([...failing.current.values()])
+          },
+        )
+      switch (key) {
+        case 'health':
+          return run(api.health(), setHealth)
+        case 'stats':
+          return run(api.stats(at.pid), setStats)
+        case 'weeklyDigest':
+          return run(api.weeklyDigest(at.pid), setWeeklyDigest)
+        case 'featureCoverage':
+          return run(api.featureCoverage(at.pid), setFeatureCoverage)
+        case 'contextSessions':
+          return run(api.contextSessions(at.pid), setContextSessions)
+        case 'handoffTrees':
+          return run(api.handoffTrees(), setHandoffTrees)
+        case 'hostUsage':
+          return run(api.hostUsage(), setHostUsage)
+        case 'indexHealth':
+          return run(api.indexHealth(at.pid), setIndexHealth)
+        case 'memory':
+          return run(api.memory(at.pid, at.docSourcesPage), setMemory)
+        case 'settings':
+          return run(api.settings(), setSettings)
+        case 'mcpTier':
+          return run(api.mcpTier(), setMcpTier)
+        case 'timeseries':
+          return run(api.timeseries(at.pid, at.timeseriesInterval), setTimeseries)
+        case 'tools':
+          return run(api.tools(at.pid), setTools)
+        case 'symbolKinds':
+          return run(api.symbolKinds(at.pid), setSymbols)
+        case 'languageStats':
+          return run(api.languageStats(at.pid), setLanguages)
+        case 'topImports':
+          return run(api.topImports(at.pid), setImports)
+        case 'recent':
+          return run(api.recentSplit(at.pid), (r) => {
             setRecentMcp(r.mcp)
             setRecentIdx(r.indexing)
-          }),
-        )
-      }
-      if (keys.includes('projects')) {
-        tasks.push(
-          run('projects', api.projects(), (list) => {
+          })
+        case 'projects':
+          return run(api.projects(), (list) => {
             const rows = Array.isArray(list) ? list : []
             setProjects(
               rows.map((p) => ({
@@ -186,26 +215,29 @@ function DashboardInner() {
                 name: p.name ?? p.Name ?? p.path ?? p.Path ?? '',
               })),
             )
-          }),
-        )
-      }
-      await Promise.all(tasks)
-      setLoadErrors(failures)
-      if (failures.length) {
-        failures.forEach((f) => showToast(f, 'error'))
+          })
       }
     },
-    [pid, timeseriesInterval, docSourcesPage, showToast],
+    [showToast],
   )
 
-  const loadAll = useCallback(() => {
-    load(['health', 'stats', 'weeklyDigest', 'featureCoverage', 'contextSessions', 'handoffTrees', 'hostUsage', 'indexHealth', 'memory', 'settings', 'mcpTier', 'timeseries', 'tools', 'symbolKinds', 'languageStats', 'topImports', 'recent', 'projects'])
-  }, [load])
+  /** Refreshes after something the user did: skips the pacing that server pushes get. */
+  const load = useCallback((keys: readonly DataKey[]) => scheduler.current?.request(keys, { force: true }), [])
+  /** Refreshes because the server said data changed: paced, one request per endpoint. */
+  const refresh = useCallback((keys: readonly DataKey[]) => scheduler.current?.request(keys), [])
 
-  const instanceName = settings?.InstanceNameEffective || health?.InstanceName || ''
+  const loadAll = useCallback(() => load(ALL_DATA_KEYS), [load])
+
+  const [rememberedName] = useState(readCachedInstanceName)
+  const loadedName = settings?.InstanceNameEffective || health?.InstanceName
+  const instanceName = loadedName ?? rememberedName
 
   useEffect(() => {
-    document.title = instanceName ? `${instanceName} · AST Context Cache` : 'AST Context Cache'
+    if (loadedName !== undefined) cacheInstanceName(loadedName)
+  }, [loadedName])
+
+  useEffect(() => {
+    document.title = titleFor(instanceName)
   }, [instanceName])
 
   const faviconURL = settings?.InstanceFaviconURL
@@ -218,23 +250,39 @@ function DashboardInner() {
   }, [settings?.InstanceScope])
 
   useEffect(() => {
-    loadAll()
-  }, [loadAll])
+    const s = createRefreshScheduler<DataKey>({ fetch: fetchKey, minIntervalMs: minRefreshMs })
+    scheduler.current = s
+    const onVisibility = () => s.setHidden(document.hidden)
+    onVisibility()
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      s.dispose()
+      scheduler.current = null
+    }
+  }, [fetchKey])
+
+  // Each tab fetches only what it shows; data for other tabs loads when they are opened.
+  useEffect(() => {
+    scheduler.current?.setActive(keysForTab(tab))
+  }, [tab, fetchKey])
 
   useEffect(() => {
     const starting = health?.EmbedderState === 'loading' || health?.EmbedderState === 'starting'
     if (!starting) return
-    const id = window.setInterval(() => load(['health', 'stats', 'indexHealth', 'memory', 'settings']), 2500)
+    const id = window.setInterval(() => refresh(['health', 'stats', 'indexHealth', 'memory', 'settings']), 2500)
     return () => window.clearInterval(id)
-  }, [health, load])
+  }, [health?.EmbedderState, refresh])
 
+  // A changed filter reloads what depends on it; keys the tab doesn't show wait until it does.
+  const applied = useRef(params.current)
   useEffect(() => {
-    load(['timeseries'])
-  }, [timeseriesInterval, load])
-
-  useEffect(() => {
-    load(['memory'])
-  }, [docSourcesPage, load])
+    const prev = applied.current
+    applied.current = { pid, timeseriesInterval, docSourcesPage }
+    if (prev.pid !== pid) load(PROJECT_SCOPED_KEYS)
+    else if (prev.timeseriesInterval !== timeseriesInterval) load(['timeseries'])
+    else if (prev.docSourcesPage !== docSourcesPage) load(['memory'])
+  }, [pid, timeseriesInterval, docSourcesPage, load])
 
   useEffect(() => {
     setDocSourcesPage(1)
@@ -295,8 +343,8 @@ function DashboardInner() {
       if (keys.includes('kb')) {
         setKbRefreshNonce((n) => n + 1)
       }
-      const loadKeys = keys.filter((k) => k !== 'kb')
-      if (loadKeys.length) load(loadKeys)
+      const loadKeys = keys.filter((k): k is DataKey => k !== 'kb')
+      if (loadKeys.length) refresh(loadKeys)
     },
     (data) => {
       const message = `${data.toolName}: ${data.query?.slice(0, 40)}`
@@ -428,7 +476,7 @@ function DashboardInner() {
               severity="warning"
               sx={{ mb: 2 }}
               action={
-                <Button color="inherit" size="small" onClick={() => { setLoadErrors([]); loadAll() }}>
+                <Button color="inherit" size="small" onClick={() => loadAll()}>
                   Retry
                 </Button>
               }
@@ -476,6 +524,11 @@ function DashboardInner() {
                   watchers={indexHealth.Watchers || []}
                   onRefresh={() => load(['indexHealth', 'health', 'projects', 'settings'])}
                 />
+              )}
+              {indexHealth && (
+                <Box sx={{ mt: 2 }}>
+                  <CorpusChart data={indexHealth} />
+                </Box>
               )}
             </ErrorBoundary>
           )}

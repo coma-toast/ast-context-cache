@@ -5,7 +5,6 @@ import {
   Button,
   Card,
   CardContent,
-  Chip,
   Grid,
   Stack,
   Table,
@@ -16,21 +15,19 @@ import {
   Typography,
 } from '@mui/material'
 import { api } from '../api/client'
-import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton'
 import { FeatureCoverageCard } from '../components/FeatureCoverageCard'
 import { HandoffTreesCard } from '../components/HandoffTreesCard'
-import { RingGauge } from '../components/charts/RingGauge'
 import { RecoveryBanner } from '../components/RecoveryBanner'
+import { VirtualContextCard } from '../components/VirtualContextCard'
 import { useToast } from '../context/ToastContext'
-import type { ContextSessionStory, ContextSessionsResponse, FeatureCoverage, HandoffTreesResponse, HostUsageResponse, Stats, WeeklyDigest } from '../api/types'
+import type { ContextSessionsResponse, FeatureCoverage, HandoffTreesResponse, HostUsageResponse, Stats, WeeklyDigest } from '../api/types'
 import { formatStat } from '../components/HealthBar'
 import { MetricStatCard } from '../components/charts/MetricStatCard'
 import { chartColors } from '../lib/chartColors'
 import { SEARCHLESS_WARN_PCT } from '../lib/coverage'
 import { fmtDailyAvg, meterFillSegments, todayMeterFill } from '../lib/statMeters'
-import { hostUsageBars, hostUsageTotals, ledgerSplit, showHostUsage, tokensSavedDetail, tokensSavedSub, virtualLedger } from '../lib/ledger'
+import { hostUsageBars, hostUsageTotals, ledgerSplit, showHostUsage, tokensSavedDetail, tokensSavedSub } from '../lib/ledger'
 
-const SESSIONS_PREVIEW = 4
 const TOP_TOOLS_PREVIEW = 5
 const mono = '"JetBrains Mono", ui-monospace, monospace'
 
@@ -71,7 +68,7 @@ export function OverviewTab({
     <>
       <RecoveryBanner />
       <Box sx={{ mb: 3 }}>
-      <SectionHeader title="Activity" hint="Big number is today · bar compares today with the 30-day daily average" />
+      <SectionHeader title="Activity" hint="Big number is today · the bar fills left to right: today against the 30-day daily average" />
       <Grid container spacing={2} sx={{ mb: 2 }}>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <MetricStatCard
@@ -108,6 +105,7 @@ export function OverviewTab({
             value={(stats.ApproxRoundsAvoided ?? 0).toFixed(1)}
             accent={chartColors.purple}
             fill={meterFillSegments(returned, baseline)}
+            meterLabels={{ value: 'Returned', reference: 'Full-source baseline' }}
             sub={`≈${formatStat(baseline)} baseline → ${formatStat(returned)} returned`}
             detail={`${heuristicLabel}: baseline ≈ full-source tokens before mode/dedup; rounds ≈ tokens saved ÷ 4000`}
           />
@@ -115,10 +113,10 @@ export function OverviewTab({
       </Grid>
 
       <Grid container spacing={2}>
-        <Grid size={{ xs: 12, lg: 7 }}>
+        <Grid size={{ xs: 12 }}>
           <WeekCard digest={weeklyDigest ?? null} onChanged={onChanged} />
         </Grid>
-        <Grid size={{ xs: 12, lg: 5 }}>
+        <Grid size={{ xs: 12 }}>
           <VirtualContextCard
             stats={stats}
             digest={weeklyDigest ?? null}
@@ -271,112 +269,6 @@ function WeekCard({ digest, onChanged }: { digest: WeeklyDigest | null; onChange
   )
 }
 
-function VirtualContextCard({
-  stats,
-  digest,
-  sessions,
-  projectPath,
-  onChanged,
-}: {
-  stats: Stats
-  digest: WeeklyDigest | null
-  sessions: ContextSessionsResponse | null
-  projectPath?: string
-  onChanged?: () => void
-}) {
-  const { showToast } = useToast()
-  const [showAll, setShowAll] = useState(false)
-  const [purging, setPurging] = useState(false)
-  const purgeOrphans = async () => {
-    setPurging(true)
-    try {
-      const r = await api.flushContextOrphans(projectPath)
-      const kept = r.kept_recent > 0 ? ` · kept ${r.kept_recent} stored in the last hour` : ''
-      showToast(`Deleted ${r.flushed_refs} orphan${r.flushed_refs === 1 ? '' : 's'} (${formatStat(r.virtual_tokens_freed)} tokens)${kept}`, 'success')
-      onChanged?.()
-    } catch (e) {
-      showToast(e instanceof Error ? e.message : 'Orphan purge failed', 'error')
-    } finally {
-      setPurging(false)
-    }
-  }
-  const rows = sessions?.Sessions ?? []
-  const visible = showAll ? rows : rows.slice(0, SESSIONS_PREVIEW)
-  const max = stats.VirtualMaxTokensGlobal
-  const capPct = max > 0 ? Math.round(Math.min(100, (stats.VirtualInventoryTokens / max) * 100)) : 0
-  const ledger = virtualLedger(stats)
-  return (
-    <Card variant="outlined" sx={{ height: '100%' }}>
-      <CardContent sx={{ pb: '16px !important' }}>
-        <Typography variant="subtitle2" gutterBottom>
-          Virtual context
-        </Typography>
-        <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 1.5 }}>
-          <RingGauge value={capPct} max={100} caption="% cap" size={64} />
-          <Box sx={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1 }}>
-            <InlineStat
-              label={`Stored · ${formatStat(stats.VirtualNotesCount)} note${stats.VirtualNotesCount === 1 ? '' : 's'}`}
-              value={formatStat(stats.VirtualInventoryTokens)}
-            />
-            <InlineStat label="30d utilization" value={`${(stats.VirtualUtilPct30d ?? 0).toFixed(0)}%`} />
-            <InlineStat
-              label="Orphans"
-              value={formatStat(stats.VirtualOrphanCount)}
-              color={stats.VirtualOrphanCount > 0 ? chartColors.orange : undefined}
-              action={
-                stats.VirtualOrphanCount > 0 && (
-                  <ConfirmDeleteButton
-                    label="orphaned notes"
-                    tooltip="Delete orphans: notes stored but never fetched back (ones stored in the last hour are kept)"
-                    disabled={purging}
-                    onConfirm={() => void purgeOrphans()}
-                  />
-                )
-              }
-            />
-            {digest && (
-              <InlineStat label="7d store / fetch" value={`${formatStat(digest.VirtualStored)} / ${formatStat(digest.VirtualAccessed)}`} />
-            )}
-            {ledger && (
-              <Box sx={{ gridColumn: '1 / -1' }}>
-                <InlineStat
-                  label="30d store / fetch / recall"
-                  value={`${formatStat(ledger.stored)} / ${formatStat(ledger.fetched)} / ${formatStat(ledger.recalled)}`}
-                />
-              </Box>
-            )}
-          </Box>
-        </Stack>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-          Recent sessions{sessions ? ` (~${sessions.WindowDays}d)` : ''} · green dot = fetched back after storing
-        </Typography>
-        {!sessions ? (
-          <Typography variant="body2" color="text.secondary">
-            Loading…
-          </Typography>
-        ) : rows.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">
-            No store/access activity in this window.
-          </Typography>
-        ) : (
-          <>
-            <Stack spacing={0.5}>
-              {visible.map((s) => (
-                <SessionLine key={s.SessionID} s={s} />
-              ))}
-            </Stack>
-            {rows.length > SESSIONS_PREVIEW && (
-              <Button size="small" onClick={() => setShowAll((v) => !v)} sx={{ mt: 0.5, px: 0.5, minWidth: 0 }}>
-                {showAll ? 'Show fewer' : `Show all ${rows.length}`}
-              </Button>
-            )}
-          </>
-        )}
-      </CardContent>
-    </Card>
-  )
-}
-
 function HostUsageCard({ data }: { data: HostUsageResponse }) {
   const totals = hostUsageTotals(data.Days)
   const bars = hostUsageBars(data.Days)
@@ -409,36 +301,5 @@ function HostUsageCard({ data }: { data: HostUsageResponse }) {
         )}
       </CardContent>
     </Card>
-  )
-}
-
-function SessionLine({ s }: { s: ContextSessionStory }) {
-  const project = s.ProjectPath ? s.ProjectPath.split('/').filter(Boolean).pop() : ''
-  return (
-    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }} title={[s.SessionID, s.ProjectPath].filter(Boolean).join('\n')}>
-      <Box
-        sx={{
-          width: 6,
-          height: 6,
-          borderRadius: '50%',
-          flexShrink: 0,
-          bgcolor: s.FetchedAfterStore ? chartColors.green : chartColors.overlap,
-        }}
-      />
-      <Typography noWrap sx={{ fontFamily: mono, fontSize: 12, flex: 1, minWidth: 0 }}>
-        {s.SessionID}
-        {project && (
-          <Typography component="span" color="text.secondary" sx={{ fontFamily: 'inherit', fontSize: 'inherit', ml: 1 }}>
-            {project}
-          </Typography>
-        )}
-      </Typography>
-      <Chip
-        size="small"
-        variant="outlined"
-        label={`${formatStat(s.NotesCount)} note${s.NotesCount === 1 ? '' : 's'} · ${formatStat(s.VirtualTokensStored)}`}
-        sx={{ height: 20, fontSize: 11, flexShrink: 0 }}
-      />
-    </Stack>
   )
 }
