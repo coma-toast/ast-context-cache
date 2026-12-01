@@ -24,6 +24,7 @@ import type {
   UpdateStatus,
   WeeklyDigest,
   HandoffTreeDetail,
+  ContextNoteListResponse,
 } from '../api/types'
 
 export const fixtureHealth: Health = {
@@ -1039,6 +1040,19 @@ export const fixtureHandoffTrees: HandoffTreesResponse = {
       ],
     },
   ],
+}
+
+/** Notes the Virtual context card's cleanup views list. */
+export const fixtureCleanupNotes: ContextNoteListResponse = {
+  items: [
+    { ref: 'ctx_1a2b3c4d5e6f', session_id: 'sess-demo-main', project_path: '/Users/demo/project', label: 'Plan: auth middleware trace', snippet: 'Steps: 1. map routes…', virtual_tokens: 1920, access_count: 0, revision: 1, created_at: '2026-07-16 09:00:00', handoff_tree_active: false },
+    { ref: 'ctx_2b3c4d5e6f70', session_id: 'sess-demo-old', project_path: '/Users/demo/project', label: 'PR review notes', snippet: 'Three findings…', virtual_tokens: 1210, access_count: 0, revision: 2, created_at: '2026-07-19 14:30:00', handoff_tree_active: false },
+    { ref: 'ctx_3c4d5e6f7081', session_id: 'sess-demo-main', project_path: '/Users/demo/another-app', label: '', snippet: 'Seed data diff between runs', virtual_tokens: 640, access_count: 0, revision: 1, created_at: '2026-07-25 08:10:00', handoff_tree_active: false },
+  ],
+  total: 31,
+  page: 1,
+  per_page: 8,
+  total_pages: 4,
 }
 
 /** Drawer detail for the first fixture tree. */

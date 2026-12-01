@@ -9,6 +9,7 @@
  */
 import type { InstallerPlanRequest } from '../api/types'
 import {
+  fixtureCleanupNotes,
   fixtureFlags,
   fixtureHandoffTreeDetail,
   fixtureHandoffTrees,
@@ -96,6 +97,8 @@ export const api = {
   setProjectExcludes: noop,
   linkProject: noop,
   unlinkProject: noop,
+  contextNotesList: async () => fixtureCleanupNotes,
+  contextNoteDelete: noop,
   flushContextAll: noop,
   flushContextOrphans: noop,
   flushContextSession: noop,

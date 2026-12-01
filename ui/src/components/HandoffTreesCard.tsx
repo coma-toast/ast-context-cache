@@ -136,7 +136,7 @@ export const HandoffTreesCard = ({ data, onChanged }: HandoffTreesCardProps) => 
           {all.length > 0 && (
             <TextField
               size="small"
-              placeholder="Filter by name, project or session"
+              placeholder="Filter trees"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               slotProps={{ htmlInput: { 'aria-label': 'Filter handoff trees' } }}
