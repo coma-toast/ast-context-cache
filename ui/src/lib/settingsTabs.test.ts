@@ -8,7 +8,7 @@ describe('settings tabs', () => {
     const ids = SETTINGS_GROUPS.flatMap((g) => g.sections.map((s) => s.id))
     expect(new Set(ids).size).toBe(ids.length)
     expect(ids).toContain(DORMANT_SECTION_ID)
-    for (const id of ['general', 'updates', 'storage', 'host-disks', 'features', 'performance', 'embed-queue', 'virtual', 'handoff', 'embedding', 'watcher', 'retention', 'projects', 'agents', 'network', 'mcp'])
+    for (const id of ['general', 'updates', 'storage', 'host-disks', 'features', 'performance', 'embed-queue', 'virtual', 'handoff', 'embedding', 'embedder-2', 'watcher', 'retention', 'projects', 'agents', 'network', 'mcp'])
       expect(groupForSection(id), id).toBeTruthy()
   })
 

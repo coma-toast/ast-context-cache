@@ -4,7 +4,7 @@ import { SettingsTab } from '../tabs/SettingsTab'
 import { EmbedQueueSettingsSection } from '../components/EmbedQueueSettingsSection'
 import { FeaturesSection } from '../components/FeaturesSection'
 import { HandoffSettingsSection } from '../components/HandoffSettingsSection'
-import { EmbeddingSection } from '../components/SettingsFormSections'
+import { EmbeddingSection, SecondEmbedderSection } from '../components/SettingsFormSections'
 import { ProjectsSection } from '../components/ProjectsSection'
 import { NetworkAccessSection } from '../components/NetworkAccessSection'
 import { DormantProjectsSection } from '../components/RetentionSection'
@@ -112,3 +112,28 @@ export const Projects: Story = {
     </StoryFrame>
   ),
 }
+
+const embedders = (extra: Partial<typeof fixtureSettings>): Story => ({
+  render: () => (
+    <StoryFrame>
+      <EmbeddingSection data={{ ...fixtureSettings, ...extra }} />
+      <SecondEmbedderSection data={{ ...fixtureSettings, ...extra }} />
+    </StoryFrame>
+  ),
+})
+
+/** A small host: one embedder, and the option to add a second. */
+export const OneEmbedder: Story = embedders({ EmbedAuxWorkers: 0 })
+
+/** A larger machine: a remote embedder 1 plus a local embedder 2 on the Neural Engine with its own workers. */
+export const TwoEmbedders: Story = embedders({
+  EmbedBackend: 'openai',
+  EmbedActiveBackend: 'openai',
+  EmbedActiveModel: 'text-embedding-3-small',
+  EmbedOpenAIBaseURL: 'https://llm.example.com/v1',
+  EmbedOpenAIAPIKeySet: true,
+  EmbedOpenAIModel: 'text-embedding-3-small',
+  EmbedAuxBackend: 'onnx',
+  EmbedAuxOnnxProvider: 'coreml-ane',
+  EmbedAuxWorkers: 4,
+})

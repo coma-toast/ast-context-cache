@@ -36,7 +36,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     id: 'embedding',
     label: 'Embedding',
     sections: [
-      { id: 'embedding', label: 'Embedding' },
+      { id: 'embedding', label: 'Embedder 1' },
+      { id: 'embedder-2', label: 'Embedder 2' },
       { id: 'performance', label: 'Performance' },
       { id: 'embed-queue', label: 'Embed queue' },
     ],

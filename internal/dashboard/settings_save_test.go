@@ -124,6 +124,20 @@ func TestSettingsBatch(t *testing.T) {
 			wantStored: map[string]string{"EMBED_ONNX_PROVIDER": "", "EMBED_REMOTE_TIMEOUT": "", "OLLAMA_HOST": ""},
 		},
 		{
+			name:       "primary workers are stored and checked against the max in the same batch",
+			body:       `{"settings":{"embed_worker_max":"8","EMBED_WORKERS":" 6 "}}`,
+			wantCode:   http.StatusOK,
+			wantValues: map[string]string{"embed_worker_max": "8", "EMBED_WORKERS": "6"},
+			wantStored: map[string]string{"embed_worker_max": "8", "EMBED_WORKERS": "6"},
+		},
+		{
+			name:       "primary workers above the max are refused",
+			body:       `{"settings":{"embed_worker_max":"4","EMBED_WORKERS":"6"}}`,
+			wantCode:   http.StatusBadRequest,
+			wantErrors: []string{"EMBED_WORKERS"},
+			wantStored: map[string]string{"embed_worker_max": "", "EMBED_WORKERS": ""},
+		},
+		{
 			name:       "aux workers checked against the max in the same batch",
 			body:       `{"settings":{"embed_aux_worker_max":"4","EMBED_AUX_WORKERS":"6"}}`,
 			wantCode:   http.StatusBadRequest,
@@ -267,6 +281,63 @@ func TestDashboardSettingsReportsEmbedDeviceAndTimeout(t *testing.T) {
 	assert.Equal(t, "cpu", data["EmbedOnnxProvider"])
 	assert.Equal(t, "45s", data["EmbedRemoteTimeout"])
 	assert.Equal(t, "512", data["EmbedDockerDimensions"])
+}
+
+// swapAuxReload counts aux embedder rebuilds instead of building one.
+func swapAuxReload(t *testing.T) *int {
+	t.Helper()
+	n, prev := 0, reloadAuxEmbedder
+	reloadAuxEmbedder = func() error {
+		n++
+		return nil
+	}
+	t.Cleanup(func() { reloadAuxEmbedder = prev })
+	return &n
+}
+
+func TestSettingsBatchRebuildsSecondEmbedderOnce(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want int
+	}{
+		{"its backend and that backend's fields together", `{"settings":{"EMBED_AUX_BACKEND":"ollama","OLLAMA_HOST":"http://big-box:11434","OLLAMA_EMBED_MODEL":"nomic-embed-text"}}`, 1},
+		{"its device alone", `{"settings":{"EMBED_AUX_ONNX_PROVIDER":"cpu"}}`, 1},
+		{"a field of another backend", `{"settings":{"EMBED_HTTP_URL":"http://x.example/embed"}}`, 0},
+		{"only its worker count", `{"settings":{"EMBED_AUX_WORKERS":"2"}}`, 0},
+		{"the model directory", `{"settings":{"MODEL_DIR":"/models"}}`, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, _ := setupSettingsBatch(t, "")
+			reloads := swapAuxReload(t)
+			code, out := postBatch(t, h, http.MethodPost, tt.body)
+			require.Equal(t, http.StatusOK, code, out.Error)
+			assert.Equal(t, tt.want, *reloads)
+		})
+	}
+}
+
+func TestSettingsBatchSavesSecondEmbedderProfile(t *testing.T) {
+	h, _ := setupSettingsBatch(t, "")
+	code, out := postBatch(t, h, http.MethodPost, `{"settings":{"EMBED_AUX_BACKEND":"ollama","OLLAMA_HOST":"http://big-box:11434"}}`)
+	require.Equal(t, http.StatusOK, code, out.Error)
+	assert.Equal(t, "http://big-box:11434", loadEmbedProfiles()["ollama"]["OLLAMA_HOST"])
+	code, out = postBatch(t, h, http.MethodPost, `{"settings":{"OLLAMA_HOST":"http://bigger-box:11434"}}`)
+	require.Equal(t, http.StatusOK, code, out.Error)
+	assert.Equal(t, "http://bigger-box:11434", loadEmbedProfiles()["ollama"]["OLLAMA_HOST"], "a later edit must reach the profile the aux embedder is built from")
+}
+
+func TestDashboardSettingsReportsPrimaryWorkers(t *testing.T) {
+	h, _ := setupSettingsBatch(t, "")
+	req := httptest.NewRequest(http.MethodGet, "/api/dashboard/settings", nil)
+	req.Host = "127.0.0.1:7830"
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	require.Equal(t, http.StatusOK, rr.Code)
+	var data map[string]interface{}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &data))
+	assert.Contains(t, data, "EmbedWorkers")
 }
 
 func TestRedactSecret(t *testing.T) {

@@ -18,6 +18,8 @@
 - `dashboard-settings--embedding-open-ai`
 - `dashboard-settings--embedding-docker`
 - `dashboard-settings--projects`
+- `dashboard-settings--one-embedder`
+- `dashboard-settings--two-embedders`
 - `dashboard-installer--default`
 - `dashboard-installer--preview-open`
 - `dashboard-handoffs--overview`

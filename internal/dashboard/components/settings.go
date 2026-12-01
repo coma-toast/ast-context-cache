@@ -63,10 +63,12 @@ type SettingsData struct {
 	ContextMaxNotesGlobal   int
 	ContextMaxTokensGlobal  int
 	ContextLimitPolicy      string
-	EmbedWorkerMax          int
-	EmbedAuxWorkerMax       int
-	EmbedAuxWorkers         int
-	EmbedAuxBackend         string
+	// EmbedWorkers is the primary pool's worker target (EMBED_WORKERS).
+	EmbedWorkers      int
+	EmbedWorkerMax    int
+	EmbedAuxWorkerMax int
+	EmbedAuxWorkers   int
+	EmbedAuxBackend   string
 	// EmbedAuxOnnxProvider is EMBED_AUX_ONNX_PROVIDER ("" = same as EMBED_ONNX_PROVIDER);
 	// OnnxProviderOptions are the providers this host offers (Neural Engine only on Apple Silicon).
 	EmbedAuxOnnxProvider  string

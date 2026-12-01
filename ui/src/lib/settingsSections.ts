@@ -43,11 +43,7 @@ export const generalSaved = (data: SettingsData): Record<string, string> => ({
 /** The Performance card's saved values; the probe interval only when the server reports it. */
 export const performanceSaved = (data: SettingsData): Record<string, string> => ({
   idle_unload_minutes: String(data.IdleUnloadMinutes),
-  embed_worker_max: String(data.EmbedWorkerMax ?? 15),
-  embed_aux_worker_max: String(data.EmbedAuxWorkerMax ?? 10),
-  EMBED_AUX_WORKERS: String(data.EmbedAuxWorkers ?? 0),
-  EMBED_AUX_BACKEND: data.EmbedAuxBackend || 'onnx',
-  ...(data.OnnxProviderOptions?.length ? { EMBED_AUX_ONNX_PROVIDER: data.EmbedAuxOnnxProvider || 'inherit' } : {}),
+  EMBED_REMOTE_TIMEOUT: data.EmbedRemoteTimeout ?? '',
   ...(data.EmbedProbeIntervalSec != null ? { embed_probe_interval_seconds: String(data.EmbedProbeIntervalSec) } : {}),
 })
 
@@ -64,10 +60,8 @@ export const EMBED_SECRET_KEYS = ['EMBED_HTTP_BEARER', 'EMBED_OPENAI_API_KEY']
 /** Stored value for "pick the device automatically". */
 export const ONNX_PROVIDER_AUTO = 'auto'
 
-export const embeddingSaved = (data: SettingsData): Record<string, string> => ({
-  EMBED_BACKEND: data.EmbedBackend || 'onnx',
-  EMBED_ONNX_PROVIDER: data.EmbedOnnxProvider || ONNX_PROVIDER_AUTO,
-  MODEL_DIR: data.EmbedModelDir ?? '',
+/** The connection fields of every backend, as saved. Both embedder cards edit these keys. */
+const backendFieldsSaved = (data: SettingsData): Record<string, string> => ({
   EMBED_HTTP_URL: data.EmbedHTTPURL ?? '',
   EMBED_HTTP_BEARER: data.EmbedHTTPBearerSet ? SECRET_SET : '',
   OLLAMA_HOST: data.EmbedOllamaHost ?? '',
@@ -79,17 +73,50 @@ export const embeddingSaved = (data: SettingsData): Record<string, string> => ({
   EMBED_DOCKER_URL: data.EmbedDockerURL ?? '',
   EMBED_DOCKER_MODEL: data.EmbedDockerModel ?? '',
   EMBED_DOCKER_DIMENSIONS: data.EmbedDockerDimensions ?? '',
-  EMBED_REMOTE_TIMEOUT: data.EmbedRemoteTimeout ?? '',
 })
 
-/** The embedding settings keys each backend reads; the card shows only the selected backend's. */
+/** Embedder 1 (the primary): its backend, that backend's fields and its worker pool. */
+export const embeddingSaved = (data: SettingsData): Record<string, string> => ({
+  EMBED_BACKEND: data.EmbedBackend || 'onnx',
+  EMBED_ONNX_PROVIDER: data.EmbedOnnxProvider || ONNX_PROVIDER_AUTO,
+  MODEL_DIR: data.EmbedModelDir ?? '',
+  ...backendFieldsSaved(data),
+  ...(data.EmbedWorkers != null ? { EMBED_WORKERS: String(data.EmbedWorkers) } : {}),
+  embed_worker_max: String(data.EmbedWorkerMax ?? 15),
+})
+
+/** Section id of the second embedder's card. */
+export const SECOND_EMBEDDER_SECTION_ID = 'embedder-2'
+
+/** Stored device value for "same device as embedder 1". */
+export const ONNX_PROVIDER_INHERIT = 'inherit'
+
+/** Embedder 2 (the server's aux pool): its backend, that backend's fields and its worker pool. */
+export const secondEmbedderSaved = (data: SettingsData): Record<string, string> => ({
+  EMBED_AUX_BACKEND: data.EmbedAuxBackend || 'onnx',
+  EMBED_AUX_ONNX_PROVIDER: data.EmbedAuxOnnxProvider || ONNX_PROVIDER_INHERIT,
+  ...backendFieldsSaved(data),
+  EMBED_AUX_WORKERS: String(data.EmbedAuxWorkers ?? 0),
+  embed_aux_worker_max: String(data.EmbedAuxWorkerMax ?? 10),
+})
+
+/** The embedding settings keys each backend reads; a card shows only its backend's. */
 export const EMBED_BACKEND_KEYS: Record<string, string[]> = {
   onnx: ['EMBED_ONNX_PROVIDER', 'MODEL_DIR'],
-  http: ['EMBED_HTTP_URL', 'EMBED_HTTP_BEARER', 'EMBED_REMOTE_TIMEOUT'],
-  ollama: ['OLLAMA_HOST', 'OLLAMA_EMBED_MODEL', 'EMBED_REMOTE_TIMEOUT'],
-  openai: ['EMBED_OPENAI_BASE_URL', 'EMBED_OPENAI_API_KEY', 'EMBED_OPENAI_MODEL', 'EMBED_OPENAI_DIMENSIONS', 'EMBED_REMOTE_TIMEOUT'],
-  docker: ['EMBED_DOCKER_URL', 'EMBED_DOCKER_MODEL', 'EMBED_DOCKER_DIMENSIONS', 'EMBED_REMOTE_TIMEOUT'],
+  http: ['EMBED_HTTP_URL', 'EMBED_HTTP_BEARER'],
+  ollama: ['OLLAMA_HOST', 'OLLAMA_EMBED_MODEL'],
+  openai: ['EMBED_OPENAI_BASE_URL', 'EMBED_OPENAI_API_KEY', 'EMBED_OPENAI_MODEL', 'EMBED_OPENAI_DIMENSIONS'],
+  docker: ['EMBED_DOCKER_URL', 'EMBED_DOCKER_MODEL', 'EMBED_DOCKER_DIMENSIONS'],
 }
+
+/** The backends an embedder can use, with the names shown in the selects. */
+export const EMBED_BACKEND_OPTIONS: [string, string][] = [
+  ['onnx', 'onnx (local model)'],
+  ['http', 'http'],
+  ['ollama', 'ollama'],
+  ['openai', 'openai / litellm'],
+  ['docker', 'docker (Model Runner)'],
+]
 
 /** Embedding keys that take effect only after ast-mcp restarts. */
 export const EMBED_RESTART_KEYS = ['MODEL_DIR']

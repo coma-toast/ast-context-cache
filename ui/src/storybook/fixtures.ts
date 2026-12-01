@@ -453,6 +453,7 @@ const handoffLimits: HandoffLimits = {
 
 export const fixtureSettings: SettingsData = {
   IdleUnloadMinutes: 30,
+  EmbedWorkers: 8,
   EmbedWorkerMax: 15,
   EmbedAuxWorkerMax: 10,
   EmbedAuxWorkers: 2,

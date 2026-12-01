@@ -22,7 +22,7 @@ import { api } from '../api/client'
 import { useToast } from '../context/ToastContext'
 import { formatBytes } from '../api/client'
 import { RecoveryBanner } from '../components/RecoveryBanner'
-import { DraftSwitch, EmbeddingSection, HostDiskSection, PerformanceSection, RetentionSection, VirtualContextSection, WatcherSection } from '../components/SettingsFormSections'
+import { DraftSwitch, EmbeddingSection, HostDiskSection, PerformanceSection, RetentionSection, SecondEmbedderSection, VirtualContextSection, WatcherSection } from '../components/SettingsFormSections'
 import { SettingsSaveBar } from '../components/SettingsSaveBar'
 import { SettingsSaveContext, useSettingsDraft, type SettingsSaveApi } from '../hooks/useSettingsDraft'
 import { settingsCardSx, storageSaved } from '../lib/settingsSections'
@@ -213,6 +213,7 @@ export function SettingsTab({
 
       <GroupPanel id="embedding" active={group} visited={visited}>
         <EmbeddingSection data={data} onRefresh={onRefresh} />
+        <SecondEmbedderSection data={data} />
         <PerformanceSection data={data} />
         <EmbedQueueSettingsSection data={data} indexHealth={indexHealth} />
       </GroupPanel>

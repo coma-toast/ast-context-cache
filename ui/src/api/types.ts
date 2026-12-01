@@ -435,6 +435,8 @@ export interface SettingsData {
   IdleUnloadMinutes: number
   /** host_disk_health_url: the hypervisor host's smartctl_exporter /metrics URL, or empty. */
   HostDiskHealthURL?: string
+  /** EMBED_WORKERS: the primary pool's worker target. */
+  EmbedWorkers?: number
   EmbedWorkerMax?: number
   EmbedAuxWorkerMax?: number
   EmbedAuxWorkers?: number
