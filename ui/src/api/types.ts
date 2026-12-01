@@ -1029,6 +1029,42 @@ export interface PruneStatus {
   memory_pruned: number
 }
 
+/** Why an index was removed; see internal/purge/removals.go. */
+export type RemovalReason = 'went_dormant' | 'deleted' | 'reset' | 'folder_missing' | 'prune' | 'space_root' | 'other'
+
+/** One index removal: queued, running or finished. */
+export interface Removal {
+  id: string
+  project_path: string
+  reason: RemovalReason | string
+  /** "index" keeps notes, memory and handoffs; "everything" is the full delete. */
+  scope: 'index' | 'everything' | string
+  state: 'queued' | 'running' | 'done' | 'error' | string
+  phase?: string
+  /** 1 is the next removal to start. */
+  queue_position?: number
+  /** "project batch_index of batch_size" for removals queued together by one sweep. */
+  batch_index?: number
+  batch_size?: number
+  rows_total: number
+  rows_removed: number
+  bytes_freed?: number
+  /** "reusable": free pages inside the database. "disk": returned to the disk by a compaction. */
+  bytes_kind?: 'reusable' | 'disk' | string
+  queued_at: string
+  started_at?: string
+  finished_at?: string
+  elapsed_ms?: number
+  duration_ms?: number
+  error?: string
+}
+
+/** GET /api/removals: removals queued or running in run order, and recent ones newest first. */
+export interface RemovalsStatus {
+  active: Removal[] | null
+  recent: Removal[] | null
+}
+
 export interface BrowseDirEntry {
   name: string
   path: string

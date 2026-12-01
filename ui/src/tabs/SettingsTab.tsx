@@ -36,7 +36,9 @@ import { SettingsSaveContext, useSettingsDraft, type SettingsSaveApi } from '../
 import { settingsCardSx, storageSaved } from '../lib/settingsSections'
 import { ConfirmDeleteButton, FULL_DELETE_CONFIRM, FULL_DELETE_LABEL } from '../components/ConfirmDeleteButton'
 import { DirectoryPicker } from '../components/DirectoryPicker'
+import { IndexRemovalsSection, ProjectRemovalStatus, REMOVALS_SECTION_ID } from '../components/RemovalsSection'
 import { DORMANT_SECTION_ID, DormantProjectsSection } from '../components/RetentionSection'
+import { refreshRemovals, useRemovals } from '../hooks/useRemovals'
 import { EmbedQueueSettingsSection } from '../components/EmbedQueueSettingsSection'
 import { FeaturesSection } from '../components/FeaturesSection'
 import { HandoffSettingsSection } from '../components/HandoffSettingsSection'
@@ -62,6 +64,7 @@ const SECTIONS = [
   { id: 'watcher', label: 'Watcher' },
   { id: 'retention', label: 'Retention' },
   { id: DORMANT_SECTION_ID, label: 'Dormant projects' },
+  { id: REMOVALS_SECTION_ID, label: 'Index removals' },
   { id: 'projects', label: 'Projects' },
   { id: 'agents', label: 'Agent integration' },
   { id: 'network', label: 'Network access' },
@@ -87,6 +90,9 @@ export function SettingsTab({
   const [projectPage, setProjectPage] = useState(1)
 const [renaming, setRenaming] = useState<Record<string, string>>({})
 	const [pendingPaths, setPendingPaths] = useState<Record<string, boolean>>({})
+	const removals = useRemovals()
+	/** Projects whose index is being removed, or is queued to be: their Reset and Delete wait. */
+	const removing = useMemo(() => new Set((removals?.active ?? []).map((r) => r.project_path)), [removals])
 	const [editingExcludes, setEditingExcludes] = useState<Record<string, string>>({})
 	const [editingPinned, setEditingPinned] = useState<Record<string, string>>({})
   const [dirtySections, setDirtySections] = useState<Record<string, boolean>>({})
@@ -231,6 +237,8 @@ const [renaming, setRenaming] = useState<Record<string, string>>({})
       <RetentionSection data={data} />
 
       <DormantProjectsSection refreshKey={data} />
+
+      <IndexRemovalsSection />
 
       <Card variant="outlined" id="settings-projects" sx={{ mb: 2 }}>
         <CardContent>
@@ -411,7 +419,7 @@ const [renaming, setRenaming] = useState<Record<string, string>>({})
                     >
                       Excludes{projectExcludes(p.Path).length > 0 ? ` (${projectExcludes(p.Path).length})` : ''}
                     </Button>
-                    <Button size="small" color="warning" disabled={!!pendingPaths[p.Path]} onClick={() => {
+                    <Button size="small" color="warning" disabled={!!pendingPaths[p.Path] || removing.has(p.Path)} onClick={() => {
                       if (!confirm(`Reset ${p.Label}? This drops its index so it is rebuilt from disk. Its notes, memory and handoffs are kept.`)) return
                       void withPending(p.Path, async () => {
                         try {
@@ -431,12 +439,14 @@ const [renaming, setRenaming] = useState<Record<string, string>>({})
                       tooltip={FULL_DELETE_LABEL}
                       confirmHint={FULL_DELETE_CONFIRM}
                       label={p.Label || p.Name || p.Path}
-                      disabled={!!pendingPaths[p.Path]}
+                      disabled={!!pendingPaths[p.Path] || removing.has(p.Path)}
                       onConfirm={() =>
                         void withPending(p.Path, async () => {
                           try {
+                            // The delete runs in the background; its progress shows under this row.
                             await api.deleteWatcher(p.Path)
-                            showToast('Deleted', 'success')
+                            await refreshRemovals()
+                            showToast('Delete started', 'success')
                             onRefresh()
                           } catch (e) {
                             showToast(String(e), 'error')
@@ -446,6 +456,7 @@ const [renaming, setRenaming] = useState<Record<string, string>>({})
                     />
                   </Stack>
                 </Stack>
+                <ProjectRemovalStatus path={p.Path} />
                 {p.Path in editingExcludes && (
                   <Box sx={{ mt: 1.5 }}>
                     <TextField

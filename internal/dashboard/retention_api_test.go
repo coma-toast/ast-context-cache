@@ -15,6 +15,7 @@ import (
 
 	"github.com/coma-toast/ast-context-cache/internal/db"
 	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
+	"github.com/coma-toast/ast-context-cache/internal/purge"
 	"github.com/coma-toast/ast-context-cache/internal/retention"
 	"github.com/coma-toast/ast-context-cache/internal/watcher"
 )
@@ -267,6 +268,8 @@ func TestMissingFolderActionsKeepNotesAndFullDeleteStillDeletes(t *testing.T) {
 	rec = httptest.NewRecorder()
 	handleDeleteProject(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"status":"queued"`, "the delete is queued, not run inside the request")
+	purge.WaitForRemovals()
 	_, saved = projectRows(t, elsewhere)
 	assert.Equal(t, 0, saved, "the full delete still deletes notes and memory")
 	_, saved = projectRows(t, inSpace)

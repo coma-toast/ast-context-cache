@@ -308,6 +308,7 @@ func StartWALCheckpoint() {
 
 var (
 	compactMu       sync.Mutex
+	compactIdle     = sync.NewCond(&compactMu)
 	compactRunning  bool
 	compactPending  bool
 	compactRunCount int // test-only observability; incremented under compactMu
@@ -347,12 +348,26 @@ func Compact() {
 		compactRunCount++
 		if !compactPending {
 			compactRunning = false
+			compactIdle.Broadcast()
 			compactMu.Unlock()
 			return
 		}
 		compactPending = false
 		compactMu.Unlock()
 	}
+}
+
+// CompactAndWait is Compact for a caller that reports on the result: it returns
+// only once a VACUUM pass that started after this call has finished. Compact
+// alone returns at once when another caller's pass is already running (it only
+// asks for a follow-up pass), which would read as "done" too early.
+func CompactAndWait() {
+	Compact()
+	compactMu.Lock()
+	for compactRunning {
+		compactIdle.Wait()
+	}
+	compactMu.Unlock()
 }
 
 func runCompactOnce() {
