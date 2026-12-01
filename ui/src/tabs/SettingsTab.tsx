@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Alert,
   Box,
   Button,
   Card,
   CardContent,
-  Chip,
   FormControl,
   IconButton,
   InputLabel,
@@ -13,6 +12,8 @@ import {
   Pagination,
   Select,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Typography,
 } from '@mui/material'
@@ -34,9 +35,10 @@ import { DraftSwitch, EmbeddingSection, HostDiskSection, PerformanceSection, Ret
 import { SettingsSaveBar } from '../components/SettingsSaveBar'
 import { SettingsSaveContext, useSettingsDraft, type SettingsSaveApi } from '../hooks/useSettingsDraft'
 import { settingsCardSx, storageSaved } from '../lib/settingsSections'
+import { groupDirty, SETTINGS_GROUPS, settingsTargetFromUrl, settingsUrlForGroup } from '../lib/settingsTabs'
 import { ConfirmDeleteButton, FULL_DELETE_CONFIRM, FULL_DELETE_LABEL } from '../components/ConfirmDeleteButton'
 import { DirectoryPicker } from '../components/DirectoryPicker'
-import { DORMANT_SECTION_ID, DormantProjectsSection } from '../components/RetentionSection'
+import { DormantProjectsSection } from '../components/RetentionSection'
 import { EmbedQueueSettingsSection } from '../components/EmbedQueueSettingsSection'
 import { FeaturesSection } from '../components/FeaturesSection'
 import { HandoffSettingsSection } from '../components/HandoffSettingsSection'
@@ -48,25 +50,17 @@ import { restartNow } from '../lib/restart'
 
 const PROJECTS_PAGE_SIZE = 8
 
-const SECTIONS = [
-  { id: 'general', label: 'General' },
-  { id: 'updates', label: 'Updates' },
-  { id: 'storage', label: 'Storage' },
-  { id: 'host-disks', label: 'Host disks' },
-  { id: 'features', label: 'Features' },
-  { id: 'performance', label: 'Performance' },
-  { id: 'embed-queue', label: 'Embed queue' },
-  { id: 'virtual', label: 'Virtual context' },
-  { id: 'handoff', label: 'Handoff' },
-  { id: 'embedding', label: 'Embedding' },
-  { id: 'watcher', label: 'Watcher' },
-  { id: 'retention', label: 'Retention' },
-  { id: DORMANT_SECTION_ID, label: 'Dormant projects' },
-  { id: 'projects', label: 'Projects' },
-  { id: 'agents', label: 'Agent integration' },
-  { id: 'network', label: 'Network access' },
-  { id: 'mcp', label: 'MCP tier' },
-]
+const currentTarget = () => settingsTargetFromUrl(window.location.search, window.location.hash)
+
+/**
+ * One Settings tab's cards. A tab mounts the first time it is opened and then stays mounted while
+ * hidden, so unsaved edits on it survive a switch to another tab.
+ */
+const GroupPanel = ({ id, active, visited, children }: { id: string; active: string; visited: Set<string>; children: ReactNode }) => (
+  <Box role="tabpanel" id={`settings-panel-${id}`} aria-labelledby={`settings-tab-${id}`} sx={{ display: id === active ? 'block' : 'none' }}>
+    {visited.has(id) ? children : null}
+  </Box>
+)
 
 export function SettingsTab({
   data,
@@ -82,6 +76,11 @@ export function SettingsTab({
   indexHealth?: IndexHealth | null
 }) {
   const { showToast } = useToast()
+  const [group, setGroup] = useState(() => currentTarget().group)
+  const [visited, setVisited] = useState(() => new Set([currentTarget().group]))
+  // The card an old #settings-<card> link points at; scrolled to once its tab has rendered.
+  const scrollTo = useRef<string | undefined>(currentTarget().section)
+  const [scrollTick, setScrollTick] = useState(0)
   const [linkChild, setLinkChild] = useState<Record<string, string>>({})
   const [projectSearch, setProjectSearch] = useState('')
   const [projectPage, setProjectPage] = useState(1)
@@ -108,6 +107,53 @@ const [renaming, setRenaming] = useState<Record<string, string>>({})
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [anyDirty])
+
+  const openGroup = useCallback((next: string) => {
+    setGroup(next)
+    setVisited((prev) => (prev.has(next) ? prev : new Set(prev).add(next)))
+  }, [])
+  // Back / forward and hash links (including ones clicked while the page is open) pick the tab.
+  useEffect(() => {
+    const sync = () => {
+      const target = currentTarget()
+      scrollTo.current = target.section
+      openGroup(target.group)
+      setScrollTick((n) => n + 1)
+    }
+    window.addEventListener('popstate', sync)
+    window.addEventListener('hashchange', sync)
+    return () => {
+      window.removeEventListener('popstate', sync)
+      window.removeEventListener('hashchange', sync)
+    }
+  }, [openGroup])
+  // Keep the tab in the URL, so a reload or a shared link opens the same tab.
+  useEffect(() => {
+    const target = settingsUrlForGroup(group, window.location, true)
+    if (target !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(null, '', target)
+  }, [group])
+  // The tab parameter belongs to Settings: drop it when the dashboard moves to another page.
+  useEffect(
+    () => () => {
+      const params = new URLSearchParams(window.location.search)
+      if (params.get('tab') === 'settings') return
+      window.history.replaceState(null, '', settingsUrlForGroup(SETTINGS_GROUPS[0].id, window.location, false))
+    },
+    [],
+  )
+  const loaded = !!data
+  useEffect(() => {
+    if (!loaded || !scrollTo.current) return
+    const el = document.getElementById(`settings-${scrollTo.current}`)
+    if (!el) return
+    scrollTo.current = undefined
+    el.scrollIntoView?.({ block: 'start' })
+  }, [loaded, group, scrollTick])
+  const selectGroup = (next: string) => {
+    if (next === group) return
+    window.history.pushState(null, '', settingsUrlForGroup(next, window.location, false))
+    openGroup(next)
+  }
 
   if (!data) return <Typography color="text.secondary">Loading settings…</Typography>
 
@@ -177,61 +223,93 @@ const [renaming, setRenaming] = useState<Record<string, string>>({})
   return (
     <SettingsSaveContext.Provider value={saveApi}>
     <Box>
-      <Stack direction="row" spacing={1} useFlexGap sx={{
-        flexWrap: 'wrap',
-        mb: 3,
-        position: 'sticky',
-        top: { xs: 56, md: 56 },
-        zIndex: 10,
-        py: 1,
-        bgcolor: 'rgba(13,17,23,0.85)',
-        backdropFilter: 'blur(10px)',
-        borderBottom: '1px solid',
-        borderColor: 'divider',
-      }}>
-        {SECTIONS.map((s) => (
-          <Chip
-            key={s.id}
-            label={dirtySections[s.id] ? `${s.label} •` : s.label}
-            title={dirtySections[s.id] ? 'Unsaved changes' : undefined}
-            color={dirtySections[s.id] ? 'warning' : 'default'}
-            component="a"
-            href={`#settings-${s.id}`}
-            clickable
-            variant="outlined"
-            size="small"
-          />
-        ))}
-      </Stack>
-
-      <UpdatesSection />
-
-      <InstanceSettingsSection data={data} />
-
-      <StorageSection data={data} />
-
-      <HostDiskSection data={data} />
+      <Tabs
+        value={group}
+        onChange={(_e, next: string) => selectGroup(next)}
+        variant="scrollable"
+        scrollButtons="auto"
+        allowScrollButtonsMobile
+        aria-label="Settings sections"
+        sx={{
+          mb: 3,
+          position: 'sticky',
+          top: { xs: 56, md: 56 },
+          zIndex: 10,
+          bgcolor: 'rgba(13,17,23,0.85)',
+          backdropFilter: 'blur(10px)',
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+        }}
+      >
+        {SETTINGS_GROUPS.map((g) => {
+          const dirty = groupDirty(g, dirtySections)
+          return (
+            <Tab
+              key={g.id}
+              value={g.id}
+              id={`settings-tab-${g.id}`}
+              aria-controls={`settings-panel-${g.id}`}
+              label={dirty ? `${g.label} •` : g.label}
+              title={dirty ? 'Unsaved changes' : undefined}
+              sx={dirty ? { color: 'warning.main', '&.Mui-selected': { color: 'warning.main' } } : undefined}
+            />
+          )
+        })}
+      </Tabs>
 
       <RecoveryBanner />
 
-      <FeaturesSection refreshKey={data} />
+      <GroupPanel id="general" active={group} visited={visited}>
+        <InstanceSettingsSection data={data} />
+        <UpdatesSection />
+        <FeaturesSection refreshKey={data} />
+        {mcpTier && (
+          <Card variant="outlined" id="settings-mcp" sx={{ mb: 2, scrollMarginTop: { xs: 120, md: 120 } }}>
+            <CardContent>
+              <Typography variant="subtitle1" gutterBottom>
+                MCP tool tier
+              </Typography>
+              <Typography variant="body2">Effective tier: {mcpTier.tier}</Typography>
+              <Typography variant="body2">Code mode (execute_code): {mcpTier.code_mode ? 'enabled' : 'disabled'}</Typography>
+              <Typography variant="caption" sx={{ fontFamily: 'monospace', display: 'block' }}>
+                {mcpTier.tools_json_path} {mcpTier.tools_json_exists ? '(exists)' : '(missing)'}
+              </Typography>
+              {Object.keys(mcpTier.tool_overrides ?? {}).length > 0 && (
+                <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>
+                  Per-tool overrides:{' '}
+                  {Object.entries(mcpTier.tool_overrides)
+                    .map(([name, o]) => `${name} (${o.enabled ? o.tier : 'disabled'})`)
+                    .join(', ')}
+                </Typography>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </GroupPanel>
 
-      <PerformanceSection data={data} />
+      <GroupPanel id="storage" active={group} visited={visited}>
+        <StorageSection data={data} />
+        <RetentionSection data={data} />
+        <HostDiskSection data={data} />
+      </GroupPanel>
 
-      <EmbedQueueSettingsSection data={data} indexHealth={indexHealth} />
+      <GroupPanel id="embedding" active={group} visited={visited}>
+        <EmbeddingSection data={data} onRefresh={onRefresh} />
+        <PerformanceSection data={data} />
+        <EmbedQueueSettingsSection data={data} indexHealth={indexHealth} />
+      </GroupPanel>
 
-      <VirtualContextSection data={data} />
+      <GroupPanel id="context" active={group} visited={visited}>
+        <VirtualContextSection data={data} />
+        <HandoffSettingsSection data={data} />
+      </GroupPanel>
 
-      <HandoffSettingsSection data={data} />
+      <GroupPanel id="access" active={group} visited={visited}>
+        <InstallerSection refreshKey={data} />
+        <NetworkAccessSection refreshKey={data} />
+      </GroupPanel>
 
-      <EmbeddingSection data={data} onRefresh={onRefresh} />
-
-      <WatcherSection data={data} />
-
-      <RetentionSection data={data} />
-
-      <DormantProjectsSection refreshKey={data} />
-
+      <GroupPanel id="projects" active={group} visited={visited}>
       <Card variant="outlined" id="settings-projects" sx={{ mb: 2 }}>
         <CardContent>
           <Typography variant="subtitle1" gutterBottom>
@@ -522,32 +600,9 @@ const [renaming, setRenaming] = useState<Record<string, string>>({})
         </CardContent>
       </Card>
 
-      <InstallerSection refreshKey={data} />
-
-      <NetworkAccessSection refreshKey={data} />
-
-      {mcpTier && (
-        <Card variant="outlined" id="settings-mcp">
-          <CardContent>
-            <Typography variant="subtitle1" gutterBottom>
-              MCP tool tier
-            </Typography>
-            <Typography variant="body2">Effective tier: {mcpTier.tier}</Typography>
-            <Typography variant="body2">Code mode (execute_code): {mcpTier.code_mode ? 'enabled' : 'disabled'}</Typography>
-            <Typography variant="caption" sx={{ fontFamily: 'monospace', display: 'block' }}>
-              {mcpTier.tools_json_path} {mcpTier.tools_json_exists ? '(exists)' : '(missing)'}
-            </Typography>
-            {Object.keys(mcpTier.tool_overrides ?? {}).length > 0 && (
-              <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>
-                Per-tool overrides:{' '}
-                {Object.entries(mcpTier.tool_overrides)
-                  .map(([name, o]) => `${name} (${o.enabled ? o.tier : 'disabled'})`)
-                  .join(', ')}
-              </Typography>
-            )}
-          </CardContent>
-        </Card>
-      )}
+        <DormantProjectsSection refreshKey={data} />
+        <WatcherSection data={data} />
+      </GroupPanel>
     </Box>
     </SettingsSaveContext.Provider>
   )
