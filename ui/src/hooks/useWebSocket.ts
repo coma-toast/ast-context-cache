@@ -7,10 +7,7 @@ const panelToQuery: Record<string, string[]> = {
   memory: ['memory', 'contextSessions'],
   kb: ['kb'],
   recent: ['recent'],
-  'symbol-chart': ['symbolKinds'],
-  'language-chart': ['languageStats'],
-  'tool-chart': ['tools'],
-  'import-chart': ['topImports'],
+  // The Analytics tab loads its own data on a timer, so its chart panels map to nothing here.
   settings: ['settings'],
   handoffs: ['handoffTrees'],
 }

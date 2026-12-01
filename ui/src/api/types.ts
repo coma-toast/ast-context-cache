@@ -886,12 +886,64 @@ export interface RecentQuery {
   FileTitle: string
 }
 
-export interface ToolStat {
+export type AnalyticsRangeId = '1h' | '24h' | '7d' | '30d'
+export type AnalyticsBucketUnit = '5min' | 'hour' | 'day'
+
+/** Sums for one period or one bucket. Percentiles are null when there were no calls. */
+export interface AnalyticsTotals {
+  calls: number
+  tokens_saved: number
+  errors: number
+  timeouts: number
+  p50_ms: number | null
+  p95_ms: number | null
+}
+
+export interface AnalyticsBucket extends AnalyticsTotals {
+  /** Bucket start, RFC3339 in the server's local time. */
+  start: string
+}
+
+export interface AnalyticsTool {
   tool_name: string
   calls: number
-  avg_duration_ms: number
-  avg_cpu_ms: number
+  prev_calls: number
+  avg_ms: number
+  p50_ms: number
+  p95_ms: number
+  max_ms: number
+  total_ms: number
+  prev_total_ms: number
+  errors: number
+  timeouts: number
   tokens_saved: number
+  /** Slowest 5% of calls at or over slow_threshold_ms. */
+  slow: boolean
+  /** Calls per latency bin; one more entry than histogram_edges_ms. */
+  histogram: number[]
+  /** Calls per bucket, aligned with series. */
+  trend: number[]
+}
+
+export interface AnalyticsData {
+  range: AnalyticsRangeId
+  bucket_unit: AnalyticsBucketUnit
+  generated_at: string
+  slow_threshold_ms: number
+  histogram_edges_ms: number[]
+  totals: AnalyticsTotals
+  previous: AnalyticsTotals
+  series: AnalyticsBucket[]
+  tools: AnalyticsTool[]
+}
+
+export interface AnalyticsSlowCall {
+  timestamp: string
+  duration_ms: number
+  project: string
+  session_id: string
+  error: string
+  query: string
 }
 
 export interface BarItem {
@@ -899,13 +951,6 @@ export interface BarItem {
   language?: string
   target?: string
   count: number
-}
-
-export interface TimeseriesPoint {
-  timestamp: string
-  queries: number
-  tokens_saved: number
-  avg_duration_ms: number
 }
 
 export interface MCPTier {

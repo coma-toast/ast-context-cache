@@ -11,11 +11,6 @@ export type DataKey =
   | 'memory'
   | 'settings'
   | 'mcpTier'
-  | 'timeseries'
-  | 'tools'
-  | 'symbolKinds'
-  | 'languageStats'
-  | 'topImports'
   | 'recent'
   | 'projects'
 
@@ -31,11 +26,6 @@ export const ALL_DATA_KEYS: readonly DataKey[] = [
   'memory',
   'settings',
   'mcpTier',
-  'timeseries',
-  'tools',
-  'symbolKinds',
-  'languageStats',
-  'topImports',
   'recent',
   'projects',
 ]
@@ -47,8 +37,8 @@ export const SHELL_KEYS: readonly DataKey[] = ['health', 'projects', 'settings']
 export const TAB_KEYS: Record<string, readonly DataKey[]> = {
   overview: ['stats', 'weeklyDigest', 'featureCoverage', 'contextSessions', 'handoffTrees', 'hostUsage', 'indexHealth'],
   memory: ['memory'],
-  activity: ['timeseries'],
-  analytics: ['tools', 'symbolKinds', 'languageStats', 'topImports'],
+  // The Analytics tab loads its own data (see tabs/AnalyticsTab), so the app keeps none for it.
+  analytics: [],
   recent: ['recent'],
   settings: ['mcpTier', 'indexHealth'],
 }
@@ -61,11 +51,6 @@ export const PROJECT_SCOPED_KEYS: readonly DataKey[] = [
   'contextSessions',
   'indexHealth',
   'memory',
-  'timeseries',
-  'tools',
-  'symbolKinds',
-  'languageStats',
-  'topImports',
   'recent',
 ]
 
@@ -90,11 +75,6 @@ export function minRefreshMs(key: DataKey): number {
     case 'settings':
     case 'projects':
     case 'mcpTier':
-    case 'timeseries':
-    case 'tools':
-    case 'symbolKinds':
-    case 'languageStats':
-    case 'topImports':
     case 'hostUsage':
       return SLOW_MS
     default:

@@ -15,7 +15,7 @@ import {
 } from '@mui/material'
 import MenuIcon from '@mui/icons-material/Menu'
 import { api } from './api/client'
-import type { ContextSessionsResponse, FeatureCoverage, HandoffTreesResponse, Health, HostUsageResponse, IndexHealth, MCPTier, MemoryData, MemorySubTab, SettingsData, Stats, TimeseriesPoint, ToolStat, WeeklyDigest } from './api/types'
+import type { ContextSessionsResponse, FeatureCoverage, HandoffTreesResponse, Health, HostUsageResponse, IndexHealth, MCPTier, MemoryData, MemorySubTab, SettingsData, Stats, WeeklyDigest } from './api/types'
 import { HealthBar } from './components/HealthBar'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ToastProvider, useToast } from './context/ToastContext'
@@ -23,6 +23,7 @@ import { panelsToKeys, useWebSocket } from './hooks/useWebSocket'
 import { shouldHoldIndexToast } from './lib/toastStack'
 import { setInstanceScope } from './lib/scopedStorage'
 import { setFavicon } from './lib/favicon'
+import { isLegacyTab, resolveLegacyTab } from './lib/legacyTabs'
 import { ALL_DATA_KEYS, keysForTab, minRefreshMs, PROJECT_SCOPED_KEYS, type DataKey } from './lib/dashboardData'
 import { cacheInstanceName, readCachedInstanceName, titleFor } from './lib/instanceName'
 import { createRefreshScheduler, type RefreshScheduler } from './lib/refreshScheduler'
@@ -32,7 +33,6 @@ import { IndexHealthSection } from './tabs/IndexHealthSection'
 import { CorpusChart } from './components/CorpusChart'
 import { WatchersPanel } from './components/WatchersPanel'
 import { MemoryTab } from './tabs/MemoryTab'
-import { ActivityTab } from './tabs/ActivityTab'
 import { AnalyticsTab } from './tabs/AnalyticsTab'
 import { RecentTab } from './tabs/RecentTab'
 import { SettingsTab } from './tabs/SettingsTab'
@@ -43,7 +43,6 @@ const INDEX_DRAIN_CLOSE_MS = 1000
 const NAV = [
   { id: 'overview', label: 'Overview' },
   { id: 'memory', label: 'Memory' },
-  { id: 'activity', label: 'Activity' },
   { id: 'analytics', label: 'Analytics' },
   { id: 'recent', label: 'Recent' },
   { id: 'settings', label: 'Settings' },
@@ -64,7 +63,7 @@ function parseUrlState(): { tab: TabId; sub: MemorySubTab; ref: string } {
     return { tab: 'overview', sub: 'explorer', ref: '' }
   }
   const params = new URLSearchParams(window.location.search)
-  const rawTab = params.get('tab')
+  const rawTab = resolveLegacyTab(params.get('tab'))
   const tab: TabId = NAV.some((n) => n.id === rawTab) ? (rawTab as TabId) : 'overview'
   const rawSub = params.get('sub')
   const sub: MemorySubTab = MEMORY_SUB_TABS.includes(rawSub as MemorySubTab)
@@ -93,6 +92,8 @@ function buildUrlForState(nextTab: TabId, nextSub: MemorySubTab, nextRef: string
     params.delete('sub')
     params.delete('ref')
   }
+  // The time range belongs to the Analytics tab only.
+  if (nextTab !== 'analytics') params.delete('range')
   const qsStr = params.toString()
   return `${window.location.pathname}${qsStr ? `?${qsStr}` : ''}${window.location.hash}`
 }
@@ -100,8 +101,7 @@ function buildUrlForState(nextTab: TabId, nextSub: MemorySubTab, nextRef: string
 const TAB_HINTS: Record<TabId, string> = {
   overview: 'Server and embedder health, activity, the last 7 days, virtual context, and file watchers',
   memory: 'Knowledge base explorer, timeline, preferences, virtual context, and cached docs',
-  activity: 'Query volume and token savings over time',
-  analytics: 'Tool performance, symbol mix, and import graph',
+  analytics: 'Calls, latency, errors and token savings over time, slow tools, and what the index holds',
   recent: 'MCP calls, indexing events, and server logs',
   settings: 'Embedding, watchers, retention, projects, and agent integration',
 }
@@ -129,12 +129,6 @@ function DashboardInner() {
   const [memory, setMemory] = useState<MemoryData | null>(null)
   const [settings, setSettings] = useState<SettingsData | null>(null)
   const [mcpTier, setMcpTier] = useState<MCPTier | null>(null)
-  const [timeseries, setTimeseries] = useState<TimeseriesPoint[] | null>(null)
-  const [timeseriesInterval, setTimeseriesInterval] = useState<'daily' | 'hourly'>('daily')
-  const [tools, setTools] = useState<ToolStat[] | null>(null)
-  const [symbols, setSymbols] = useState<{ kind: string; count: number }[] | null>(null)
-  const [languages, setLanguages] = useState<{ language: string; count: number }[] | null>(null)
-  const [imports, setImports] = useState<{ target: string; count: number }[] | null>(null)
   const [recentMcp, setRecentMcp] = useState<import('./api/types').RecentQuery[] | null>(null)
   const [recentIdx, setRecentIdx] = useState<import('./api/types').RecentQuery[] | null>(null)
   const [docSourcesPage, setDocSourcesPage] = useState(1)
@@ -144,8 +138,8 @@ function DashboardInner() {
   const pid = projectId || undefined
 
   // The fetchers read the current filters from here, so one scheduler serves every change.
-  const params = useRef({ pid, timeseriesInterval, docSourcesPage })
-  params.current = { pid, timeseriesInterval, docSourcesPage }
+  const params = useRef({ pid, docSourcesPage })
+  params.current = { pid, docSourcesPage }
   const scheduler = useRef<RefreshScheduler<DataKey> | null>(null)
   const failing = useRef(new Map<DataKey, string>())
 
@@ -153,7 +147,7 @@ function DashboardInner() {
     (key: DataKey): Promise<void> => {
       const at = params.current
       // Drops a response that was requested for a filter the user has since changed.
-      const current = () => params.current.pid === at.pid && params.current.timeseriesInterval === at.timeseriesInterval && params.current.docSourcesPage === at.docSourcesPage
+      const current = () => params.current.pid === at.pid && params.current.docSourcesPage === at.docSourcesPage
       const run = <T,>(task: Promise<T>, apply: (v: T) => void) =>
         task.then(
           (v) => {
@@ -191,16 +185,6 @@ function DashboardInner() {
           return run(api.settings(), setSettings)
         case 'mcpTier':
           return run(api.mcpTier(), setMcpTier)
-        case 'timeseries':
-          return run(api.timeseries(at.pid, at.timeseriesInterval), setTimeseries)
-        case 'tools':
-          return run(api.tools(at.pid), setTools)
-        case 'symbolKinds':
-          return run(api.symbolKinds(at.pid), setSymbols)
-        case 'languageStats':
-          return run(api.languageStats(at.pid), setLanguages)
-        case 'topImports':
-          return run(api.topImports(at.pid), setImports)
         case 'recent':
           return run(api.recentSplit(at.pid), (r) => {
             setRecentMcp(r.mcp)
@@ -278,11 +262,10 @@ function DashboardInner() {
   const applied = useRef(params.current)
   useEffect(() => {
     const prev = applied.current
-    applied.current = { pid, timeseriesInterval, docSourcesPage }
+    applied.current = { pid, docSourcesPage }
     if (prev.pid !== pid) load(PROJECT_SCOPED_KEYS)
-    else if (prev.timeseriesInterval !== timeseriesInterval) load(['timeseries'])
     else if (prev.docSourcesPage !== docSourcesPage) load(['memory'])
-  }, [pid, timeseriesInterval, docSourcesPage, load])
+  }, [pid, docSourcesPage, load])
 
   useEffect(() => {
     setDocSourcesPage(1)
@@ -299,6 +282,13 @@ function DashboardInner() {
       window.history.pushState(null, '', target)
     }
   }, [])
+
+  // An old link to a removed tab lands on its replacement; fix the address to match.
+  useEffect(() => {
+    if (isLegacyTab(new URLSearchParams(window.location.search).get('tab'))) {
+      syncHistory(initialUrl.tab, initialUrl.sub, initialUrl.ref, true)
+    }
+  }, [initialUrl, syncHistory])
 
   useEffect(() => {
     const onPopState = () => {
@@ -560,14 +550,9 @@ function DashboardInner() {
               </ErrorBoundary>
             )
           })()}
-          {tab === 'activity' && (
-            <ErrorBoundary label="Activity" onRetry={() => load(['timeseries'])}>
-              <ActivityTab data={timeseries} interval={timeseriesInterval} onIntervalChange={setTimeseriesInterval} />
-            </ErrorBoundary>
-          )}
           {tab === 'analytics' && (
-            <ErrorBoundary label="Analytics" onRetry={() => load(['tools', 'symbolKinds', 'languageStats', 'topImports'])}>
-              <AnalyticsTab tools={tools} symbols={symbols} languages={languages} imports={imports} />
+            <ErrorBoundary label="Analytics">
+              <AnalyticsTab projectId={pid} />
             </ErrorBoundary>
           )}
           {tab === 'recent' && (
