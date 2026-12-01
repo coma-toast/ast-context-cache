@@ -11,6 +11,7 @@ import (
 
 	"github.com/coma-toast/ast-context-cache/internal/db"
 	"github.com/coma-toast/ast-context-cache/internal/indexer"
+	"github.com/coma-toast/ast-context-cache/internal/purge"
 	"github.com/coma-toast/ast-context-cache/internal/watcher"
 )
 
@@ -340,4 +341,47 @@ func TestDormantProjectWakesOnUse(t *testing.T) {
 	assert.Equal(t, db.LifecycleWentDormant, events[1].Event)
 	// Waking reset the clock: the same sweep time no longer finds it due.
 	assert.False(t, StatusFor(wt, time.Now()).Due(time.Now()))
+}
+
+// Every project the sweep makes dormant is listed as a removal with the reason
+// "went dormant", queued together as one batch ("project N of M"). A project that
+// is busy when its turn comes leaves the queue, and a report-only or dry-run
+// sweep lists nothing.
+func TestSweepListsEachProjectThatWentDormantAsARemoval(t *testing.T) {
+	w := newWorld(t)
+	purge.ResetRemovalsForTest()
+	t.Cleanup(purge.ResetRemovalsForTest)
+	one := idleProject(t, w, "one", 20)
+	two := idleProject(t, w, "two", 20)
+	busy := idleProject(t, w, "busy", 20)
+	busyReason = func(p string, _ time.Time) string {
+		if p == busy {
+			return "watcher active"
+		}
+		return ""
+	}
+
+	Sweep(testNow, SweepOptions{})
+	assert.Empty(t, purge.Removals().Recent, "dormancy is off: the sweep only reports")
+	enable(t)
+	Sweep(testNow, SweepOptions{DryRun: true})
+	assert.Empty(t, purge.Removals().Recent, "a dry run removes nothing")
+
+	report := Sweep(testNow, SweepOptions{})
+	require.Equal(t, 2, report.WentDormant)
+
+	snap := purge.Removals()
+	assert.Empty(t, snap.Active, "the busy project does not stay queued")
+	require.Len(t, snap.Recent, 2)
+	paths := []string{}
+	for _, r := range snap.Recent {
+		paths = append(paths, r.ProjectPath)
+		assert.Equal(t, purge.ReasonDormant, r.Reason)
+		assert.Equal(t, purge.ScopeIndex, r.Scope, "going dormant drops only the index")
+		assert.Equal(t, purge.StateDone, r.State)
+		assert.Equal(t, 3, r.BatchSize, "three projects were due when the sweep started")
+		assert.EqualValues(t, 3, r.RowsRemoved, "a symbol, an indexed file and a vector")
+	}
+	assert.ElementsMatch(t, []string{one, two}, paths)
+	assert.Equal(t, 3, indexRows(t, busy))
 }
