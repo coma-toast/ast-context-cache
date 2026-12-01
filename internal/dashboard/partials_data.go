@@ -243,6 +243,12 @@ func buildIndexHealthFresh(projectID string) components.IndexHealth {
 	if h.EmbedAuxBackend == "" {
 		h.EmbedAuxBackend = embedder.AuxBackend()
 	}
+	auxSt := embedder.CurrentAuxStatus()
+	h.EmbedAuxLocal, h.EmbedAuxDevice, h.EmbedAuxLoaded = auxSt.Local, auxSt.Device, auxSt.Loaded
+	h.EmbedAuxSharesPrimary, h.EmbedAuxLoading = auxSt.SharesPrimary, auxSt.Loading
+	if auxSt.Loaded {
+		h.EmbedAuxLoadedDevice = embedder.ONNXProviderDevice(auxSt.LoadedProvider)
+	}
 	auxOK, _ := embedder.AuxAvailable()
 	h.EmbedAuxEnabled = h.EmbedAuxBackend != "" && !embedder.AuxSharesPrimary() && auxOK
 	h.EmbedComplete = eq.Completed

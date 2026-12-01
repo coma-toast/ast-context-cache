@@ -47,6 +47,7 @@ export const performanceSaved = (data: SettingsData): Record<string, string> => 
   embed_aux_worker_max: String(data.EmbedAuxWorkerMax ?? 10),
   EMBED_AUX_WORKERS: String(data.EmbedAuxWorkers ?? 0),
   EMBED_AUX_BACKEND: data.EmbedAuxBackend || 'onnx',
+  ...(data.OnnxProviderOptions?.length ? { EMBED_AUX_ONNX_PROVIDER: data.EmbedAuxOnnxProvider || 'inherit' } : {}),
   ...(data.EmbedProbeIntervalSec != null ? { embed_probe_interval_seconds: String(data.EmbedProbeIntervalSec) } : {}),
 })
 

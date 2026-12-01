@@ -305,6 +305,18 @@ export interface IndexHealth {
   EmbedAuxBackend?: string
   EmbedAuxModel?: string
   EmbedAuxEnabled?: boolean
+  /** Catch-up embeds on this machine (onnx). */
+  EmbedAuxLocal?: boolean
+  /** Hardware the aux embedder uses (Neural Engine, GPU, CPU, ...) or "remote (<backend>)". */
+  EmbedAuxDevice?: string
+  /** A local aux ONNX session is open right now. */
+  EmbedAuxLoaded?: boolean
+  /** A local aux ONNX session is being opened (first CoreML compile takes minutes). */
+  EmbedAuxLoading?: boolean
+  /** Device of the open session (after any CPU fallback). */
+  EmbedAuxLoadedDevice?: string
+  /** Aux workers reuse the primary embedder (same backend). */
+  EmbedAuxSharesPrimary?: boolean
   EmbedComplete: number
   EmbedThroughput: number
   PinnedCount: number
@@ -413,6 +425,12 @@ export interface ONNXRuntimeInstallResult {
   error?: string
 }
 
+export interface OnnxProviderOption {
+  value: string
+  label: string
+  device: string
+}
+
 export interface SettingsData {
   IdleUnloadMinutes: number
   /** host_disk_health_url: the hypervisor host's smartctl_exporter /metrics URL, or empty. */
@@ -421,6 +439,11 @@ export interface SettingsData {
   EmbedAuxWorkerMax?: number
   EmbedAuxWorkers?: number
   EmbedAuxBackend?: string
+  /** EMBED_AUX_ONNX_PROVIDER; empty means same as EMBED_ONNX_PROVIDER. */
+  EmbedAuxOnnxProvider?: string
+  /** ONNX execution providers this host offers (Neural Engine only on Apple Silicon). */
+  OnnxProviderOptions?: OnnxProviderOption[]
+  NeuralEngineAvailable?: boolean
   /** False when the aux backend is onnx and ONNX Runtime can't load: aux controls are hidden. */
   AuxAvailable?: boolean
   AuxUnavailableReason?: string

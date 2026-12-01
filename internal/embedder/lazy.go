@@ -3,6 +3,7 @@ package embedder
 import (
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coma-toast/ast-context-cache/internal/db"
@@ -13,16 +14,29 @@ import (
 type LazyEmbedder struct {
 	mu       sync.Mutex
 	modelDir string
-	inner    *Embedder
-	lastUsed time.Time
-	stopIdle chan struct{}
-	stopped  bool
+	// provider, when set, is the execution provider to load with; empty follows EMBED_ONNX_PROVIDER.
+	provider string
+	// loadedProv and loading mirror the session state without le.mu, which is held for a whole
+	// load (minutes for a first CoreML compile) and every embed: status readers must not block.
+	loadedProv atomic.Value // string; "" when nothing is loaded
+	loading    atomic.Bool
+	inner      *Embedder
+	lastUsed   time.Time
+	stopIdle   chan struct{}
+	stopped    bool
 }
 
 var errEmbedderStopped = errs.New("embedder stopped")
 
 func NewLazy(modelDir string) *LazyEmbedder {
 	le := &LazyEmbedder{modelDir: modelDir, stopIdle: make(chan struct{})}
+	go le.idleLoop()
+	return le
+}
+
+// NewLazyWithProvider is NewLazy pinned to one execution provider (the aux catch-up embedder).
+func NewLazyWithProvider(modelDir, provider string) *LazyEmbedder {
+	le := &LazyEmbedder{modelDir: modelDir, provider: provider, stopIdle: make(chan struct{})}
 	go le.idleLoop()
 	return le
 }
@@ -43,20 +57,37 @@ func (le *LazyEmbedder) getLocked() (*Embedder, error) {
 	if le.inner != nil {
 		return le.inner, nil
 	}
-	logger.Info("Lazy-loading embedder", "model_dir", le.modelDir)
-	e, err := New(le.modelDir)
+	provider := le.provider
+	if provider == "" {
+		provider = ONNXProvider()
+	}
+	logger.Info("Lazy-loading embedder", "model_dir", le.modelDir, "provider", provider)
+	le.loading.Store(true)
+	realtime.Notify(realtime.HealthBar)
+	e, err := NewWithProvider(le.modelDir, provider)
+	le.loading.Store(false)
 	if err != nil {
 		return nil, err
 	}
 	le.inner = e
-	logger.Info("Embedder loaded", "model", ModelName, "dims", Dimensions)
+	le.loadedProv.Store(e.Provider())
+	// Restart the idle clock: a first CoreML compile can outlast idle_unload_minutes, and the
+	// idle loop would otherwise unload the session the moment it opened.
+	le.lastUsed = time.Now()
+	logger.Info("Embedder loaded", "model", ModelName, "dims", Dimensions, "provider", e.Provider(), "device", ONNXProviderDevice(e.Provider()))
 	realtime.Notify(realtime.HealthBar)
 	return e, nil
+}
+
+// touchLocked marks the session used at the end of a call, so a long batch doesn't count as idle.
+func (le *LazyEmbedder) touchLocked() {
+	le.lastUsed = time.Now()
 }
 
 func (le *LazyEmbedder) Embed(texts []string) ([][]float32, error) {
 	le.mu.Lock()
 	defer le.mu.Unlock()
+	defer le.touchLocked()
 	e, err := le.getLocked()
 	if err != nil {
 		return nil, err
@@ -67,11 +98,24 @@ func (le *LazyEmbedder) Embed(texts []string) ([][]float32, error) {
 func (le *LazyEmbedder) EmbedSingle(text string) ([]float32, error) {
 	le.mu.Lock()
 	defer le.mu.Unlock()
+	defer le.touchLocked()
 	e, err := le.getLocked()
 	if err != nil {
 		return nil, err
 	}
 	return e.EmbedSingle(text)
+}
+
+// LoadedProvider returns the provider of the loaded session, or "" when nothing is loaded.
+// It never waits on an in-progress load or embed.
+func (le *LazyEmbedder) LoadedProvider() string {
+	v, _ := le.loadedProv.Load().(string)
+	return v
+}
+
+// Loading reports whether an ONNX session is being opened (a first CoreML compile takes minutes).
+func (le *LazyEmbedder) Loading() bool {
+	return le.loading.Load()
 }
 
 func (le *LazyEmbedder) IsLoaded() bool {
@@ -86,6 +130,7 @@ func (le *LazyEmbedder) Close() {
 	if le.inner != nil {
 		le.inner.Close()
 		le.inner = nil
+		le.loadedProv.Store("")
 		logger.Info("Embedder unloaded (idle timeout)")
 		realtime.Notify(realtime.HealthBar)
 	}
@@ -131,6 +176,7 @@ func (le *LazyEmbedder) idleLoop() {
 			if le.inner != nil && time.Since(le.lastUsed) > timeout {
 				le.inner.Close()
 				le.inner = nil
+				le.loadedProv.Store("")
 				logger.Info("Embedder unloaded after idle", "idle", timeout)
 				realtime.Notify(realtime.HealthBar)
 			}
