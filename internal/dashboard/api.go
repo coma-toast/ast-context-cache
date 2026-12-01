@@ -1491,15 +1491,25 @@ func handleDataDirMove(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"error": "POST required"})
 		return
 	}
+	// on_conflict says what to do with a database already at the target that cannot be
+	// shown to be an older copy of the current one: "ask" (the default) stops and
+	// reports it on /api/data-dir/status, "replace" renames it to a dated backup and
+	// copies the current one in, "cancel" drops a move that stopped to ask.
 	var req struct {
-		Target string `json:"target"`
+		Target     string `json:"target"`
+		OnConflict string `json:"on_conflict"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(map[string]string{"error": "invalid JSON"})
 		return
 	}
-	started, errMsg := db.StartDataDirMove(req.Target)
+	if req.OnConflict == "cancel" {
+		cancelled := db.CancelDataDirMoveDecision()
+		json.NewEncoder(w).Encode(map[string]interface{}{"started": false, "cancelled": cancelled, "status": "ok"})
+		return
+	}
+	started, errMsg := db.StartDataDirMove(req.Target, db.DataDirMoveOptions{OnConflict: req.OnConflict})
 	if !started {
 		w.WriteHeader(http.StatusConflict)
 		json.NewEncoder(w).Encode(map[string]string{"error": errMsg})
@@ -1526,6 +1536,13 @@ func handleDataDirStatus(w http.ResponseWriter, r *http.Request) {
 		"error":       s.Error,
 		"recreated":   s.Recreated,
 		"kept":        s.Kept,
+		"refreshed":   s.Refreshed,
+		"replaced":    s.Replaced,
+		// needs_decision: the move stopped before copying anything because conflicts
+		// lists target databases that may hold data the current ones lack. Send the
+		// move again with on_conflict "replace", or "cancel" to drop it.
+		"needs_decision": s.NeedsDecision,
+		"conflicts":      s.Conflicts,
 	}
 	if s.SourceDir != "" {
 		result["source_dir"] = s.SourceDir

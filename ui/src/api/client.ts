@@ -5,6 +5,7 @@ import type {
   ContextNoteListParams,
   ContextNoteListResponse,
   ContextSessionsResponse,
+  DataDirMoveOnConflict,
   DataDirMoveStatus,
   DocEntriesResponse,
   FeatureCoverage,
@@ -422,8 +423,11 @@ export const api = {
   embedderDismissAlert: () =>
     postEmbedderAction<{ ok?: boolean; state?: string; error?: string }>('/api/embedder/dismiss-alert'),
   walCheckpoint: () => post<{ started?: boolean; status?: string }>('/api/wal-checkpoint', {}),
-  moveDataDir: (target: string) =>
-    post<{ started?: boolean; status?: string; error?: string }>('/api/data-dir/move', { target }),
+  moveDataDir: (target: string, onConflict: DataDirMoveOnConflict = 'ask') =>
+    post<{ started?: boolean; cancelled?: boolean; status?: string; error?: string }>('/api/data-dir/move', {
+      target,
+      on_conflict: onConflict,
+    }),
   clearDataDirOverride: () => post<{ status?: string; message?: string }>('/api/data-dir/clear-override', {}),
   dataDirMoveStatus: () => get<DataDirMoveStatus>('/api/data-dir/status'),
   updateCheck: (force = false) => get<UpdateCheckResult>(`/api/update/check${force ? '?force=1' : ''}`),
