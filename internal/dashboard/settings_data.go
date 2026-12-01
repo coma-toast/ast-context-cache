@@ -89,6 +89,7 @@ func buildSettingsData(opts settingsBuildOpts) components.SettingsData {
 		QueryRetentionLastRun:    queryRetentionLast,
 		Projects:                 projects,
 		ProjectsLoading:          projectsLoading,
+		EmbedWorkers:             embedqueue.WorkerTarget(),
 		EmbedWorkerMax:           embedqueue.MaxWorkers(),
 		EmbedAuxWorkerMax:        embedqueue.AuxMaxWorkers(),
 		EmbedAuxWorkers:          embedqueue.AuxWorkerTarget(),
