@@ -965,7 +965,7 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // settingsWithDefaults is every stored setting plus the default of each unset known key, with
-// the access token swapped for a set marker and the instance and favicon fields resolved.
+// every secret swapped for a set marker and the instance and favicon fields resolved.
 func settingsWithDefaults() map[string]string {
 	defaults := map[string]string{
 		"idle_unload_minutes":            "1",
@@ -1022,6 +1022,7 @@ func settingsWithDefaults() map[string]string {
 			settings[k] = v
 		}
 	}
+	redactSecretSettings(settings)
 	redactNetworkSettings(settings)
 	applyInstanceSettings(settings)
 	applyFaviconSettings(settings)
