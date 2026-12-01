@@ -41,7 +41,11 @@ const finished = (extra: Partial<Removal> = {}): Removal =>
     ...extra,
   })
 
-const status = (active: Removal[] = [], recent: Removal[] = []): RemovalsStatus => ({ active, recent })
+const status = (active: Removal[] = [], recent: Removal[] = [], extra: Partial<RemovalsStatus> = {}): RemovalsStatus => ({
+  active,
+  recent,
+  ...extra,
+})
 
 let h: Harness
 
@@ -151,6 +155,29 @@ describe('IndexRemovalsSection', () => {
   it('shows a failed removal with its error and no row count', async () => {
     await render(status([], [finished({ state: 'error', rows_removed: 0, bytes_freed: undefined, error: 'failed to drop index data: database is locked' })]))
     expect(text()).toContain('Failed, the index was left in place: failed to drop index data: database is locked')
+  })
+
+  it('shows what a removal\'s compaction did: the files before and after', async () => {
+    await render(
+      status([], [finished({ bytes_kind: 'disk', compaction: { at: '2026-12-01T03:03:00Z', before_bytes: 6 * 1024 ** 3, after_bytes: 4.5 * 1024 ** 3 } })]),
+    )
+    expect(text()).toContain('88.0 MB on disk')
+    expect(text()).toContain('Database files 6.0 GB → 4.5 GB')
+  })
+
+  it('shows a failed compaction with its error and when it will be retried', async () => {
+    const failed = { at: '2026-12-01T03:03:00Z', before_bytes: 1024 ** 3, after_bytes: 1024 ** 3, error: 'index: database is locked', retry_at: '2026-12-01T03:04:00Z' }
+    await render(status([], [finished({ compaction: failed })], { reclaimable_bytes: 1.5 * 1024 ** 3, index_bytes: 6 * 1024 ** 3, last_compaction: failed }))
+    expect(text()).toContain('88.0 MB for reuse')
+    expect(text()).toContain('Compaction failed (index: database is locked); retrying at')
+    expect(text()).toContain('1.5 GB of the 6.0 GB index file is free space left by removals')
+    expect(text()).toContain('Last compaction')
+  })
+
+  it('says the daily compaction will try again once the retries are used up', async () => {
+    const failed = { at: '2026-12-01T03:03:00Z', before_bytes: 1024 ** 3, after_bytes: 1024 ** 3, error: 'index: database is locked' }
+    await render(status([], [], { reclaimable_bytes: 0, index_bytes: 1024 ** 3, last_compaction: failed }))
+    expect(text()).toContain('Compaction failed (index: database is locked); the daily compaction will try again')
   })
 
   it('keeps polling, so progress moves and a finished removal moves to the recent list', async () => {

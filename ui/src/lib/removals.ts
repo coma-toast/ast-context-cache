@@ -1,4 +1,4 @@
-import type { Removal } from '../api/types'
+import type { CompactionResult, Removal } from '../api/types'
 
 /** Why an index was removed, in the dashboard's words. Dormancy is "went dormant", never "pruned". */
 const REASON_LABELS: Record<string, string> = {
@@ -74,7 +74,7 @@ export const removalProgressText = (r: Removal): string => {
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB']
 
-const bytes = (n: number): string => {
+export const bytes = (n: number): string => {
   let v = n
   let u = 0
   while (v >= 1024 && u < UNITS.length - 1) {
@@ -91,6 +91,21 @@ const bytes = (n: number): string => {
 export const bytesFreedLabel = (r: Removal): string => {
   if (r.bytes_freed == null) return '—'
   return `${bytes(r.bytes_freed)} ${r.bytes_kind === 'disk' ? 'on disk' : 'for reuse'}`
+}
+
+const clock = (iso: string) => new Date(iso).toLocaleTimeString()
+
+/**
+ * What a compaction did: the database files' size before and after, or why it failed and when
+ * it will be tried again. A pass that worked without shrinking anything says so.
+ */
+export const compactionLabel = (c: CompactionResult): string => {
+  if (c.error) {
+    const retry = c.retry_at ? `retrying at ${clock(c.retry_at)}` : 'the daily compaction will try again'
+    return `Compaction failed (${c.error}); ${retry}`
+  }
+  if (c.after_bytes < c.before_bytes) return `Database files ${bytes(c.before_bytes)} → ${bytes(c.after_bytes)}`
+  return `Compaction ran; database files unchanged at ${bytes(c.after_bytes)}`
 }
 
 /** What a removal takes, for the reason column: a full delete says so. */

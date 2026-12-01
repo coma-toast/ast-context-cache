@@ -123,7 +123,13 @@ func purgePaths(due []string, reason string) []string {
 		}
 	}()
 	for i, p := range due {
-		if err := IndexOnly(p, ForJob(jobs[i])); err != nil {
+		opts := []Option{ForJob(jobs[i])}
+		if i == len(due)-1 {
+			// The folders are gone for good, so give their space back to the disk:
+			// one compaction after the last project, when there is enough to reclaim.
+			opts = append(opts, thenCompactIfWorthIt())
+		}
+		if err := IndexOnly(p, opts...); err != nil {
 			logger.Warn("Failed to drop index for deleted project", "project_path", p, "error", err)
 			continue
 		}

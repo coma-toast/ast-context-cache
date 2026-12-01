@@ -15,19 +15,23 @@ import (
 	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
 )
 
+// prevCompactionWorthIt is the real check, kept so a test can put it back.
+var prevCompactionWorthIt = compactionWorthIt
+
 // removalWorld is a fresh database and an empty removal list. Chunks are three
 // rows, so a small seeded project still takes several of them.
 func removalWorld(t *testing.T) string {
 	t.Helper()
 	home := dbtest.Init(t)
 	ResetRemovalsForTest()
-	prevChunk, prevCompact, prevSize := deleteChunkRows, compactAndWait, mainDBSize
+	prevChunk, prevCompact, prevWorth := deleteChunkRows, compactAndWait, compactionWorthIt
 	deleteChunkRows = 3
-	compactAndWait = func() {}
+	compactAndWait = func() db.CompactResult { return db.CompactResult{} }
+	compactionWorthIt = func() bool { return false }
 	t.Cleanup(func() {
 		afterSymbolDelete = nil
 		WaitForRemovals()
-		deleteChunkRows, compactAndWait, mainDBSize = prevChunk, prevCompact, prevSize
+		deleteChunkRows, compactAndWait, compactionWorthIt = prevChunk, prevCompact, prevWorth
 		ResetRemovalsForTest()
 	})
 	return home
@@ -205,13 +209,10 @@ func TestCompactionIsTheLastPhaseAndTheNextRemovalWaitsForIt(t *testing.T) {
 	seedProject(t, next)
 
 	compacting, release := make(chan struct{}), make(chan struct{})
-	var size atomic.Int64
-	size.Store(1000)
-	mainDBSize = size.Load
-	compactAndWait = func() {
+	compactAndWait = func() db.CompactResult {
 		close(compacting)
 		<-release
-		size.Store(400)
+		return db.CompactResult{At: time.Now(), BeforeBytes: 1000, AfterBytes: 400}
 	}
 	require.NoError(t, ProjectData(p, Because(ReasonDeleted), ThenCompact()), "the delete returns before the compaction ends")
 	<-compacting
@@ -244,6 +245,10 @@ func TestCompactionIsTheLastPhaseAndTheNextRemovalWaitsForIt(t *testing.T) {
 	assert.Equal(t, p, deleted.ProjectPath)
 	assert.Equal(t, StateDone, deleted.State)
 	assert.Equal(t, BytesDisk, deleted.BytesKind, "the files shrank, so the freed space is back on disk")
+	require.NotNil(t, deleted.Compaction, "the removal carries its compaction's outcome")
+	assert.EqualValues(t, 1000, deleted.Compaction.BeforeBytes)
+	assert.EqualValues(t, 400, deleted.Compaction.AfterBytes)
+	assert.Nil(t, snap.Recent[0].Compaction, "a removal that did not compact has none")
 }
 
 // One compaction covers a run of deletes: it waits for the removals queued
@@ -255,10 +260,12 @@ func TestCompactionWaitsForQueuedRemovalsAndOnlyClaimsDiskWhenFilesShrank(t *tes
 	seedLargeProject(t, second, 4)
 
 	var compactions atomic.Int32
-	mainDBSize = func() int64 { return 1000 } // VACUUM lost to a busy database: nothing shrank
-	compactAndWait = func() {
+	retryAt := time.Now().Add(time.Minute)
+	compactAndWait = func() db.CompactResult {
 		compactions.Add(1)
 		assert.Equal(t, 0, symbolCount(t, first)+symbolCount(t, second), "both deletes finished before any compaction")
+		// VACUUM lost to a busy database: nothing shrank.
+		return db.CompactResult{At: time.Now(), BeforeBytes: 1000, AfterBytes: 1000, Error: "index: database is locked", RetryAt: &retryAt}
 	}
 	jobs := Enqueue(ReasonDeleted, ScopeEverything, first, second)
 	require.NoError(t, ProjectData(first, ForJob(jobs[0]), ThenCompact()))
@@ -276,7 +283,82 @@ func TestCompactionWaitsForQueuedRemovalsAndOnlyClaimsDiskWhenFilesShrank(t *tes
 		assert.Equal(t, StateDone, r.State)
 		require.NotNil(t, r.BytesFreed)
 		assert.Equal(t, BytesReusable, r.BytesKind, "the files did not shrink, so the space is not claimed as back on disk")
+		require.NotNil(t, r.Compaction)
+		assert.Equal(t, "index: database is locked", r.Compaction.Error, "the failed compaction's error is on the removal")
+		assert.NotNil(t, r.Compaction.RetryAt, "and when it will be tried again")
 	}
+}
+
+// A compaction that fails once and then succeeds: the removal that asked for it
+// shows the failure and the retry time, and the snapshot's last compaction turns
+// good once the retry has run. Real VACUUM, with the first attempt forced to fail.
+func TestRemovalShowsACompactionThatFailsOnceThenSucceeds(t *testing.T) {
+	home := removalWorld(t)
+	p := filepath.Join(home, "git", "deleted")
+	seedLargeProject(t, p, 40)
+	restore := db.FailNextVacuumForTest(1, 20*time.Millisecond)
+	t.Cleanup(restore)
+	compactAndWait = db.CompactAndWait
+
+	require.NoError(t, ProjectData(p, Because(ReasonDeleted), ThenCompact()))
+	WaitForRemovals()
+
+	deleted := Removals().Recent[0]
+	require.NotNil(t, deleted.Compaction)
+	assert.Contains(t, deleted.Compaction.Error, "database is locked")
+	require.NotNil(t, deleted.Compaction.RetryAt)
+	assert.Equal(t, BytesReusable, deleted.BytesKind)
+
+	eventually(t, "the retry to succeed", func() bool {
+		last := Removals().LastCompaction
+		return last != nil && last.Error == "" && last.At.After(deleted.Compaction.At)
+	})
+	snap := Removals()
+	require.NotNil(t, snap.ReclaimableBytes)
+	assert.Zero(t, *snap.ReclaimableBytes, "after the retry nothing is left to reclaim")
+	assert.Nil(t, snap.LastCompaction.RetryAt)
+}
+
+// The automatic sweeps compact only when there is enough free space to be worth
+// a VACUUM, and then once, after their last project.
+func TestSweepCompactsOnceAfterItsLastProjectWhenWorthIt(t *testing.T) {
+	home := removalWorld(t)
+	a, b := filepath.Join(home, "spaces", "gone", "a"), filepath.Join(home, "spaces", "gone", "b")
+	var compactions atomic.Int32
+	compactAndWait = func() db.CompactResult {
+		compactions.Add(1)
+		return db.CompactResult{At: time.Now(), BeforeBytes: 900, AfterBytes: 300}
+	}
+
+	seedProject(t, a)
+	seedProject(t, b)
+	purgePaths([]string{a, b}, ReasonFolderMissing)
+	WaitForRemovals()
+	assert.Zero(t, compactions.Load(), "too little free space: no VACUUM for a small sweep")
+
+	seedProject(t, a)
+	seedProject(t, b)
+	compactionWorthIt = func() bool { return true }
+	purgePaths([]string{a, b}, ReasonFolderMissing)
+	WaitForRemovals()
+	assert.EqualValues(t, 1, compactions.Load(), "one compaction for the whole sweep")
+	recent := Removals().Recent
+	assert.Equal(t, b, recent[0].ProjectPath)
+	require.NotNil(t, recent[0].Compaction, "the last project carries the outcome")
+	assert.Nil(t, recent[1].Compaction)
+}
+
+func TestCompactionWorthItNeedsEnoughFreeSpace(t *testing.T) {
+	removalWorld(t)
+	compactionWorthIt = prevCompactionWorthIt
+	prevBytes, prevMin, prevBackoff := compactWorthBytes, compactWorthMinBytes, compactFailureBackoff
+	t.Cleanup(func() {
+		compactWorthBytes, compactWorthMinBytes, compactFailureBackoff = prevBytes, prevMin, prevBackoff
+	})
+
+	assert.False(t, compactionWorthIt(), "a fresh index has nothing to reclaim")
+	compactWorthBytes = 0
+	assert.True(t, compactionWorthIt(), "at or above the byte threshold")
 }
 
 // A large delete leaves a WAL that the instance then checkpoints, quiescing the

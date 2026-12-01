@@ -18,7 +18,9 @@ import type { Removal } from '../api/types'
 import { useActiveRemoval, useRemovals } from '../hooks/useRemovals'
 import {
   batchLabel,
+  bytes,
   bytesFreedLabel,
+  compactionLabel,
   formatDuration,
   reasonLabel,
   removalPercent,
@@ -159,6 +161,25 @@ export const IndexRemovalsSection = () => {
           pruned, or a person deleted it. Removals run one at a time. The recent list is kept across restarts.
         </Typography>
 
+        {removals && (removals.reclaimable_bytes != null || removals.last_compaction) && (
+          <Box sx={{ mb: 2 }} aria-label="Disk space">
+            <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+              Disk space
+            </Typography>
+            {removals.reclaimable_bytes != null && (
+              <Typography variant="body2" color="text.secondary">
+                {bytes(removals.reclaimable_bytes)} of the {bytes(removals.index_bytes ?? 0)} index file is free space left by
+                removals. A compaction returns it to the disk; until then new indexing reuses it.
+              </Typography>
+            )}
+            {removals.last_compaction && (
+              <Typography variant="body2" color={removals.last_compaction.error ? 'error' : 'text.secondary'}>
+                Last compaction {formatDateTime(removals.last_compaction.at)}: {compactionLabel(removals.last_compaction)}
+              </Typography>
+            )}
+          </Box>
+        )}
+
         <Typography variant="subtitle2" sx={{ mb: 1 }}>
           In progress
         </Typography>
@@ -233,7 +254,14 @@ export const IndexRemovalsSection = () => {
                       </Typography>
                     </TableCell>
                     <TableCell align="right">{r.state === 'error' ? '—' : r.rows_removed.toLocaleString('en-US')}</TableCell>
-                    <TableCell>{bytesFreedLabel(r)}</TableCell>
+                    <TableCell>
+                      {bytesFreedLabel(r)}
+                      {r.compaction && (
+                        <Typography variant="caption" color={r.compaction.error ? 'error' : 'text.secondary'} sx={{ display: 'block' }}>
+                          {compactionLabel(r.compaction)}
+                        </Typography>
+                      )}
+                    </TableCell>
                     <TableCell>{formatDuration(r.duration_ms)}</TableCell>
                     <TableCell>{formatDateTime(r.finished_at)}</TableCell>
                   </TableRow>

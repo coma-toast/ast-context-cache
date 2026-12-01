@@ -93,11 +93,15 @@ type Removal struct {
 	RowsRemoved int64 `json:"rows_removed"`
 	// BytesFreed is the space the delete released in the index database, nil
 	// when it was not measured (the removal failed before the delete finished).
-	BytesFreed *int64     `json:"bytes_freed,omitempty"`
-	BytesKind  string     `json:"bytes_kind,omitempty"`
-	QueuedAt   time.Time  `json:"queued_at"`
-	StartedAt  *time.Time `json:"started_at,omitempty"`
-	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	BytesFreed *int64 `json:"bytes_freed,omitempty"`
+	BytesKind  string `json:"bytes_kind,omitempty"`
+	// Compaction is the outcome of the VACUUM that followed this removal: the
+	// database files' size before and after, or why it failed and when it will be
+	// tried again. Nil when no compaction ran for it.
+	Compaction *db.CompactResult `json:"compaction,omitempty"`
+	QueuedAt   time.Time         `json:"queued_at"`
+	StartedAt  *time.Time        `json:"started_at,omitempty"`
+	FinishedAt *time.Time        `json:"finished_at,omitempty"`
 	// ElapsedMs is how long a running removal has run, measured on the server so
 	// a dashboard on another machine's clock shows the same figure.
 	ElapsedMs  int64  `json:"elapsed_ms,omitempty"`
@@ -110,6 +114,14 @@ type Removal struct {
 type RemovalsSnapshot struct {
 	Active []Removal `json:"active"`
 	Recent []Removal `json:"recent"`
+	// ReclaimableBytes is the free space inside index.db that a compaction would
+	// return to the disk, and IndexBytes the size of that file. Both are nil when
+	// the index could not be read (it is quiesced, or not open yet).
+	ReclaimableBytes *int64 `json:"reclaimable_bytes,omitempty"`
+	IndexBytes       *int64 `json:"index_bytes,omitempty"`
+	// LastCompaction is the most recent compaction on this instance since it
+	// started, whatever asked for it.
+	LastCompaction *db.CompactResult `json:"last_compaction,omitempty"`
 }
 
 // Job is a handle on a queued removal. Enqueue returns one per path; pass it to
@@ -125,9 +137,10 @@ func (j *Job) ID() string {
 }
 
 type removalOpts struct {
-	reason  string
-	job     *Job
-	compact bool
+	reason           string
+	job              *Job
+	compact          bool
+	compactIfWorthIt bool
 }
 
 // Option adjusts how IndexOnly and ProjectData report a removal. None of them
@@ -147,6 +160,44 @@ func ForJob(j *Job) Option { return func(o *removalOpts) { o.job = j } }
 // started in the middle of one fails.
 func ThenCompact() Option { return func(o *removalOpts) { o.compact = true } }
 
+// thenCompactIfWorthIt is ThenCompact for the automatic sweeps: it compacts only
+// when the index holds enough free space to be worth a VACUUM (see
+// compactionWorthIt). Sweeps put it on their last project, so a sweep that
+// removed many indexes compacts once.
+func thenCompactIfWorthIt() Option { return func(o *removalOpts) { o.compactIfWorthIt = true } }
+
+// ThenCompactIfWorthIt is the exported form, for sweeps in other packages.
+func ThenCompactIfWorthIt() Option { return thenCompactIfWorthIt() }
+
+// A VACUUM rewrites the whole database and needs about as much free disk as its
+// size, so the automatic sweeps ask for one only when it pays: this much free
+// space in index.db, or this share of the file (and at least the floor). Vars so
+// tests can change them.
+var (
+	compactWorthBytes    int64 = 256 << 20
+	compactWorthShare          = 0.25
+	compactWorthMinBytes int64 = 32 << 20
+	// compactFailureBackoff: after a failed compaction the retry timer in db owns
+	// the next attempts; a sweep does not pile another request on top.
+	compactFailureBackoff = time.Hour
+)
+
+// compactionWorthIt reports whether index.db holds enough free space for an
+// automatic compaction. Swapped by tests.
+var compactionWorthIt = func() bool {
+	if last, ok := db.LastCompaction(); ok && last.Error != "" && removalNow().Sub(last.At) < compactFailureBackoff {
+		return false
+	}
+	free, total, err := db.IndexFreeBytes()
+	if err != nil {
+		return false
+	}
+	if free >= compactWorthBytes {
+		return true
+	}
+	return free >= compactWorthMinBytes && total > 0 && float64(free) >= compactWorthShare*float64(total)
+}
+
 var (
 	removalMu sync.Mutex
 	// removalTurn wakes removals waiting for their turn.
@@ -165,9 +216,8 @@ var (
 	// removalBackground counts compaction phases still running, for tests.
 	removalBackground sync.WaitGroup
 
-	// compactAndWait and mainDBSize are swapped by tests.
+	// compactAndWait is swapped by tests.
 	compactAndWait = db.CompactAndWait
-	mainDBSize     = db.MainDBFilesSizeBytes
 	// removalNow is swapped by tests.
 	removalNow = time.Now
 )
@@ -251,6 +301,12 @@ func Removals() RemovalsSnapshot {
 		snap.Active = append(snap.Active, c)
 	}
 	copy(snap.Recent, removalRecent)
+	if free, total, err := db.IndexFreeBytes(); err == nil {
+		snap.ReclaimableBytes, snap.IndexBytes = &free, &total
+	}
+	if last, ok := db.LastCompaction(); ok {
+		snap.LastCompaction = &last
+	}
 	return snap
 }
 
@@ -298,7 +354,7 @@ func runRemoval(projectPath, scope string, opts []Option, fn func(p *progress) e
 		// The job was dropped or already ran; run unlisted rather than not at all.
 		return fn(nil)
 	}
-	deleting := true
+	deleting, compact := true, false
 	defer func() {
 		if rec := recover(); rec != nil {
 			err = fmt.Errorf("removal panicked: %v", rec)
@@ -306,14 +362,16 @@ func runRemoval(projectPath, scope string, opts []Option, fn func(p *progress) e
 		if deleting {
 			releaseTurn()
 		}
-		if err != nil || !o.compact {
+		if err != nil || !compact {
 			finishRemoval(job.id, err)
 		}
 	}()
 	if err = fn(p); err != nil {
 		return err
 	}
-	if o.compact {
+	// Decided after the delete, so the space it just freed counts.
+	compact = o.compact || (o.compactIfWorthIt && compactionWorthIt())
+	if compact {
 		p.phase(PhaseCompactWait)
 		releaseTurn()
 		deleting = false
@@ -327,14 +385,13 @@ func runRemoval(projectPath, scope string, opts []Option, fn func(p *progress) e
 			}()
 			beginCompaction()
 			p.phase(PhaseCompacting)
-			before := mainDBSize()
-			compactAndWait()
-			// VACUUM reports nothing back and can lose to a busy database, so only
-			// a smaller file counts as space returned to the disk.
-			shrank := mainDBSize() < before
+			result := compactAndWait()
 			endCompaction()
 			p.update(func(r *Removal) {
-				if shrank && r.BytesFreed != nil {
+				r.Compaction = &result
+				// A VACUUM can lose to a busy database, so only one that worked and
+				// left smaller files counts as space returned to the disk.
+				if result.Error == "" && result.AfterBytes < result.BeforeBytes && r.BytesFreed != nil {
 					r.BytesKind = BytesDisk
 				}
 			})

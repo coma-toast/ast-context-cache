@@ -311,6 +311,11 @@ func handleProjects(w http.ResponseWriter, r *http.Request) {
 		var c int
 		rows.Scan(&p, &c)
 		sc := symCounts[p]
+		// A deleted space with no index left is not a project any more; its notes,
+		// memory and query history stay in the databases (see isGoneProject).
+		if isGoneProject(p, sc.symbols, sc.files) {
+			continue
+		}
 		ps = append(ps, map[string]interface{}{
 			"path": p, "name": filepath.Base(p), "query_count": c,
 			"symbol_count": sc.symbols, "file_count": sc.files,

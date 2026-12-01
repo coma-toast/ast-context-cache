@@ -1032,6 +1032,18 @@ export interface PruneStatus {
 /** Why an index was removed; see internal/purge/removals.go. */
 export type RemovalReason = 'went_dormant' | 'deleted' | 'reset' | 'folder_missing' | 'prune' | 'space_root' | 'other'
 
+/** One compaction (VACUUM) pass over the databases. */
+export interface CompactionResult {
+  at: string
+  /** Total size of the main database files before and after. */
+  before_bytes: number
+  after_bytes: number
+  /** Empty when every VACUUM worked; otherwise which database failed and why. */
+  error?: string
+  /** When a failed pass is tried again; absent when no retry is set. */
+  retry_at?: string
+}
+
 /** One index removal: queued, running or finished. */
 export interface Removal {
   id: string
@@ -1051,6 +1063,8 @@ export interface Removal {
   bytes_freed?: number
   /** "reusable": free pages inside the database. "disk": returned to the disk by a compaction. */
   bytes_kind?: 'reusable' | 'disk' | string
+  /** The compaction that followed this removal, when one ran for it. */
+  compaction?: CompactionResult
   queued_at: string
   started_at?: string
   finished_at?: string
@@ -1063,6 +1077,12 @@ export interface Removal {
 export interface RemovalsStatus {
   active: Removal[] | null
   recent: Removal[] | null
+  /** Free space inside index.db that a compaction would return to the disk. */
+  reclaimable_bytes?: number
+  /** Size of index.db. */
+  index_bytes?: number
+  /** The most recent compaction since the server started, whatever asked for it. */
+  last_compaction?: CompactionResult
 }
 
 export interface BrowseDirEntry {

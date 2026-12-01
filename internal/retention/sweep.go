@@ -166,8 +166,8 @@ func Sweep(now time.Time, opts SweepOptions) Report {
 	// so the dashboard shows the sweep as "project N of M". One that turns out to
 	// be busy when its turn comes is dropped from the queue.
 	jobs := map[string]*purge.Job{}
+	var going []string
 	if apply {
-		var going []string
 		for _, p := range due {
 			if !kept[p] {
 				going = append(going, p)
@@ -202,7 +202,9 @@ func Sweep(now time.Time, opts SweepOptions) Report {
 				report.WouldGo++
 				break
 			}
-			if err := goDormant(p, st, now, jobs[p]); err != nil {
+			// One compaction after the sweep's last project, when it is worth one.
+			last := len(going) > 0 && going[len(going)-1] == p
+			if err := goDormant(p, st, now, jobs[p], last); err != nil {
 				c.Outcome, c.Reason = OutcomeError, err.Error()
 				report.Skipped++
 				break
@@ -256,10 +258,13 @@ func logCandidate(c Candidate, enabled, dryRun bool) {
 	}
 }
 
-func goDormant(projectPath string, st Status, now time.Time, job *purge.Job) error {
+func goDormant(projectPath string, st Status, now time.Time, job *purge.Job, last bool) error {
 	opts := []purge.Option{purge.Because(purge.ReasonDormant)}
 	if job != nil {
 		opts = append(opts, purge.ForJob(job))
+	}
+	if last {
+		opts = append(opts, purge.ThenCompactIfWorthIt())
 	}
 	if err := purge.IndexOnly(projectPath, opts...); err != nil {
 		return err
