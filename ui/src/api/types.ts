@@ -1289,3 +1289,89 @@ export interface HostDiskTestResult {
   error?: string
   hint?: string
 }
+
+/** Where a project's retention comes from. */
+export type RetentionSource = 'default' | 'pinned' | 'base_clone' | 'space' | 'explicit'
+
+/** One project's retention and activity, as /api/retention reports it. */
+export interface RetentionStatus {
+  project_path: string
+  /** "never" or a number of days as a string. */
+  retention: string
+  source: RetentionSource
+  /** For source "space": the space folder the retention comes from. */
+  source_path?: string
+  set_by?: string
+  set_via?: string
+  set_at?: string
+  last_activity?: string
+  last_activity_estimated?: boolean
+  last_activity_from?: string
+  days_until_dormant?: number
+  dormant: boolean
+  dormant_since?: string
+  pinned?: boolean
+  base_clone?: boolean
+  space?: string
+}
+
+/** An indexed project row in the Dormant projects table. */
+export interface RetentionProject extends RetentionStatus {
+  files: number
+  symbols: number
+}
+
+/** The per-instance dormancy settings. Retentions are "never" or days as a string. */
+export interface RetentionSettings {
+  enabled: boolean
+  retention_default: string
+  retention_pinned: string
+  retention_base_clone: string
+  base_clone_roots: string[]
+}
+
+export type RetentionSettingKey = keyof RetentionSettings
+
+export type RetentionSettingsUpdate = Partial<RetentionSettings>
+
+export type RetentionOutcome = 'would_go_dormant' | 'went_dormant' | 'busy' | 'kept_as_copy_source' | 'error'
+
+/** A project a sweep found past its retention. */
+export interface RetentionCandidate extends RetentionStatus {
+  idle_days: number
+  outcome: RetentionOutcome | string
+  reason?: string
+}
+
+/** The result of one dormancy sweep (the daily one, or a preview). */
+export interface RetentionReport {
+  at: string
+  enabled: boolean
+  dry_run: boolean
+  checked: number
+  would_go_dormant: number
+  went_dormant: number
+  skipped: number
+  candidates: RetentionCandidate[] | null
+  truncated?: boolean
+}
+
+/** One entry in a project's dormancy history. */
+export interface RetentionEvent {
+  id: number
+  project_path: string
+  event: string
+  detail?: string
+  actor?: string
+  via?: string
+  at: string
+}
+
+export interface RetentionOverview {
+  settings: RetentionSettings
+  env_locked: string[] | null
+  projects: RetentionProject[] | null
+  dormant: RetentionStatus[] | null
+  events: RetentionEvent[] | null
+  report?: RetentionReport
+}

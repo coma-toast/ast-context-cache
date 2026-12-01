@@ -95,6 +95,9 @@ func NewHandler(listen string) http.Handler {
 	mux.HandleFunc("/api/reconcile-spaces", handleReconcileSpaces)
 	mux.HandleFunc("/api/index-project", handleIndexProject)
 	mux.HandleFunc("/api/prune-space-roots", handlePruneSpaceRoots)
+	mux.HandleFunc("/api/retention", handleRetention)
+	mux.HandleFunc("/api/retention/settings", handleRetentionSettings)
+	mux.HandleFunc("/api/retention/sweep", handleRetentionSweep)
 	mux.HandleFunc("/api/delete-watcher", handleDeleteWatcher)
 	mux.HandleFunc("/api/timeseries", handleTimeseries)
 	mux.HandleFunc("/api/index-stats", handleIndexStats)
@@ -359,7 +362,8 @@ func handleReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectPath = watcher.NormalizeProjectPath(projectPath)
-	if err := purge.ProjectData(projectPath); err != nil {
+	// Reset rebuilds the index; it is not a delete. Notes, memory and handoffs stay.
+	if err := purge.IndexOnly(projectPath); err != nil {
 		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
@@ -1036,7 +1040,8 @@ func handleResetProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectPath = watcher.NormalizeProjectPath(projectPath)
-	if err := purge.ProjectData(projectPath); err != nil {
+	// Reset rebuilds the index; it is not a delete. Notes, memory and handoffs stay.
+	if err := purge.IndexOnly(projectPath); err != nil {
 		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
@@ -1168,11 +1173,13 @@ func handleStartWatcherSpace(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleReconcileSpaces purges indexed data for any known project under a WTG
-// space whose directory no longer exists on disk. WTG spaces are created and
+// handleReconcileSpaces drops the index of any known project under a WTG space
+// whose directory no longer exists on disk. WTG spaces are created and
 // destroyed constantly, so unlike deleting a single project from the
-// Settings/Watchers panels, this needs no per-item confirmation — "the space
-// is gone" is the confirmation. Backs the Spaces card's "Refresh" button.
+// Settings/Watchers panels, this needs no per-item confirmation: "the space
+// is gone" is the confirmation. It is index-only (purge.IndexOnly): notes,
+// memory and handoffs saved under the checkout are kept. Backs the Spaces
+// card's "Refresh" button; the response key stays "purged" for the UI.
 func handleReconcileSpaces(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)

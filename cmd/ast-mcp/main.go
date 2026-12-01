@@ -38,6 +38,7 @@ import (
 	"github.com/coma-toast/ast-context-cache/internal/projectlinks"
 	"github.com/coma-toast/ast-context-cache/internal/projectmeta"
 	"github.com/coma-toast/ast-context-cache/internal/purge"
+	"github.com/coma-toast/ast-context-cache/internal/retention"
 	"github.com/coma-toast/ast-context-cache/internal/search"
 	"github.com/coma-toast/ast-context-cache/internal/startup"
 	"github.com/coma-toast/ast-context-cache/internal/sys"
@@ -372,6 +373,7 @@ func flushWriteBuffers(timeout time.Duration) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		db.FlushProjectActivity()
 		db.FlushWriteBuffers()
 	}()
 	select {
@@ -675,9 +677,17 @@ func startBackgroundServices(ctx context.Context) {
 		watcher.RegisterKnownProject(pp)
 		seen[pp] = true
 	}
-	for pp := range seen {
-		maybeStartPinnedWatcher(pp)
-	}
+	go runEvery(ctx, time.Minute, func() { db.FlushProjectActivity() })
+	go runEvery(ctx, retention.SweepInterval, retention.RunScheduled)
+	// The startup dormancy sweep runs before pinned watchers start, so a pinned
+	// project that is past its retention is judged before its watcher is warm.
+	// It runs off the startup path: dropping many indexes can take minutes.
+	go func() {
+		retention.RunScheduled()
+		for pp := range seen {
+			maybeStartPinnedWatcher(pp)
+		}
+	}()
 }
 
 // runEvery calls fn every interval until ctx is cancelled.
@@ -697,6 +707,10 @@ func runEvery(ctx context.Context, interval time.Duration, fn func()) {
 func maybeStartPinnedWatcher(projectPath string) {
 	projectPath = watcher.NormalizeProjectPath(projectPath)
 	if projectPath == "" || !db.IsPinnedProject(projectPath) {
+		return
+	}
+	// A dormant project stays dormant across restarts; only use wakes it.
+	if db.IsProjectDormant(projectPath) {
 		return
 	}
 	if info, err := os.Stat(projectPath); err != nil || !info.IsDir() {
