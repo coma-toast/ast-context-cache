@@ -10,6 +10,7 @@
 import type { InstallerPlanRequest } from '../api/types'
 import {
   fixtureFlags,
+  fixtureHandoffTreeDetail,
   fixtureHandoffTrees,
   fixtureInstaller,
   fixtureInstallerBackups,
@@ -74,6 +75,7 @@ export const api = {
   network: async () => fixtureNetwork,
   setNetwork: noop,
   handoffTrees: async () => fixtureHandoffTrees,
+  handoffTreeDetail: async (treeId: string) => ({ ...fixtureHandoffTreeDetail, tree_id: treeId }),
   flushHandoffTree: noop,
   saveSetting: noop,
   saveSettings: noop,

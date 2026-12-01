@@ -23,6 +23,7 @@ import type {
   UpdateCheckResult,
   UpdateStatus,
   WeeklyDigest,
+  HandoffTreeDetail,
 } from '../api/types'
 
 export const fixtureHealth: Health = {
@@ -1036,6 +1037,34 @@ export const fixtureHandoffTrees: HandoffTreesResponse = {
           ],
         },
       ],
+    },
+  ],
+}
+
+/** Drawer detail for the first fixture tree. */
+export const fixtureHandoffTreeDetail: HandoffTreeDetail = {
+  tree_id: 'hft_3f9a1c2b4d5e6f70',
+  briefs: [
+    {
+      handoff: 'hof_a1b2c3d4e5f60718',
+      label: 'Trace the auth middleware',
+      brief: 'Trace how a request gets from the router to the session check.\n\nReport: the middleware order, where the token is read, and any path that skips the check. Do not edit files.',
+    },
+  ],
+  entries: [
+    { id: 14, author: 'hof_a1b2c3d4e5f60718.c2', type: 'finding', text: 'The token is read in requireSession(); /healthz and /login skip it by design.', tokens: 24, created_at: '2026-07-28 11:40:00' },
+    { id: 12, author: 'hof_a1b2c3d4e5f60718.c1', type: 'dead_end', text: 'No second check in the websocket upgrade path; it reuses the HTTP middleware.', tokens: 20, created_at: '2026-07-28 10:55:00' },
+    { id: 9, author: 'sess-demo-main', type: 'claim', text: 'claimed internal/httpguard/session.go', tokens: 8, created_at: '2026-07-28 09:30:00', retracted: true },
+  ],
+  entries_total: 3,
+  claims: [
+    {
+      key: 'internal/httpguard/session.go',
+      holder: 'hof_a1b2c3d4e5f60718.c1',
+      holder_label: 'router to middleware',
+      reason: 'adding a trace log',
+      granted_at: '2026-07-28 09:31:00',
+      queue: [{ session_id: 'hof_a1b2c3d4e5f60718.c2', reason: 'needs to read the final version', enqueued_at: '2026-07-28 10:02:00', position: 1 }],
     },
   ],
 }
