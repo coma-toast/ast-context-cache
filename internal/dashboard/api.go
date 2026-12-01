@@ -142,6 +142,7 @@ func NewHandler(listen string) http.Handler {
 	mux.HandleFunc("/api/onnxruntime/install", handleONNXRuntimeInstall)
 	mux.HandleFunc("/api/prune", handlePrune)
 	mux.HandleFunc("/api/prune/status", handlePruneStatus)
+	mux.HandleFunc("/api/removals", handleRemovals)
 	mux.HandleFunc("/api/browse-dir", handleBrowseDir)
 	// Remote access login (only enforced for non-loopback clients when a token is set).
 	mux.HandleFunc(httpguard.LoginPath, httpguard.HandleLogin)
@@ -310,6 +311,11 @@ func handleProjects(w http.ResponseWriter, r *http.Request) {
 		var c int
 		rows.Scan(&p, &c)
 		sc := symCounts[p]
+		// A deleted space with no index left is not a project any more; its notes,
+		// memory and query history stay in the databases (see isGoneProject).
+		if isGoneProject(p, sc.symbols, sc.files) {
+			continue
+		}
 		ps = append(ps, map[string]interface{}{
 			"path": p, "name": filepath.Base(p), "query_count": c,
 			"symbol_count": sc.symbols, "file_count": sc.files,
@@ -363,7 +369,7 @@ func handleReset(w http.ResponseWriter, r *http.Request) {
 	}
 	projectPath = watcher.NormalizeProjectPath(projectPath)
 	// Reset rebuilds the index; it is not a delete. Notes, memory and handoffs stay.
-	if err := purge.IndexOnly(projectPath); err != nil {
+	if err := purge.IndexOnly(projectPath, purge.Because(purge.ReasonReset)); err != nil {
 		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
@@ -384,12 +390,8 @@ func handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"error": "project_path required"})
 		return
 	}
-	if err := purge.ProjectData(projectPath); err != nil {
-		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
-		return
-	}
-	go db.Compact()
-	json.NewEncoder(w).Encode(map[string]string{"status": "deleted", "project_path": projectPath})
+	removal := startProjectDelete(projectPath)
+	json.NewEncoder(w).Encode(map[string]string{"status": removal.State, "project_path": projectPath, "removal_id": removal.ID})
 }
 
 func handleTimeseries(w http.ResponseWriter, r *http.Request) {
@@ -1044,13 +1046,14 @@ func handleResetProject(w http.ResponseWriter, r *http.Request) {
 	}
 	projectPath = watcher.NormalizeProjectPath(projectPath)
 	// Reset rebuilds the index; it is not a delete. Notes, memory and handoffs stay.
-	if err := purge.IndexOnly(projectPath); err != nil {
+	// The compaction that follows is the removal's last phase ("reclaiming disk
+	// space") and runs in the background, as it always has.
+	if err := purge.IndexOnly(projectPath, purge.Because(purge.ReasonReset), purge.ThenCompact()); err != nil {
 		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
 	projectmeta.Invalidate(projectPath)
 	invalidateProjectsCache()
-	go db.Compact()
 
 	json.NewEncoder(w).Encode(map[string]string{"status": "deleted", "project_path": projectPath})
 }
@@ -1249,19 +1252,33 @@ func handleIndexProject(w http.ResponseWriter, r *http.Request) {
 // pinned project deleted from here (unlike the Settings/dashboard delete button)
 // stayed pinned and came back on the next ast-mcp restart. Delegating to
 // purge.ProjectData keeps both delete entry points guaranteed to match.
-func deleteProjectData(projectPath string) {
-	projectPath = watcher.NormalizeProjectPath(projectPath)
-	if projectPath == "" {
-		return
+//
+// The delete runs in the background: a large index takes minutes to remove and
+// compact, and the request must not hang for that long. The removal is queued
+// here, so it is listed (GET /api/removals) before this returns. A project that
+// already has a removal queued or running is not queued a second time.
+func startProjectDelete(projectPath string) purge.Removal {
+	if existing, ok := purge.ActiveRemoval(projectPath); ok && existing.Scope == purge.ScopeEverything {
+		return existing
 	}
-	if err := purge.ProjectData(projectPath); err != nil {
-		logger.Warn("Failed to delete project data", "project_path", projectPath, "error", err)
-		return
-	}
-	_ = db.SetProjectDisplayName(projectPath, "")
-	projectmeta.Invalidate(projectPath)
-	invalidateProjectsCache()
-	go db.Compact()
+	job := purge.Enqueue(purge.ReasonDeleted, purge.ScopeEverything, projectPath)[0]
+	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				logger.Error("Project delete panicked", "project_path", projectPath, "panic", rec)
+				job.Drop()
+			}
+		}()
+		if err := purge.ProjectData(projectPath, purge.ForJob(job), purge.ThenCompact()); err != nil {
+			logger.Warn("Failed to delete project data", "project_path", projectPath, "error", err)
+			return
+		}
+		_ = db.SetProjectDisplayName(projectPath, "")
+		projectmeta.Invalidate(projectPath)
+		invalidateProjectsCache()
+		realtime.Notify(realtime.EmbedFinished | realtime.IndexHealth)
+	}()
+	return purge.Removal{ID: job.ID(), ProjectPath: projectPath, Scope: purge.ScopeEverything, State: purge.StateQueued}
 }
 
 func handleDeleteWatcher(w http.ResponseWriter, r *http.Request) {
@@ -1274,9 +1291,13 @@ func handleDeleteWatcher(w http.ResponseWriter, r *http.Request) {
 		respondWatcherAction(w, r, "ok", "", nil)
 		return
 	}
-	deleteProjectData(projectPath)
-	realtime.Notify(realtime.EmbedFinished | realtime.IndexHealth)
-	respondWatcherAction(w, r, "deleted", projectPath, nil)
+	projectPath = watcher.NormalizeProjectPath(projectPath)
+	if projectPath == "" {
+		respondWatcherAction(w, r, "ok", "", nil)
+		return
+	}
+	removal := startProjectDelete(projectPath)
+	respondWatcherAction(w, r, removal.State, projectPath, map[string]interface{}{"removal_id": removal.ID})
 }
 
 func handleSystemResources(w http.ResponseWriter, r *http.Request) {

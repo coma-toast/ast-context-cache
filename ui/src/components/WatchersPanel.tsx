@@ -22,8 +22,10 @@ import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import type { WatcherInfo } from '../api/types'
 import { useToast } from '../context/ToastContext'
+import { refreshRemovals, useActiveRemoval } from '../hooks/useRemovals'
 import { chartColors } from '../lib/chartColors'
 import { ConfirmDeleteButton, FULL_DELETE_CONFIRM, FULL_DELETE_LABEL } from './ConfirmDeleteButton'
+import { ProjectRemovalStatus } from './RemovalsSection'
 import { getScopedItem, setScopedItem } from '../lib/scopedStorage'
 import { flattenSpaceWatchers, groupWatchers, isWatcherOrder, WATCHER_ORDERS, type WatcherOrder } from '../lib/watcherGroups'
 
@@ -273,6 +275,8 @@ function WatcherRow({ watcher, onRefresh }: { watcher: WatcherInfo; onRefresh?: 
     if (!editing) setDraft(watcher.Label || watcher.Name || '')
   }, [watcher.Label, watcher.Name, editing])
 
+  const removing = useActiveRemoval(watcher.ProjectPath) != null
+
   const run = async (action: string, fn: () => Promise<unknown>, okMsg: string) => {
     if (busy) return
     setBusy(action)
@@ -359,6 +363,7 @@ function WatcherRow({ watcher, onRefresh }: { watcher: WatcherInfo; onRefresh?: 
         {label}
         {watcher.LinkedCount > 0 ? ` · ${watcher.LinkedCount} linked` : ''}
       </Typography>
+      <ProjectRemovalStatus path={watcher.ProjectPath} compact />
       <Stack className="watcher-actions" direction="row" spacing={0} sx={{ opacity: { xs: 1, md: 0.35 }, transition: 'opacity 0.15s', flexShrink: 0 }}>
         <Tooltip title="Edit display name">
           <span>
@@ -418,8 +423,18 @@ function WatcherRow({ watcher, onRefresh }: { watcher: WatcherInfo; onRefresh?: 
           label={label}
           tooltip={FULL_DELETE_LABEL}
           confirmHint={FULL_DELETE_CONFIRM}
-          disabled={busy != null}
-          onConfirm={() => void run('delete', () => api.deleteWatcher(watcher.ProjectPath), `Deleted ${label}`)}
+          disabled={busy != null || removing}
+          onConfirm={() =>
+            void run(
+              'delete',
+              async () => {
+                // The delete runs in the background; the row shows its progress until it is gone.
+                await api.deleteWatcher(watcher.ProjectPath)
+                await refreshRemovals()
+              },
+              `Delete of ${label} started`,
+            )
+          }
         />
       </Stack>
     </Box>

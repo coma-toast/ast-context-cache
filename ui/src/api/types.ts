@@ -1036,6 +1036,64 @@ export interface PruneStatus {
   memory_pruned: number
 }
 
+/** Why an index was removed; see internal/purge/removals.go. */
+export type RemovalReason = 'went_dormant' | 'deleted' | 'reset' | 'folder_missing' | 'prune' | 'space_root' | 'other'
+
+/** One compaction (VACUUM) pass over the databases. */
+export interface CompactionResult {
+  at: string
+  /** Total size of the main database files before and after. */
+  before_bytes: number
+  after_bytes: number
+  /** Empty when every VACUUM worked; otherwise which database failed and why. */
+  error?: string
+  /** The VACUUM worked but its result is still in the WAL; the file shrinks when the checkpoint finishes. */
+  checkpoint_pending?: boolean
+  /** When a failed pass is tried again; absent when no retry is set. */
+  retry_at?: string
+}
+
+/** One index removal: queued, running or finished. */
+export interface Removal {
+  id: string
+  project_path: string
+  reason: RemovalReason | string
+  /** "index" keeps notes, memory and handoffs; "everything" is the full delete. */
+  scope: 'index' | 'everything' | string
+  state: 'queued' | 'running' | 'done' | 'error' | string
+  phase?: string
+  /** 1 is the next removal to start. */
+  queue_position?: number
+  /** "project batch_index of batch_size" for removals queued together by one sweep. */
+  batch_index?: number
+  batch_size?: number
+  rows_total: number
+  rows_removed: number
+  bytes_freed?: number
+  /** "reusable": free pages inside the database. "disk": returned to the disk by a compaction. */
+  bytes_kind?: 'reusable' | 'disk' | string
+  /** The compaction that followed this removal, when one ran for it. */
+  compaction?: CompactionResult
+  queued_at: string
+  started_at?: string
+  finished_at?: string
+  elapsed_ms?: number
+  duration_ms?: number
+  error?: string
+}
+
+/** GET /api/removals: removals queued or running in run order, and recent ones newest first. */
+export interface RemovalsStatus {
+  active: Removal[] | null
+  recent: Removal[] | null
+  /** Free space inside index.db that a compaction would return to the disk. */
+  reclaimable_bytes?: number
+  /** Size of index.db. */
+  index_bytes?: number
+  /** The most recent compaction since the server started, whatever asked for it. */
+  last_compaction?: CompactionResult
+}
+
 export interface BrowseDirEntry {
   name: string
   path: string

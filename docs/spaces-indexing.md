@@ -158,7 +158,20 @@ Dropping an index frees pages inside `index.db`; run **Prune** in the dashboard 
 ### Where to see and change it
 
 - **MCP** `index_status` with a `project_path` returns `retention` (value, `source`, `set_by` / `set_via` / `set_at` for an explicit one, `last_activity`, `last_activity_estimated`, `days_until_dormant`, `dormant`) and `waking: true` while a woken project is re-indexing. Without a path it returns `dormancy` (settings, `dormant_projects`, the last sweep's counts). `set_project_retention(project_path, retention)` (extended tier) sets days, `"never"` or `"default"` on a project or a space folder; the change is recorded with actor and time. It does not wake a dormant project and is not activity.
-- **Dashboard** Settings → Dormant projects: the switch, the defaults, the would-go-dormant report, every project's retention with a control to change it, and the dormant list.
+- **Dashboard** Settings → Dormant projects: the switch, the defaults, the would-go-dormant report, every project's retention with a control to change it, and the dormant list. While a sweep makes projects dormant the card shows the one going dormant now ("project 2 of 5"), the ones waiting and each result.
+- **Dashboard** Settings → Index removals: every index removal on the instance, whatever started it (a project went dormant, its folder disappeared, a reset, a prune, a delete by a person). A running removal shows its phase, rows removed of the total and the time so far; queued ones show their place in line. The recent list (the last 50, kept across restarts) shows the reason, rows removed, space freed, duration and any error. `GET /api/removals` returns the same as JSON. Removals run one at a time. A removal that meets index maintenance (a WAL checkpoint or VACUUM) waits up to five minutes for it instead of failing. "Space freed … for reuse" is free pages inside the database, filled again by later indexing; "on disk" means the compaction after a delete really shrank the files.
+
+### When a space is deleted from disk
+
+Nothing has to be done in ast-context-cache when a space folder is removed.
+
+1. **Index.** The deleted-project sweep (every 5 minutes) drops the index of a project whose folder has been missing for three sweeps in a row, about 15 minutes. Prune and Spaces → Refresh do it at once.
+2. **Project list.** A project with no folder and no index is no longer listed (`/api/projects`, Settings → Projects, the project picker). Before, it stayed for as long as it had query history.
+3. **What is kept.** Its notes, structured memory, handoffs and query history stay in the databases under the same `project_path`. Find them in the dashboard's Memory tab, or with `list_context` / `search_context` / `recall_memory` and that path. They expire by their own rules.
+4. **Disk.** Dropping an index leaves free pages inside `index.db`; the file shrinks only when a compaction (VACUUM) runs. A sweep asks for one after its last project when the index holds at least 256 MB of free space, or a quarter of the file (and at least 32 MB). The daily compaction, Prune and a dashboard delete or reset compact regardless. A compaction that fails (a busy database is the usual cause) is logged with the error and retried after 1, 5, 15, 30 and 60 minutes. Settings → Index removals shows the free space inside the index, the last compaction's result, and for each removal the files' size before and after or the error and retry time.
+5. **If the folder comes back** at the same path, it is listed again and the next tool call indexes it through the normal first-index path.
+
+The entry with an empty path in `/api/projects` is the tool calls that named no `project_path`. It is not a folder and is left as it is.
 - **CLI**, through the running server:
 
 ```bash
