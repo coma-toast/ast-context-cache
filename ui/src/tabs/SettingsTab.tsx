@@ -615,6 +615,21 @@ function StorageSection({ data }: { data: SettingsData }) {
     }
   }
 
+  // The move stopped to ask about databases already at the target. Replace sends the
+  // same move again with the choice; cancel drops it. Nothing was copied either way.
+  const decide = async (choice: 'replace' | 'cancel') => {
+    setStarting(true)
+    try {
+      await api.moveDataDir(status?.target_dir ?? target, choice)
+      showToast(choice === 'replace' ? 'Backing up and replacing' : 'Move cancelled, nothing was changed', 'success')
+      setStatus(await api.dataDirMoveStatus())
+    } catch (e) {
+      showToast(String(e), 'error')
+    } finally {
+      setStarting(false)
+    }
+  }
+
   const runPrune = async () => {
     setPruneStarting(true)
     try {
@@ -651,7 +666,9 @@ function StorageSection({ data }: { data: SettingsData }) {
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
             Copies index.db, context.db, and usage.db to a new location (e.g. a USB drive) while the
             app keeps running normally. Old files are left untouched — restart ast-mcp afterward to
-            actually switch to the new location.
+            actually switch to the new location. If the new location already holds an older copy
+            of this data, it is refreshed. If it holds anything else, you are asked before it is
+            touched.
           </Typography>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
             <TextField
@@ -701,6 +718,10 @@ function StorageSection({ data }: { data: SettingsData }) {
               }
             >
 Move complete. Restart ast-mcp to use the new location at <code>{status.target_dir}</code>.
+<Typography variant="note" sx={{ mt: 1, display: 'block' }}>
+  Restart soon: anything saved between now and the restart stays at the old location. If you
+  cannot restart yet, run this move again right before you do; it refreshes the copy.
+</Typography>
 {status.source_dir !== undefined && status.source_dir !== null ? (
   <Typography variant="note" sx={{ mt: 1, color: 'text.secondary', display: 'block' }}>
     Old files are still at <code>{status.source_dir}</code> — safe to delete once you've confirmed
@@ -724,11 +745,65 @@ Move complete. Restart ast-mcp to use the new location at <code>{status.target_d
                 : ''}
             </Alert>
           )}
+          {!active && status?.done && status.refreshed && status.refreshed.length > 0 && (
+            <Alert severity="info" sx={{ mt: 1.5 }}>
+              {status.refreshed.join(', ')} at <code>{status.target_dir}</code>{' '}
+              {status.refreshed.length > 1 ? 'were older copies' : 'was an older copy'} of this data and{' '}
+              {status.refreshed.length > 1 ? 'were' : 'was'} refreshed with the current data.
+            </Alert>
+          )}
+          {!active && status?.done && status.replaced && status.replaced.length > 0 && (
+            <Alert severity="warning" sx={{ mt: 1.5 }}>
+              Replaced at your request. The previous {status.replaced.length > 1 ? 'files were' : 'file was'} kept as:
+              {status.replaced.map((b) => (
+                <Box key={b.path} sx={{ mt: 0.5 }}>
+                  {b.file} → <code>{b.path}</code>
+                </Box>
+              ))}
+            </Alert>
+          )}
           {!active && status?.done && status.kept && status.kept.length > 0 && (
             <Alert severity="info" sx={{ mt: 1.5 }}>
-              {status.kept.join(', ')} already existed at <code>{status.target_dir}</code> (e.g. from an
-              earlier move) — {status.kept.length > 1 ? 'they were' : 'it was'} left as-is and switched to
-              rather than overwritten.
+              {status.kept.join(', ')} already existed at <code>{status.target_dir}</code> and{' '}
+              {status.kept.length > 1 ? 'were' : 'was'} missing at the current location, so there was
+              nothing to copy — {status.kept.length > 1 ? 'they were' : 'it was'} left as-is and switched to.
+            </Alert>
+          )}
+          {!active && status?.needs_decision && status.conflicts && status.conflicts.length > 0 && (
+            <Alert severity="warning" sx={{ mt: 1.5 }} data-testid="data-dir-move-decision">
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                Nothing was copied yet. <code>{status.target_dir}</code> already holds data that may not be in
+                the current database:
+              </Typography>
+              {status.conflicts.map((c) => (
+                <Box key={c.file} sx={{ mt: 1 }}>
+                  <Typography variant="body2">
+                    <strong>{c.file}</strong> ({formatBytes(c.target_bytes)}
+                    {c.target_modified ? `, last changed ${new Date(c.target_modified).toLocaleString()}` : ''}).{' '}
+                    {c.reason}
+                    {c.rebuildable ? ' This file is the code index, which re-indexing can recreate.' : ''}
+                  </Typography>
+                  {c.details?.map((d) => (
+                    <Typography key={d} variant="caption" color="text.secondary" sx={{ display: 'block', ml: 2 }}>
+                      {d}
+                    </Typography>
+                  ))}
+                </Box>
+              ))}
+              <Typography variant="body2" sx={{ mt: 1 }}>
+                Back up and replace renames each file listed above to{' '}
+                <code>&lt;name&gt;.replaced-&lt;date-time&gt;</code> in the same folder, then copies the current
+                data in. Nothing is deleted, and the backup path is shown when it finishes. Cancel leaves the
+                folder exactly as it is.
+              </Typography>
+              <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+                <Button variant="outlined" size="small" color="inherit" disabled={starting} onClick={() => decide('cancel')}>
+                  Cancel move
+                </Button>
+                <Button variant="contained" size="small" color="warning" disabled={starting} onClick={() => decide('replace')}>
+                  Back up and replace
+                </Button>
+              </Stack>
             </Alert>
           )}
           {!active && status?.error && (

@@ -919,9 +919,35 @@ export interface DataDirMoveStatus {
   error: string
   /** db filenames whose source was missing and got started fresh instead of copied. */
   recreated?: string[] | null
-  /** db filenames that already existed at the target and were kept as-is instead of copied. */
+  /** db filenames that already existed at the target and were kept because there was nothing to copy from here. */
   kept?: string[] | null
+  /** db filenames that were an older copy at the target and were overwritten with current data. */
+  refreshed?: string[] | null
+  /** Target databases that were renamed to a backup before the current data was copied in. */
+  replaced?: DataDirMoveBackup[] | null
+  /** The move stopped before copying anything; `conflicts` says why. Send it again with a choice. */
+  needs_decision?: boolean
+  conflicts?: DataDirMoveConflict[] | null
 }
+
+export interface DataDirMoveBackup {
+  file: string
+  path: string
+}
+
+export interface DataDirMoveConflict {
+  file: string
+  reason: string
+  details?: string[] | null
+  target_path: string
+  target_bytes: number
+  target_modified: string
+  /** True for index.db, which re-indexing can recreate. */
+  rebuildable: boolean
+}
+
+/** What to do with a target database that cannot be shown to be an older copy. */
+export type DataDirMoveOnConflict = 'ask' | 'replace' | 'cancel'
 
 export interface UpdateCheckResult {
   current_version: string
