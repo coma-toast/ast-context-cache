@@ -439,6 +439,8 @@ export interface SettingsData {
   IdleUnloadMinutes: number
   /** host_disk_health_url: the hypervisor host's smartctl_exporter /metrics URL, or empty. */
   HostDiskHealthURL?: string
+  /** EMBED_WORKERS: the primary pool's worker target. */
+  EmbedWorkers?: number
   EmbedWorkerMax?: number
   EmbedAuxWorkerMax?: number
   EmbedAuxWorkers?: number
@@ -475,7 +477,14 @@ export interface SettingsData {
   ContextMaxTokensGlobal: number
   ContextLimitPolicy: string
   EmbedBackend: string
+  /** MODEL_DIR: the local model folder; a change needs a restart. */
   EmbedModelDir: string
+  /** EMBED_ONNX_PROVIDER as stored: where the local model runs; empty means auto. */
+  EmbedOnnxProvider?: string
+  /** EMBED_REMOTE_TIMEOUT as stored: a Go duration such as "90s"; empty means 300s. */
+  EmbedRemoteTimeout?: string
+  /** Embedding keys whose environment variable is set: the env value wins over the saved one. */
+  EmbedEnvOverrides?: string[] | null
   EmbedHTTPURL: string
   /** Always empty from the dashboard API; see EmbedHTTPBearerSet. */
   EmbedHTTPBearer: string
@@ -490,6 +499,7 @@ export interface SettingsData {
   EmbedOpenAIDimensions: string
   EmbedDockerURL: string
   EmbedDockerModel: string
+  EmbedDockerDimensions?: string
   EmbedActiveBackend: string
   EmbedActiveModel: string
   EmbedInSync: boolean
