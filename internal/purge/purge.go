@@ -1,8 +1,16 @@
-// Package purge removes every trace of a project from the local caches and
-// sweeps for projects whose directory has been deleted from disk.
+// Package purge removes a project's data from the local caches and sweeps for
+// projects whose directory has been deleted from disk.
 //
-// WTG spaces are created and thrown away constantly, so without this the index
-// accumulates rows for checkouts that no longer exist.
+// There are two removals. IndexOnly drops what can be rebuilt from the files on
+// disk (symbols, edges, vectors, indexed-file rows, summaries, pending embed
+// work, the watcher) and keeps everything an agent saved. It is what a project
+// going dormant, a missing folder and the Prune / Spaces Refresh actions use.
+// ProjectData is the full delete: the index plus notes, structured memory,
+// context functions, handoffs and usage history. Only an explicit human action in
+// the dashboard reaches it. See docs/adr/0001.
+//
+// WTG spaces are created and thrown away constantly, so without the sweep the
+// index accumulates rows for checkouts that no longer exist.
 package purge
 
 import (
@@ -55,14 +63,39 @@ var (
 	handoffProjectTables   = []string{"handoff_children", "handoffs"}
 )
 
-// ProjectData deletes all indexed and remembered data for projectPath: symbols,
-// edges, vectors, indexed files, summaries, query history, context sessions, stored
-// notes and structured memory.
+// IndexOnly drops projectPath's index and nothing else: symbols, edges, vectors,
+// indexed-file rows, summaries, pending embed work and the watcher. Notes,
+// structured memory, context functions, handoffs, usage history, pins, retention
+// and project links are kept, and no delete tombstone is written, so the next
+// tool call on the path rebuilds the index through the normal first-index path.
+func IndexOnly(projectPath string) error {
+	projectPath = watcher.NormalizeProjectPath(projectPath)
+	if projectPath == "" {
+		return errs.NewCode(errs.CodeInvalidInput, "project_path required")
+	}
+	// Stop the watcher and pending embeds first, or the next file event or queued
+	// job repopulates the rows deleted below.
+	watcher.DeleteWatcher(projectPath)
+	embedqueue.RemoveProject(projectPath)
+	if err := deleteIndexData(projectPath, contextRefs{}); err != nil {
+		return errs.WrapMessage("failed to drop index data", err, "project_path", projectPath)
+	}
+	// RemoveProject marks the project cancelled for embeds; clear the mark so the
+	// re-index that follows the next tool call is not ignored.
+	embedqueue.UnmarkProjectCancelled(projectPath)
+	cache.Candidates.ClearProject(projectPath)
+	search.Cache.DeleteByProject(projectPath)
+	return nil
+}
+
+// ProjectData is the full delete. It removes all indexed and remembered data for
+// projectPath: symbols, edges, vectors, indexed files, summaries, query history,
+// context sessions, stored notes, structured memory, context functions, handoff
+// trees and the project's retention and activity record.
 //
-// This is the permanent-deletion purge. The dashboard's "reset" action reuses it
-// because a reset re-indexes from scratch anyway; nothing here is recoverable
-// from the project directory alone, so callers must be sure the project is going
-// away or being rebuilt.
+// Nothing here is recoverable from the project directory alone. Only an explicit
+// human action in the dashboard may call it; automatic paths (the deleted-project
+// sweep, dormancy, Prune, Spaces Refresh) use IndexOnly.
 func ProjectData(projectPath string) error {
 	projectPath = watcher.NormalizeProjectPath(projectPath)
 	if projectPath == "" {
@@ -104,6 +137,7 @@ func ProjectData(projectPath string) error {
 		db.DB.Exec(deleteSessionsUnderPathQuery, projectPath+"/%")
 	}
 	purgeContextData(projectPath, refs)
+	db.DeleteProjectLifecycle(projectPath)
 
 	cache.Candidates.ClearProject(projectPath)
 	search.Cache.DeleteByProject(projectPath)

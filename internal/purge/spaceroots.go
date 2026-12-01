@@ -3,12 +3,8 @@ package purge
 import (
 	"sort"
 
-	"github.com/coma-toast/ast-context-cache/internal/cache"
 	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/embedqueue"
 	"github.com/coma-toast/ast-context-cache/internal/projectlinks"
-	"github.com/coma-toast/ast-context-cache/internal/search"
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
 )
 
 const (
@@ -66,22 +62,19 @@ func SpaceRoots(apply bool) []SpaceRoot {
 }
 
 func pruneSpaceRoot(root string, kids []string) error {
-	watcher.DeleteWatcher(root)
-	embedqueue.RemoveProject(root)
+	// Link first: once the root's own rows are gone, the links are what keep a
+	// search with the root as project_path reaching its checkouts.
 	projectlinks.LinkSpaceCheckouts(root, kids)
-	if err := deleteIndexData(root, contextRefs{}); err != nil {
+	if err := IndexOnly(root); err != nil {
 		return err
 	}
-	// RemoveProject marks the root cancelled for embeds; nothing embeds under it
-	// any more, but clear the mark so a later explicit index_files is not ignored.
-	embedqueue.UnmarkProjectCancelled(root)
-	cache.Candidates.ClearProject(root)
-	search.Cache.DeleteByProject(root)
 	logger.Info("Pruned space root index", "space", root, "checkouts", len(kids))
 	return nil
 }
 
-// indexedProjects is every project_path with symbols or indexed files.
+// IndexedProjects is every project_path with symbols or indexed files, sorted.
+func IndexedProjects() []string { return indexedProjects() }
+
 func indexedProjects() []string {
 	seen := map[string]bool{}
 	for _, p := range projectlinks.IndexedProjectPaths() {
