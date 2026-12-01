@@ -7,16 +7,11 @@ import (
 
 const defaultSwapDrainTimeout = 2 * time.Minute
 
-var (
-	swapRestoreWorkers int
-	swapPauseDepth     int
-)
-
 // SwapPaused reports whether workers are paused for embedder swap or WAL maintenance.
 func SwapPaused() bool {
-	workerMu.Lock()
-	defer workerMu.Unlock()
-	return swapPauseDepth > 0
+	primaryPool.mu.Lock()
+	defer primaryPool.mu.Unlock()
+	return primaryPool.pauseDepth > 0
 }
 
 func cancelInFlightEmbedderRequests(e interface{}) {
@@ -33,19 +28,9 @@ func PrepareForEmbedderSwap(timeout time.Duration) {
 	if timeout <= 0 {
 		timeout = defaultSwapDrainTimeout
 	}
-	workerMu.Lock()
-	swapPauseDepth++
-	if swapPauseDepth == 1 {
-		swapRestoreWorkers = workerCount
-		if workerCount > 0 {
-			if err := applyWorkerCountLocked(0, false); err != nil {
-				logger.Warn("Failed to pause workers for embedder swap", "error", err)
-			} else {
-				logger.Info("Paused workers for embedder swap", "workers", swapRestoreWorkers)
-			}
-		}
-	}
-	workerMu.Unlock()
+	primaryPool.mu.Lock()
+	primaryPool.pauseLocked(primaryPool.count, "embedder swap")
+	primaryPool.mu.Unlock()
 	cancelInFlightEmbedderRequests(queueEmbedder())
 	deadline := time.Now().Add(timeout)
 	for atomic.LoadInt64(&inFlight) > 0 && time.Now().Before(deadline) {
@@ -62,27 +47,5 @@ func PrepareForEmbedderSwap(timeout time.Duration) {
 // RestoreWorkersAfterSwap resumes workers paused by PrepareForEmbedderSwap (not persisted).
 // Before Start, PrepareForEmbedderSwap takes no pause, so the depth check covers that case.
 func RestoreWorkersAfterSwap() {
-	workerMu.Lock()
-	defer workerMu.Unlock()
-	if swapPauseDepth <= 0 {
-		return
-	}
-	swapPauseDepth--
-	if swapPauseDepth > 0 {
-		return
-	}
-	n := swapRestoreWorkers
-	swapRestoreWorkers = 0
-	if n <= 0 {
-		return
-	}
-	max := MaxWorkers()
-	if n > max {
-		n = max
-	}
-	if err := applyWorkerCountLocked(n, false); err != nil {
-		logger.Warn("Failed to restore workers after swap", "error", err)
-		return
-	}
-	logger.Info("Restored workers after embedder swap", "workers", n)
+	primaryPool.resume("embedder swap")
 }

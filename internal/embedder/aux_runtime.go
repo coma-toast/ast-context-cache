@@ -72,7 +72,8 @@ func reloadAuxRuntime() error {
 	if !auxInitialized {
 		return errAuxRuntimeNotInitialized
 	}
-	s := SettingsForStoredProfile(AuxBackend())
+	cfg, _ := ConfigByID(AuxID)
+	s := cfg.Settings()
 	raw, provider, err := newAuxEmbedder(s, auxModelDir)
 	if err != nil {
 		return err

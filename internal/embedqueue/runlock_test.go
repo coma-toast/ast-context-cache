@@ -58,11 +58,11 @@ func TestSetStartupWorkers(t *testing.T) {
 		t.Fatal(err)
 	}
 	SetStartupWorkers(0)
-	if got := loadWorkerCount(); got != 0 {
-		t.Fatalf("loadWorkerCount() = %d, want 0 override", got)
+	if got := primaryPool.loadCount(); got != 0 {
+		t.Fatalf("primaryPool.loadCount() = %d, want 0 override", got)
 	}
-	startupWorkerOverride = nil
-	if got := loadWorkerCount(); got != 5 {
-		t.Fatalf("loadWorkerCount() = %d, want 5 from DB", got)
+	primaryPool.startupOverride = nil
+	if got := primaryPool.loadCount(); got != 5 {
+		t.Fatalf("primaryPool.loadCount() = %d, want 5 from DB", got)
 	}
 }

@@ -87,8 +87,8 @@ func maybeQuietOnWorkersPaused(n int) {
 // stopQuietOnPause ends every quiet-on-pause wait early, skipping its quiet
 // period, and waits for each to restore the aux workers it paused. Tests call
 // it so one test's SetWorkerCount(0) can't pause aux workers under the next.
-// Not with workerMu or auxWorkerMu held: the wait loop's QueueIdleForWAL takes
-// both, and the restore takes auxWorkerMu.
+// Not with primaryPool.mu or auxPool.mu held: the wait loop's QueueIdleForWAL takes
+// both, and the restore takes auxPool.mu.
 func stopQuietOnPause() {
 	quietOnPauseMu.Lock()
 	close(quietOnPauseStop)

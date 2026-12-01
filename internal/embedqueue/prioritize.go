@@ -23,7 +23,7 @@ func EnsureProjectEmbeddings(projectPath string) {
 		return
 	}
 	state, _ := embedder.HealthState()
-	if state == "error" && !auxCanCatchUp() {
+	if state == "error" && !catchUpAvailable() {
 		return
 	}
 	projectPath = watcher.NormalizeProjectPath(projectPath)
@@ -48,7 +48,7 @@ func boostOneProject(projectPath string) {
 			if !ok {
 				break
 			}
-			run(j)
+			primaryPool.run(j)
 		}
 		if projectInFlight(projectPath) == 0 &&
 			projectPendingCount(projectPath) == 0 &&

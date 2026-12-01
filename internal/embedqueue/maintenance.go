@@ -5,19 +5,20 @@ import (
 	"time"
 )
 
-var (
-	maintenanceRestoreAux int
-	maintenanceAuxDepth   int
-)
-
 // MaintenancePaused reports whether embed workers are paused for DB maintenance or swap.
 func MaintenancePaused() bool {
 	if SwapPaused() {
 		return true
 	}
-	auxWorkerMu.Lock()
-	defer auxWorkerMu.Unlock()
-	return maintenanceAuxDepth > 0
+	for _, p := range pools[1:] {
+		p.mu.Lock()
+		paused := p.pauseDepth > 0
+		p.mu.Unlock()
+		if paused {
+			return true
+		}
+	}
+	return false
 }
 
 // QueueIdleForWAL is true when no embed work is queued, pending, or in-flight.
@@ -33,11 +34,13 @@ func PauseAllForMaintenance(timeout time.Duration) {
 		timeout = defaultSwapDrainTimeout
 	}
 	pauseAuxForMaintenance()
-	cancelInFlightEmbedderRequests(queueAuxEmbedder())
+	for _, p := range pools[1:] {
+		cancelInFlightEmbedderRequests(p.embedder())
+	}
 	PrepareForEmbedderSwap(timeout)
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		if atomic.LoadInt64(&inFlight) == 0 && WorkerLive() == 0 && AuxWorkerLive() == 0 {
+		if atomic.LoadInt64(&inFlight) == 0 && liveWorkers() == 0 {
 			break
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -47,27 +50,14 @@ func PauseAllForMaintenance(timeout time.Duration) {
 	}
 }
 
+// pauseAuxForMaintenance pauses every pool but the first, remembering each one's target so
+// the restore brings back the configured pool, not a mid-drain live count.
 func pauseAuxForMaintenance() {
-	auxWorkerMu.Lock()
-	defer auxWorkerMu.Unlock()
-	maintenanceAuxDepth++
-	if maintenanceAuxDepth != 1 {
-		return
+	for _, p := range pools[1:] {
+		p.mu.Lock()
+		p.pauseLocked(p.target, "DB maintenance")
+		p.mu.Unlock()
 	}
-	// Prefer target so restore brings back the configured pool, not a mid-drain live count.
-	maintenanceRestoreAux = auxWorkerTarget
-	if auxWorkerStop == nil {
-		return
-	}
-	if auxWorkerCount == 0 && auxWorkerTarget == 0 {
-		return
-	}
-	prev := auxWorkerCount
-	if err := applyAuxWorkerCountLocked(0, false); err != nil {
-		logger.Warn("Failed to pause aux workers for maintenance", "error", err)
-		return
-	}
-	logger.Info("Paused aux workers for DB maintenance", "workers", prev, "target", maintenanceRestoreAux)
 }
 
 // RestoreAfterMaintenance resumes workers paused by PauseAllForMaintenance.
@@ -80,27 +70,7 @@ func RestoreAfterMaintenance() {
 // paused only aux uses it rather than RestoreAfterMaintenance, which would also
 // undo a swap pause that caller never took.
 func restoreAuxAfterMaintenance() {
-	auxWorkerMu.Lock()
-	defer auxWorkerMu.Unlock()
-	if maintenanceAuxDepth <= 0 {
-		return
+	for _, p := range pools[1:] {
+		p.resume("DB maintenance")
 	}
-	maintenanceAuxDepth--
-	if maintenanceAuxDepth > 0 {
-		return
-	}
-	n := maintenanceRestoreAux
-	maintenanceRestoreAux = 0
-	if n <= 0 || auxWorkerStop == nil {
-		return
-	}
-	max := AuxMaxWorkers()
-	if n > max {
-		n = max
-	}
-	if err := applyAuxWorkerCountLocked(n, false); err != nil {
-		logger.Warn("Failed to restore aux workers after maintenance", "error", err)
-		return
-	}
-	logger.Info("Restored aux workers after DB maintenance", "workers", n)
 }

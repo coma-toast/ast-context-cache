@@ -69,25 +69,26 @@ func maybeRecoverStuckWorkers() {
 		return
 	}
 
-	workerMu.Lock()
-	target := workerTarget
+	primaryPool.mu.Lock()
+	target := primaryPool.target
 	n := db.CappedEmbedWorkers(target)
-	err := applyWorkerCountLocked(n, false)
-	workerMu.Unlock()
+	err := primaryPool.applyCountLocked(n, false)
+	primaryPool.mu.Unlock()
 	if err != nil {
 		logger.Warn("Failed to auto-recover workers", "error", err)
 		return
 	}
 
-	auxTarget := AuxWorkerTarget()
-	if auxTarget > 0 && AuxWorkerCount() == 0 {
-		auxWorkerMu.Lock()
-		if auxWorkerTarget > 0 && auxWorkerCount == 0 {
-			if err := applyAuxWorkerCountLocked(db.CappedEmbedWorkers(auxWorkerTarget), false); err != nil {
-				logger.Warn("Failed to auto-recover aux workers", "error", err)
+	auxTarget := 0
+	for _, p := range pools[1:] {
+		p.mu.Lock()
+		auxTarget += p.target
+		if p.target > 0 && p.count == 0 {
+			if err := p.applyCountLocked(db.CappedEmbedWorkers(p.target), false); err != nil {
+				logger.Warn("Failed to auto-recover "+p.label(), "error", err)
 			}
 		}
-		auxWorkerMu.Unlock()
+		p.mu.Unlock()
 	}
 
 	lastAutoRecoverAt.Store(time.Now().Unix())

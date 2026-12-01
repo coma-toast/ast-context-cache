@@ -30,18 +30,18 @@ func TestFlushPendingBlockedOnPrimaryErrorWithoutAux(t *testing.T) {
 		embedder.SetOnError(nil)
 		embedder.MarkReady()
 		SetAuxEmbedder(nil)
-		auxWorkerMu.Lock()
-		auxWorkerTarget = 0
-		auxWorkerCount = 0
-		auxWorkerMu.Unlock()
+		auxPool.mu.Lock()
+		auxPool.target = 0
+		auxPool.count = 0
+		auxPool.mu.Unlock()
 	})
 	l := resetLanesForTest(t, 4)
 	SetEmbedder(&noopEmbedder{})
 	SetAuxEmbedder(nil)
-	auxWorkerMu.Lock()
-	auxWorkerTarget = 0
-	auxWorkerCount = 0
-	auxWorkerMu.Unlock()
+	auxPool.mu.Lock()
+	auxPool.target = 0
+	auxPool.count = 0
+	auxPool.mu.Unlock()
 	pendingMu.Lock()
 	pending = map[string]job{jobKey(job{file: "/tmp/a.go", projectPath: "/proj"}): {file: "/tmp/a.go", projectPath: "/proj"}}
 	pendingMu.Unlock()
@@ -60,27 +60,27 @@ func TestFlushPendingIfReadyDuringPrimaryErrorWithAux(t *testing.T) {
 		embedder.SetOnError(nil)
 		embedder.MarkReady()
 		SetAuxEmbedder(nil)
-		auxWorkerMu.Lock()
-		auxWorkerTarget = 0
-		auxWorkerCount = 0
-		auxWorkerMu.Unlock()
+		auxPool.mu.Lock()
+		auxPool.target = 0
+		auxPool.count = 0
+		auxPool.mu.Unlock()
 	})
 	l := resetLanesForTest(t, 4)
 	SetEmbedder(&noopEmbedder{})
 	SetAuxEmbedder(&noopEmbedder{})
-	auxWorkerMu.Lock()
-	auxWorkerTarget = 2
-	auxWorkerCount = 0
-	auxWorkerMu.Unlock()
+	auxPool.mu.Lock()
+	auxPool.target = 2
+	auxPool.count = 0
+	auxPool.mu.Unlock()
 	pendingMu.Lock()
 	pending = map[string]job{jobKey(job{file: "/tmp/aux.go", projectPath: "/proj"}): {file: "/tmp/aux.go", projectPath: "/proj"}}
 	pendingMu.Unlock()
 	embedder.SetOnError(nil)
 	embedder.MarkError(errors.New("connectivity probe: timeout after 2m0s"))
-	if !auxCanCatchUp() {
+	if !catchUpAvailable() {
 		t.Fatal("expected auxCanCatchUp")
 	}
-	if primaryShouldProcess() {
+	if primaryPool.shouldProcess() {
 		t.Fatal("primary should yield to aux while in error")
 	}
 	flushPendingIfReady()
@@ -99,18 +99,18 @@ func TestSubmitPriorityDuringPrimaryErrorWithAux(t *testing.T) {
 		embedder.SetOnError(nil)
 		embedder.MarkReady()
 		SetAuxEmbedder(nil)
-		auxWorkerMu.Lock()
-		auxWorkerTarget = 0
-		auxWorkerCount = 0
-		auxWorkerMu.Unlock()
+		auxPool.mu.Lock()
+		auxPool.target = 0
+		auxPool.count = 0
+		auxPool.mu.Unlock()
 	})
 	l := resetLanesForTest(t, 4)
 	SetEmbedder(&noopEmbedder{})
 	SetAuxEmbedder(&noopEmbedder{})
-	auxWorkerMu.Lock()
-	auxWorkerTarget = 1
-	auxWorkerCount = 1
-	auxWorkerMu.Unlock()
+	auxPool.mu.Lock()
+	auxPool.target = 1
+	auxPool.count = 1
+	auxPool.mu.Unlock()
 	pendingMu.Lock()
 	pending = map[string]job{}
 	pendingMu.Unlock()
@@ -313,10 +313,10 @@ func TestRetryPendingNowRefusesWhileEmbedderDown(t *testing.T) {
 	l := resetLanesForTest(t, 4)
 	SetEmbedder(&noopEmbedder{})
 	SetAuxEmbedder(nil)
-	auxWorkerMu.Lock()
-	auxWorkerTarget = 0
-	auxWorkerCount = 0
-	auxWorkerMu.Unlock()
+	auxPool.mu.Lock()
+	auxPool.target = 0
+	auxPool.count = 0
+	auxPool.mu.Unlock()
 	pendingMu.Lock()
 	pending = map[string]job{jobKey(job{file: "/tmp/a.go", projectPath: "/proj"}): {file: "/tmp/a.go", projectPath: "/proj"}}
 	pendingChQueued = nil

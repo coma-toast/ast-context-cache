@@ -12,9 +12,9 @@ import (
 // is allowed to reduce it again.
 //
 // Start()/SetWorkerCount (not direct package-var pokes) are used throughout, matching
-// the pattern in watchdog_test.go: Start()'s worker goroutines and workerStop channel
+// the pattern in watchdog_test.go: Start()'s worker goroutines and primaryPool.stop channel
 // are process-wide (guarded by sync.Once) and shared with every other test in this
-// package's binary, so replacing workerStop or setting workerCount without spawning
+// package's binary, so replacing primaryPool.stop or setting primaryPool.count without spawning
 // matching goroutines leaves stale stop-signals that corrupt whichever test runs next.
 func TestApplyPrimaryCeilingRespectsRecentManualOverride(t *testing.T) {
 	Start(stubEmbedder{})
@@ -24,9 +24,9 @@ func TestApplyPrimaryCeilingRespectsRecentManualOverride(t *testing.T) {
 	}
 	t.Cleanup(func() { stopWorkersForTest(t) })
 
-	workerMu.Lock()
-	manualOverrideAt = time.Now() // simulates the operator just calling SetWorkerCount
-	workerMu.Unlock()
+	primaryPool.mu.Lock()
+	primaryPool.manualOverrideAt = time.Now() // simulates the operator just calling SetWorkerCount
+	primaryPool.mu.Unlock()
 
 	// A ceiling of 0 is the worst case (WAL stuck, ratchet fully down) — within the
 	// grace window it must NOT reduce the pool the operator just set.
@@ -36,14 +36,14 @@ func TestApplyPrimaryCeilingRespectsRecentManualOverride(t *testing.T) {
 	}
 
 	// Once the grace window has elapsed, the ceiling must resume enforcing itself.
-	workerMu.Lock()
-	manualOverrideAt = time.Now().Add(-manualOverrideGrace - time.Second)
-	workerMu.Unlock()
+	primaryPool.mu.Lock()
+	primaryPool.manualOverrideAt = time.Now().Add(-manualOverrideGrace - time.Second)
+	primaryPool.mu.Unlock()
 	applyPrimaryCeiling(5, 0)
 	if got := WorkerCount(); got != 0 {
 		t.Fatalf("worker count = %d after grace window elapsed, want ratcheted to 0", got)
 	}
-	waitLiveZero(t, &workerLive)
+	waitLiveZero(t, &primaryPool.live)
 }
 
 // TestApplyAuxCeilingRespectsRecentManualOverride mirrors the primary-pool test for the
@@ -58,24 +58,24 @@ func TestApplyAuxCeilingRespectsRecentManualOverride(t *testing.T) {
 	t.Cleanup(func() {
 		resetPauseStateForTest()
 		_, _ = SetAuxWorkerCount(0)
-		waitLiveZero(t, &auxWorkerLive)
+		waitLiveZero(t, &auxPool.live)
 	})
 
-	auxWorkerMu.Lock()
-	auxManualOverrideAt = time.Now()
-	auxWorkerMu.Unlock()
+	auxPool.mu.Lock()
+	auxPool.manualOverrideAt = time.Now()
+	auxPool.mu.Unlock()
 
-	applyAuxCeiling(0)
+	auxPool.applyCeiling(0)
 	if got := AuxWorkerCount(); got != 3 {
 		t.Fatalf("aux worker count = %d during grace window, want unchanged at 3", got)
 	}
 
-	auxWorkerMu.Lock()
-	auxManualOverrideAt = time.Now().Add(-manualOverrideGrace - time.Second)
-	auxWorkerMu.Unlock()
-	applyAuxCeiling(0)
+	auxPool.mu.Lock()
+	auxPool.manualOverrideAt = time.Now().Add(-manualOverrideGrace - time.Second)
+	auxPool.mu.Unlock()
+	auxPool.applyCeiling(0)
 	if got := AuxWorkerCount(); got != 0 {
 		t.Fatalf("aux worker count = %d after grace window elapsed, want ratcheted to 0", got)
 	}
-	waitLiveZero(t, &auxWorkerLive)
+	waitLiveZero(t, &auxPool.live)
 }

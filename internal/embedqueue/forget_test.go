@@ -73,7 +73,7 @@ func embedPendingRows(t *testing.T, j job) int {
 func TestRunDropsPendingJobForDeletedFile(t *testing.T) {
 	j, proj := setupDeletedFileJob(t)
 	emb := &countingEmbedder{}
-	runWithEmbedder(j, emb, false)
+	(&pool{id: primaryPoolID, emb: emb}).run(j)
 	if n := emb.calls.Load(); n != 0 {
 		t.Fatalf("embedder called %d times for a deleted file", n)
 	}

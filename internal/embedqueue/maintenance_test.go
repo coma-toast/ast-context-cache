@@ -27,13 +27,13 @@ func TestFlushPendingBlockedDuringMaintenance(t *testing.T) {
 	pendingMu.Lock()
 	pending = map[string]job{"f\x00/p": {file: "f", projectPath: "/p"}}
 	pendingMu.Unlock()
-	workerMu.Lock()
-	swapPauseDepth = 1
-	workerMu.Unlock()
+	primaryPool.mu.Lock()
+	primaryPool.pauseDepth = 1
+	primaryPool.mu.Unlock()
 	defer func() {
-		workerMu.Lock()
-		swapPauseDepth = 0
-		workerMu.Unlock()
+		primaryPool.mu.Lock()
+		primaryPool.pauseDepth = 0
+		primaryPool.mu.Unlock()
 		pendingMu.Lock()
 		pending = map[string]job{}
 		pendingMu.Unlock()
@@ -45,30 +45,30 @@ func TestFlushPendingBlockedDuringMaintenance(t *testing.T) {
 }
 
 func TestPauseAuxForMaintenanceUsesTarget(t *testing.T) {
-	auxWorkerMu.Lock()
-	prevCount, prevTarget, prevDepth, prevRestore := auxWorkerCount, auxWorkerTarget, maintenanceAuxDepth, maintenanceRestoreAux
-	auxWorkerStop = make(chan struct{}, 8)
-	auxWorkerCount = 2
-	auxWorkerTarget = 5
-	maintenanceAuxDepth = 0
-	maintenanceRestoreAux = 0
-	auxWorkerMu.Unlock()
+	auxPool.mu.Lock()
+	prevCount, prevTarget, prevDepth, prevRestore := auxPool.count, auxPool.target, auxPool.pauseDepth, auxPool.pauseRestore
+	auxPool.stop = make(chan struct{}, 8)
+	auxPool.count = 2
+	auxPool.target = 5
+	auxPool.pauseDepth = 0
+	auxPool.pauseRestore = 0
+	auxPool.mu.Unlock()
 	defer func() {
-		auxWorkerMu.Lock()
+		auxPool.mu.Lock()
 		// Drain any stop signals from pause.
-		for len(auxWorkerStop) > 0 {
-			<-auxWorkerStop
+		for len(auxPool.stop) > 0 {
+			<-auxPool.stop
 		}
-		auxWorkerCount, auxWorkerTarget = prevCount, prevTarget
-		maintenanceAuxDepth, maintenanceRestoreAux = prevDepth, prevRestore
-		auxWorkerStop = nil
-		auxWorkerMu.Unlock()
+		auxPool.count, auxPool.target = prevCount, prevTarget
+		auxPool.pauseDepth, auxPool.pauseRestore = prevDepth, prevRestore
+		auxPool.stop = nil
+		auxPool.mu.Unlock()
 	}()
 
 	pauseAuxForMaintenance()
-	auxWorkerMu.Lock()
-	gotCount, gotTarget, gotRestore, gotDepth := auxWorkerCount, auxWorkerTarget, maintenanceRestoreAux, maintenanceAuxDepth
-	auxWorkerMu.Unlock()
+	auxPool.mu.Lock()
+	gotCount, gotTarget, gotRestore, gotDepth := auxPool.count, auxPool.target, auxPool.pauseRestore, auxPool.pauseDepth
+	auxPool.mu.Unlock()
 	if gotCount != 0 {
 		t.Fatalf("aux live count=%d want 0", gotCount)
 	}
@@ -79,6 +79,6 @@ func TestPauseAuxForMaintenanceUsesTarget(t *testing.T) {
 		t.Fatalf("restore aux=%d want 5 (saved target)", gotRestore)
 	}
 	if gotDepth != 1 {
-		t.Fatalf("maintenanceAuxDepth=%d want 1", gotDepth)
+		t.Fatalf("auxPool.pauseDepth=%d want 1", gotDepth)
 	}
 }

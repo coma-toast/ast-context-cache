@@ -41,19 +41,21 @@ func loadStoredProfile(backend string) map[string]string {
 // SettingsForStoredProfile builds embed settings from a saved backend profile with env/DB fallback.
 func SettingsForStoredProfile(backend string) Settings {
 	backend = normalizeEmbedBackend(backend)
-	if backend == "" {
-		backend = "onnx"
-	}
-	m := map[string]string{"EMBED_BACKEND": backend}
-	if p := loadStoredProfile(backend); p != nil {
-		for k, v := range p {
-			m[k] = v
-		}
+	return Config{Backend: backend, Fields: storedProfileFields(backend)}.Settings()
+}
+
+// storedProfileFields returns a backend's fields from its saved profile, each empty one
+// falling back to the flat setting of the same name (env, then DB).
+func storedProfileFields(backend string) map[string]string {
+	backend = normalizeEmbedBackend(backend)
+	m := map[string]string{}
+	for k, v := range loadStoredProfile(backend) {
+		m[k] = v
 	}
 	for _, k := range profileKeysForBackend(backend) {
 		if strings.TrimSpace(m[k]) == "" {
 			m[k] = EffectiveEnv(k)
 		}
 	}
-	return SettingsFromMap(m)
+	return m
 }

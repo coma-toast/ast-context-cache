@@ -20,11 +20,11 @@ func waitLiveZero(t *testing.T, live *atomic.Int64) {
 }
 
 func ensureAuxStopForTest() {
-	auxWorkerMu.Lock()
-	if auxWorkerStop == nil {
-		auxWorkerStop = make(chan struct{}, absoluteAuxMaxWorkers)
+	auxPool.mu.Lock()
+	if auxPool.stop == nil {
+		auxPool.stop = make(chan struct{}, absoluteAuxMaxWorkers)
 	}
-	auxWorkerMu.Unlock()
+	auxPool.mu.Unlock()
 }
 
 // resetPauseStateForTest clears swap/maintenance pause left by prior tests
@@ -34,14 +34,14 @@ func ensureAuxStopForTest() {
 func resetPauseStateForTest() {
 	stopQuietOnPause()
 	processingReadyAt.Store(0)
-	workerMu.Lock()
-	swapPauseDepth = 0
-	swapRestoreWorkers = 0
-	workerMu.Unlock()
-	auxWorkerMu.Lock()
-	maintenanceAuxDepth = 0
-	maintenanceRestoreAux = 0
-	auxWorkerMu.Unlock()
+	primaryPool.mu.Lock()
+	primaryPool.pauseDepth = 0
+	primaryPool.pauseRestore = 0
+	primaryPool.mu.Unlock()
+	auxPool.mu.Lock()
+	auxPool.pauseDepth = 0
+	auxPool.pauseRestore = 0
+	auxPool.mu.Unlock()
 }
 
 // forceStuckWorkers leaves target > 0 with effective/live at 0 (failed restore shape).
@@ -51,27 +51,27 @@ func forceStuckWorkers(t *testing.T, primaryTarget, auxTarget int) {
 	ensureAuxStopForTest()
 	resetPauseStateForTest()
 
-	workerMu.Lock()
-	workerTarget = primaryTarget
-	if err := applyWorkerCountLocked(0, false); err != nil {
-		workerMu.Unlock()
+	primaryPool.mu.Lock()
+	primaryPool.target = primaryTarget
+	if err := primaryPool.applyCountLocked(0, false); err != nil {
+		primaryPool.mu.Unlock()
 		t.Fatal(err)
 	}
-	workerMu.Unlock()
-	waitLiveZero(t, &workerLive)
+	primaryPool.mu.Unlock()
+	waitLiveZero(t, &primaryPool.live)
 
-	auxWorkerMu.Lock()
-	auxWorkerTarget = auxTarget
-	if auxWorkerStop != nil {
-		if err := applyAuxWorkerCountLocked(0, false); err != nil {
-			auxWorkerMu.Unlock()
+	auxPool.mu.Lock()
+	auxPool.target = auxTarget
+	if auxPool.stop != nil {
+		if err := auxPool.applyCountLocked(0, false); err != nil {
+			auxPool.mu.Unlock()
 			t.Fatal(err)
 		}
 	} else {
-		auxWorkerCount = 0
+		auxPool.count = 0
 	}
-	auxWorkerMu.Unlock()
-	waitLiveZero(t, &auxWorkerLive)
+	auxPool.mu.Unlock()
+	waitLiveZero(t, &auxPool.live)
 }
 
 func TestStuckWorkerAutoRecover(t *testing.T) {
@@ -92,14 +92,14 @@ func TestStuckWorkerAutoRecover(t *testing.T) {
 		lastAutoRecoverAt.Store(0)
 		resetPauseStateForTest()
 		_, _ = SetWorkerCount(0)
-		auxWorkerMu.Lock()
-		_ = applyAuxWorkerCountLocked(0, false)
-		auxWorkerTarget = 0
-		auxWorkerMu.Unlock()
+		auxPool.mu.Lock()
+		_ = auxPool.applyCountLocked(0, false)
+		auxPool.target = 0
+		auxPool.mu.Unlock()
 		stopQuietOnPause()
 		resetPauseStateForTest()
-		waitLiveZero(t, &workerLive)
-		waitLiveZero(t, &auxWorkerLive)
+		waitLiveZero(t, &primaryPool.live)
+		waitLiveZero(t, &auxPool.live)
 	})
 
 	maybeRecoverStuckWorkers()
@@ -149,7 +149,7 @@ func TestStuckWorkerNoRecoverWhenTargetZero(t *testing.T) {
 		t.Fatal(err)
 	}
 	resetPauseStateForTest() // quiet-on-pause may have bumped maintenance depth
-	waitLiveZero(t, &workerLive)
+	waitLiveZero(t, &primaryPool.live)
 	resetStuckClock()
 	lastAutoRecoverAt.Store(0)
 	t.Cleanup(func() {
@@ -176,22 +176,22 @@ func TestStuckWorkerNoRecoverDuringMaintenance(t *testing.T) {
 	defer func() { stuckRecoverAfter = prevAfter }()
 
 	forceStuckWorkers(t, 4, 0)
-	workerMu.Lock()
-	prevDepth := swapPauseDepth
-	swapPauseDepth = 1
-	workerMu.Unlock()
+	primaryPool.mu.Lock()
+	prevDepth := primaryPool.pauseDepth
+	primaryPool.pauseDepth = 1
+	primaryPool.mu.Unlock()
 	resetStuckClock()
 	lastAutoRecoverAt.Store(0)
 	t.Cleanup(func() {
-		workerMu.Lock()
-		swapPauseDepth = prevDepth
-		workerMu.Unlock()
+		primaryPool.mu.Lock()
+		primaryPool.pauseDepth = prevDepth
+		primaryPool.mu.Unlock()
 		resetStuckClock()
 		lastAutoRecoverAt.Store(0)
 		resetPauseStateForTest()
 		_, _ = SetWorkerCount(0)
 		resetPauseStateForTest()
-		waitLiveZero(t, &workerLive)
+		waitLiveZero(t, &primaryPool.live)
 	})
 
 	maybeRecoverStuckWorkers()
@@ -222,7 +222,7 @@ func TestStuckWorkerNoRecoverUnderWalBackpressure(t *testing.T) {
 		resetPauseStateForTest()
 		_, _ = SetWorkerCount(0)
 		resetPauseStateForTest()
-		waitLiveZero(t, &workerLive)
+		waitLiveZero(t, &primaryPool.live)
 	})
 
 	maybeRecoverStuckWorkers()

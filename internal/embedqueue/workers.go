@@ -3,11 +3,11 @@ package embedqueue
 import (
 	"fmt"
 	"strconv"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/ast-context-cache/internal/embedder"
 	"github.com/coma-toast/ast-context-cache/internal/errs"
 	"github.com/coma-toast/ast-context-cache/internal/realtime"
 )
@@ -33,16 +33,8 @@ const (
 var errQueueNotStarted = errs.New("embed queue not started")
 
 var (
-	workerCount           = defaultWorkers
-	workerTarget          = defaultWorkers
-	workerLive            atomic.Int64
-	workerMu              sync.Mutex
-	workerStop            chan struct{}
-	startupWorkerOverride *int
-	processingReadyAt     atomic.Int64 // UnixNano workers wait for; 0 = none. Polled by running workers.
-	lastThrottleApplied   int
-	backpressureKick      atomic.Bool
-	manualOverrideAt      time.Time
+	processingReadyAt atomic.Int64 // UnixNano workers wait for; 0 = none. Polled by running workers.
+	backpressureKick  atomic.Bool
 )
 
 func beginProcessingWindow() {
@@ -71,141 +63,331 @@ func waitForProcessingReady() {
 
 // SetStartupWorkers overrides the DB worker count for this process only (not persisted).
 func SetStartupWorkers(n int) {
-	startupWorkerOverride = &n
+	primaryPool.startupOverride = &n
 }
 
 // WorkerLive returns goroutines still running (may exceed WorkerCount while draining).
 func WorkerLive() int {
-	return int(workerLive.Load())
+	return int(primaryPool.live.Load())
 }
 
 func notifyWorkerPoolLiveChange() {
 	realtime.Notify(realtime.IndexHealth | realtime.HealthBar)
 }
 
-// MaxWorkers returns the configured upper limit for embed worker goroutines.
-func MaxWorkers() int {
-	raw := db.GetSetting(embedWorkerMaxSetting, strconv.Itoa(DefaultMaxWorkers))
+// maxWorkers returns the pool's configured upper limit for worker goroutines.
+func (p *pool) maxWorkers() int {
+	raw := db.GetSetting(p.cfg.maxSetting, strconv.Itoa(p.cfg.defaultMax))
 	n, err := strconv.Atoi(raw)
 	if err != nil || n < 1 {
-		return DefaultMaxWorkers
+		return p.cfg.defaultMax
 	}
-	if n > AbsoluteMaxWorkers {
-		return AbsoluteMaxWorkers
+	if n > p.cfg.hardMax {
+		return p.cfg.hardMax
 	}
 	return n
 }
 
-func loadWorkerCount() int {
-	if startupWorkerOverride != nil {
-		return clampWorkerCount(*startupWorkerOverride)
+// loadCount reads the persisted worker count (or this process's startup override).
+func (p *pool) loadCount() int {
+	if p.startupOverride != nil {
+		return p.clampCount(*p.startupOverride)
 	}
-	raw := db.GetSetting(embedWorkersSetting, strconv.Itoa(defaultWorkers))
+	raw := db.GetSetting(p.cfg.workersSetting, strconv.Itoa(p.cfg.defaultWorkers))
 	n, err := strconv.Atoi(raw)
 	if err != nil || n < MinWorkers {
-		return defaultWorkers
+		return p.cfg.defaultWorkers
 	}
-	return clampWorkerCount(n)
+	return p.clampCount(n)
 }
 
-func clampWorkerCount(n int) int {
+func (p *pool) clampCount(n int) int {
 	if n < MinWorkers {
 		n = MinWorkers
 	}
-	max := MaxWorkers()
-	if n > max {
+	if max := p.maxWorkers(); n > max {
 		return max
 	}
 	return n
 }
 
-func persistWorkerCount(n int) {
-	if err := db.SetSetting(embedWorkersSetting, strconv.Itoa(n)); err != nil {
-		logger.Warn("Failed to persist workers", "error", err)
+// label names the pool's workers in logs and range errors: "workers", "aux workers".
+func (p *pool) label() string {
+	if p == primaryPool {
+		return "workers"
+	}
+	return p.id + " workers"
+}
+
+func (p *pool) persistCount(n int) {
+	if err := db.SetSetting(p.cfg.workersSetting, strconv.Itoa(n)); err != nil {
+		logger.Warn("Failed to persist "+p.label(), "error", err)
 	}
 }
 
-// WorkerCount returns configured embed worker goroutines.
-func WorkerCount() int {
-	workerMu.Lock()
-	defer workerMu.Unlock()
-	return workerCount
+// workerCount returns the worker goroutines asked to run.
+func (p *pool) workerCount() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.count
 }
 
-// WorkerTarget returns the persisted/desired worker count (may exceed live count under WAL throttle).
-func WorkerTarget() int {
-	workerMu.Lock()
-	defer workerMu.Unlock()
-	return workerTarget
+// workerTarget returns the persisted/desired count (may exceed count under WAL throttle).
+func (p *pool) workerTarget() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.target
 }
 
-func applyWorkerCountLocked(n int, persist bool) error {
-	if workerStop == nil {
-		return errQueueNotStarted
+// hasWorkers reports whether the pool has an embedder and is meant to run workers.
+func (p *pool) hasWorkers() bool {
+	if p.embedder() == nil {
+		return false
 	}
-	for workerCount < n {
-		startWorker()
-		workerCount++
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return max(p.target, p.count) > 0
+}
+
+// applyCountLocked starts or stops goroutines until n are asked to run. persist makes n
+// the pool's saved target. Called with p.mu held.
+func (p *pool) applyCountLocked(n int, persist bool) error {
+	if p.stop == nil {
+		return p.errNotStarted
 	}
-	for workerCount > n {
-		workerStop <- struct{}{}
-		workerCount--
+	for p.count < n {
+		p.startWorker()
+		p.count++
+	}
+	for p.count > n {
+		p.stop <- struct{}{}
+		p.count--
 	}
 	if persist {
-		workerTarget = workerCount
-		persistWorkerCount(workerCount)
-		logger.Info("Workers set", "workers", workerCount)
-		maybeQuietOnWorkersPaused(workerCount)
-		manualOverrideAt = time.Now()
+		p.target = p.count
+		p.persistCount(p.count)
+		logger.Info("Workers set", "pool", p.id, "workers", p.count)
+		if p == primaryPool {
+			maybeQuietOnWorkersPaused(p.count)
+		}
+		p.manualOverrideAt = time.Now()
 	}
 	realtime.Notify(realtime.EmbedFinished | realtime.IndexHealth)
 	return nil
 }
 
-// ClampWorkersToMax lowers the live worker count when the configured max shrinks.
-func ClampWorkersToMax() error {
-	workerMu.Lock()
-	defer workerMu.Unlock()
-	max := MaxWorkers()
-	if workerCount <= max {
+// clampToMax lowers the live worker count when the configured max shrinks.
+func (p *pool) clampToMax() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	max := p.maxWorkers()
+	if p.count <= max {
 		return nil
 	}
-	return applyWorkerCountLocked(max, true)
+	return p.applyCountLocked(max, true)
 }
+
+// setCount changes the pool size (MinWorkers..maxWorkers()) and persists it.
+func (p *pool) setCount(n int) (int, error) {
+	max := p.maxWorkers()
+	if n < MinWorkers || n > max {
+		return p.workerTarget(), workerRangeErr(p.label(), n, max)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.applyCountLocked(n, true); err != nil {
+		return p.target, err
+	}
+	return p.target, nil
+}
+
+// adjust atomically adds delta to the persisted worker target.
+func (p *pool) adjust(delta int) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	n := p.target + delta
+	max := p.maxWorkers()
+	if n < MinWorkers || n > max {
+		return p.target, workerRangeErr(p.label(), n, max)
+	}
+	if err := p.applyCountLocked(n, true); err != nil {
+		return p.target, err
+	}
+	return p.target, nil
+}
+
+// start loads the persisted worker count and launches that many workers on e. It returns
+// the count started. Called once per pool.
+func (p *pool) start(e embedder.Interface) int {
+	p.setEmbedder(e)
+	p.mu.Lock()
+	p.stop = make(chan struct{}, p.cfg.hardMax)
+	p.count = p.loadCount()
+	p.target = p.count
+	n := p.count
+	p.mu.Unlock()
+	for i := 0; i < n; i++ {
+		p.startWorker()
+	}
+	return n
+}
+
+// liveWorkers is the number of worker goroutines still running across every pool.
+func liveWorkers() int {
+	var n int64
+	for _, p := range pools {
+		n += p.live.Load()
+	}
+	return int(n)
+}
+
+// startWorker counts the worker live before launching it, so live never reads 0 while a
+// just-started worker has yet to run.
+func (p *pool) startWorker() {
+	p.live.Add(1)
+	go p.work()
+}
+
+// work is one worker goroutine: it takes jobs from the shared lanes until told to stop.
+func (p *pool) work() {
+	defer func() {
+		p.live.Add(-1)
+		notifyWorkerPoolLiveChange()
+	}()
+	waitForProcessingReady()
+	for {
+		select {
+		case <-p.stop:
+			return
+		default:
+		}
+		// An errored embedder leaves channel jobs for a pool that can still embed.
+		if !p.shouldProcess() {
+			select {
+			case <-p.stop:
+				return
+			case <-time.After(200 * time.Millisecond):
+				continue
+			}
+		}
+		l := queueLanes()
+		select {
+		case <-p.stop:
+			return
+		case j := <-l.pending:
+			p.run(j)
+		default:
+			select {
+			case <-p.stop:
+				return
+			case j := <-l.pending:
+				p.run(j)
+			case j := <-l.high:
+				p.run(j)
+			case j := <-l.low:
+				p.run(j)
+			}
+		}
+	}
+}
+
+// shouldProcess is false when this pool's embedder is unhealthy and another pool's workers
+// can drain the queue instead (avoids re-pending jobs this pool cannot run). Pools whose
+// embedder has no health tracking always process.
+func (p *pool) shouldProcess() bool {
+	if !p.healthGated {
+		return true
+	}
+	if state, _ := embedder.HealthState(); state != "error" {
+		return true
+	}
+	return !otherPoolCanProcess(p)
+}
+
+// otherPoolCanProcess reports whether a pool other than self can embed right now: it has
+// an embedder and workers, and is not waiting on the health state self is gated by.
+func otherPoolCanProcess(self *pool) bool {
+	for _, p := range pools {
+		if p != self && !p.healthGated && p.hasWorkers() {
+			return true
+		}
+	}
+	return false
+}
+
+// catchUpAvailable reports whether another pool can process embed jobs while the first
+// embedder is unhealthy. Jobs are queued when it is true and parked as pending when not.
+func catchUpAvailable() bool {
+	return otherPoolCanProcess(primaryPool)
+}
+
+// pause stops the pool's workers for a swap or maintenance. Pauses nest; the first one
+// remembers restore, the worker count the matching resume brings back.
+func (p *pool) pauseLocked(restore int, reason string) {
+	p.pauseDepth++
+	if p.pauseDepth != 1 {
+		return
+	}
+	p.pauseRestore = restore
+	if p.stop == nil || (p.count == 0 && restore == 0) {
+		return
+	}
+	prev := p.count
+	if err := p.applyCountLocked(0, false); err != nil {
+		logger.Warn("Failed to pause "+p.label()+" for "+reason, "error", err)
+		return
+	}
+	logger.Info("Paused "+p.label()+" for "+reason, "workers", prev, "target", restore)
+}
+
+// resume undoes one pause; the last one restores the remembered worker count (not persisted).
+func (p *pool) resume(reason string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.pauseDepth <= 0 {
+		return
+	}
+	p.pauseDepth--
+	if p.pauseDepth > 0 {
+		return
+	}
+	n := p.pauseRestore
+	p.pauseRestore = 0
+	if n <= 0 || p.stop == nil {
+		return
+	}
+	if max := p.maxWorkers(); n > max {
+		n = max
+	}
+	if err := p.applyCountLocked(n, false); err != nil {
+		logger.Warn("Failed to restore "+p.label()+" after "+reason, "error", err)
+		return
+	}
+	logger.Info("Restored "+p.label()+" after "+reason, "workers", n)
+}
+
+// MaxWorkers returns the configured upper limit for embed worker goroutines.
+func MaxWorkers() int { return primaryPool.maxWorkers() }
+
+// WorkerCount returns configured embed worker goroutines.
+func WorkerCount() int { return primaryPool.workerCount() }
+
+// WorkerTarget returns the persisted/desired worker count (may exceed live count under WAL throttle).
+func WorkerTarget() int { return primaryPool.workerTarget() }
+
+// ClampWorkersToMax lowers the live worker count when the configured max shrinks.
+func ClampWorkersToMax() error { return primaryPool.clampToMax() }
 
 // SetWorkerCount changes the worker pool size (clamped to MinWorkers..MaxWorkers()).
-func SetWorkerCount(n int) (int, error) {
-	max := MaxWorkers()
-	if n < MinWorkers || n > max {
-		return WorkerTarget(), workerRangeErr("workers", n, max)
-	}
-	workerMu.Lock()
-	defer workerMu.Unlock()
-	if err := applyWorkerCountLocked(n, true); err != nil {
-		return workerTarget, err
-	}
-	return workerTarget, nil
-}
+func SetWorkerCount(n int) (int, error) { return primaryPool.setCount(n) }
 
 // AdjustWorkers atomically adds delta to the persisted worker target.
-func AdjustWorkers(delta int) (int, error) {
-	workerMu.Lock()
-	defer workerMu.Unlock()
-	n := workerTarget + delta
-	max := MaxWorkers()
-	if n < MinWorkers || n > max {
-		return workerTarget, workerRangeErr("workers", n, max)
-	}
-	if err := applyWorkerCountLocked(n, true); err != nil {
-		return workerTarget, err
-	}
-	return workerTarget, nil
-}
+func AdjustWorkers(delta int) (int, error) { return primaryPool.adjust(delta) }
 
 func workersStarted() bool {
-	workerMu.Lock()
-	defer workerMu.Unlock()
-	return workerStop != nil
+	primaryPool.mu.Lock()
+	defer primaryPool.mu.Unlock()
+	return primaryPool.stop != nil
 }
 
 func startPressureBackoff() {
@@ -223,16 +405,18 @@ func startPressureBackoff() {
 // A pool that was manually set within manualOverrideGrace is exempt from being reduced
 // below what was requested — see applyPrimaryCeiling/applyAuxCeiling.
 func applyWalBackpressure() {
-	workerMu.Lock()
-	paused := swapPauseDepth > 0
-	target := workerTarget
-	workerMu.Unlock()
+	primaryPool.mu.Lock()
+	paused := primaryPool.pauseDepth > 0
+	target := primaryPool.target
+	primaryPool.mu.Unlock()
 	if paused {
 		return
 	}
 	ceiling := backpressureCeiling(target)
 	applyPrimaryCeiling(target, ceiling)
-	applyAuxCeiling(ceiling)
+	for _, p := range pools[1:] {
+		p.applyCeiling(ceiling)
+	}
 	if ceiling == 0 {
 		kickBackpressureCheckpoint()
 	}
@@ -242,33 +426,36 @@ func applyWalBackpressure() {
 // space on the data volume (critical -> 0, which also kicks a WAL TRUNCATE to give space
 // back). -1 means no ceiling.
 func backpressureCeiling(target int) int {
-	return db.DiskSpaceCeiling(db.UpdateWalBackpressure(max(target, AuxWorkerTarget())))
+	for _, p := range pools[1:] {
+		target = max(target, p.workerTarget())
+	}
+	return db.DiskSpaceCeiling(db.UpdateWalBackpressure(target))
 }
 
 func applyPrimaryCeiling(target, ceiling int) {
 	n := db.ThrottledEmbedWorkers(target)
-	workerMu.Lock()
-	if swapPauseDepth > 0 {
-		workerMu.Unlock()
+	primaryPool.mu.Lock()
+	if primaryPool.pauseDepth > 0 {
+		primaryPool.mu.Unlock()
 		return
 	}
-	if ceiling >= 0 && ceiling < n && time.Since(manualOverrideAt) >= manualOverrideGrace {
+	if ceiling >= 0 && ceiling < n && time.Since(primaryPool.manualOverrideAt) >= manualOverrideGrace {
 		n = ceiling
 	}
-	cur := workerCount
+	cur := primaryPool.count
 	if n == cur {
-		lastThrottleApplied = n
-		workerMu.Unlock()
+		primaryPool.lastThrottle = n
+		primaryPool.mu.Unlock()
 		return
 	}
-	err := applyWorkerCountLocked(n, false)
-	got := workerCount
-	workerMu.Unlock()
+	err := primaryPool.applyCountLocked(n, false)
+	got := primaryPool.count
+	primaryPool.mu.Unlock()
 	if err != nil {
 		return
 	}
-	prev := lastThrottleApplied
-	lastThrottleApplied = got
+	prev := primaryPool.lastThrottle
+	primaryPool.lastThrottle = got
 	if n < target {
 		logger.Info("Throttled workers", "from", cur, "to", n, "target", target, "wal", db.FormatFileSize(db.WalFileBytes()))
 	} else if got > prev || (got == target && cur < target) {
@@ -276,30 +463,30 @@ func applyPrimaryCeiling(target, ceiling int) {
 	}
 }
 
-// applyAuxCeiling throttles the aux pool too: it writes to the same index.db, so leaving it
-// running would keep the WAL growing after the primary pool is drained.
-func applyAuxCeiling(ceiling int) {
+// applyCeiling throttles a pool other than the first too: it writes to the same index.db,
+// so leaving it running would keep the WAL growing after the first pool is drained.
+func (p *pool) applyCeiling(ceiling int) {
 	if MaintenancePaused() {
 		return
 	}
-	auxWorkerMu.Lock()
-	defer auxWorkerMu.Unlock()
-	if auxWorkerStop == nil || maintenanceAuxDepth > 0 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.stop == nil || p.pauseDepth > 0 {
 		return
 	}
-	want := auxWorkerTarget
-	if ceiling >= 0 && ceiling < want && time.Since(auxManualOverrideAt) >= manualOverrideGrace {
+	want := p.target
+	if ceiling >= 0 && ceiling < want && time.Since(p.manualOverrideAt) >= manualOverrideGrace {
 		want = ceiling
 	}
-	prev := auxWorkerCount
+	prev := p.count
 	if want == prev {
 		return
 	}
-	if err := applyAuxWorkerCountLocked(want, false); err != nil {
-		logger.Warn("Failed to apply aux WAL throttle", "error", err)
+	if err := p.applyCountLocked(want, false); err != nil {
+		logger.Warn("Failed to apply WAL throttle to "+p.label(), "error", err)
 		return
 	}
-	logger.Info("Aux workers adjusted for WAL ceiling", "from", prev, "to", want, "target", auxWorkerTarget)
+	logger.Info("Workers adjusted for WAL ceiling", "pool", p.id, "from", prev, "to", want, "target", p.target)
 }
 
 // kickBackpressureCheckpoint asks for a forced TRUNCATE once the drained pools go quiet.
@@ -312,7 +499,7 @@ func kickBackpressureCheckpoint() {
 		defer backpressureKick.Store(false)
 		deadline := time.Now().Add(2 * time.Minute)
 		for time.Now().Before(deadline) {
-			if InFlight() == 0 && WorkerLive() == 0 && AuxWorkerLive() == 0 {
+			if InFlight() == 0 && liveWorkers() == 0 {
 				db.TryQuietWALTruncate("wal_backpressure")
 				return
 			}

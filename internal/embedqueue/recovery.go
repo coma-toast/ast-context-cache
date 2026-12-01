@@ -137,7 +137,7 @@ func pendingRetryBlocked() string {
 	if MaintenancePaused() {
 		return "embedding is paused for WAL maintenance"
 	}
-	if state, _ := embedder.HealthState(); state == "error" && !auxCanCatchUp() {
+	if state, _ := embedder.HealthState(); state == "error" && !catchUpAvailable() {
 		return "the embedder is down; retry the embedder first"
 	}
 	return ""
@@ -185,7 +185,7 @@ func StartPendingReconciler() {
 			defer ticker.Stop()
 			for range ticker.C {
 				state, _ := embedder.HealthState()
-				if state == "error" && !auxCanCatchUp() {
+				if state == "error" && !catchUpAvailable() {
 					continue
 				}
 				s := Snapshot()

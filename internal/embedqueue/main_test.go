@@ -34,8 +34,8 @@ func TestMain(m *testing.M) {
 // earlier test would take the jobs this test queues.
 func resetLanesForTest(t *testing.T, size int) laneSet {
 	t.Helper()
-	waitLiveZero(t, &workerLive)
-	waitLiveZero(t, &auxWorkerLive)
+	waitLiveZero(t, &primaryPool.live)
+	waitLiveZero(t, &auxPool.live)
 	setLanes(make(chan job, size), make(chan job, size), make(chan job, size))
 	clearPendingForTest()
 	l := queueLanes()
@@ -73,6 +73,6 @@ func stopWorkersForTest(t *testing.T) {
 	resetPauseStateForTest()
 	_, _ = SetWorkerCount(0)
 	resetPauseStateForTest()
-	waitLiveZero(t, &workerLive)
-	waitLiveZero(t, &auxWorkerLive)
+	waitLiveZero(t, &primaryPool.live)
+	waitLiveZero(t, &auxPool.live)
 }

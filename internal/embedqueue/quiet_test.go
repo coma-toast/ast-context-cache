@@ -41,7 +41,7 @@ func TestQuietOnWorkersPausedKeepsSwapPause(t *testing.T) {
 	PrepareForEmbedderSwap(5 * time.Second)
 
 	// Hold the quiet goroutine in its idle wait until it has paused aux, so its
-	// restore is observable as maintenanceAuxDepth returning to 0.
+	// restore is observable as auxPool.pauseDepth returning to 0.
 	atomic.AddInt64(&inFlight, 1)
 	held = true
 	if _, err := SetWorkerCount(0); err != nil {
@@ -67,14 +67,14 @@ func waitMaintenanceAuxDepth(t *testing.T, want int) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		auxWorkerMu.Lock()
-		got := maintenanceAuxDepth
-		auxWorkerMu.Unlock()
+		auxPool.mu.Lock()
+		got := auxPool.pauseDepth
+		auxPool.mu.Unlock()
 		if got == want {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("maintenanceAuxDepth = %d, want %d", got, want)
+			t.Fatalf("auxPool.pauseDepth = %d, want %d", got, want)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}

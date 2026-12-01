@@ -6,14 +6,14 @@ import (
 )
 
 func TestSnapshotInFlightPools(t *testing.T) {
-	prevIn, prevPri, prevAux := atomic.LoadInt64(&inFlight), atomic.LoadInt64(&inFlightPrimary), atomic.LoadInt64(&inFlightAux)
+	prevIn, prevPri, prevAux := atomic.LoadInt64(&inFlight), atomic.LoadInt64(&primaryPool.inFlight), atomic.LoadInt64(&auxPool.inFlight)
 	atomic.StoreInt64(&inFlight, 3)
-	atomic.StoreInt64(&inFlightPrimary, 1)
-	atomic.StoreInt64(&inFlightAux, 2)
+	atomic.StoreInt64(&primaryPool.inFlight, 1)
+	atomic.StoreInt64(&auxPool.inFlight, 2)
 	defer func() {
 		atomic.StoreInt64(&inFlight, prevIn)
-		atomic.StoreInt64(&inFlightPrimary, prevPri)
-		atomic.StoreInt64(&inFlightAux, prevAux)
+		atomic.StoreInt64(&primaryPool.inFlight, prevPri)
+		atomic.StoreInt64(&auxPool.inFlight, prevAux)
 	}()
 	s := Snapshot()
 	if s.InFlight != 3 || s.InFlightPrimary != 1 || s.InFlightAux != 2 {
@@ -34,8 +34,8 @@ func TestCurrentJobsIncludesPool(t *testing.T) {
 		activeMu.Unlock()
 	}()
 
-	trackJobStart("/a.go", "/proj", false)
-	trackJobStart("/b.go", "/proj", true)
+	trackJobStart("/a.go", "/proj", primaryPoolID)
+	trackJobStart("/b.go", "/proj", auxPoolID)
 	jobs := CurrentJobs()
 	if len(jobs) != 2 {
 		t.Fatalf("jobs=%d want 2", len(jobs))

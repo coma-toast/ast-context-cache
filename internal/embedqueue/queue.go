@@ -33,18 +33,14 @@ type ActivityEntry struct {
 }
 
 var (
-	emb             embedder.Interface
-	embMu           sync.RWMutex
-	lanes           atomic.Pointer[laneSet]
-	started         sync.Once
-	inFlight        int64
-	inFlightPrimary int64
-	inFlightAux     int64
-	completed       int64
-	failed          int64
-	throughput      [throughputSlots]int64
-	lastSlot        int64
-	startedAt       time.Time
+	lanes      atomic.Pointer[laneSet]
+	started    sync.Once
+	inFlight   int64
+	completed  int64
+	failed     int64
+	throughput [throughputSlots]int64
+	lastSlot   int64
+	startedAt  time.Time
 
 	// Recent activity log (last 20 embeddings)
 	recentActivity      [20]ActivityEntry
@@ -91,17 +87,9 @@ func Ready() bool {
 }
 
 // SetEmbedder swaps the embedder used by queue workers (hot reload).
-func SetEmbedder(e embedder.Interface) {
-	embMu.Lock()
-	emb = e
-	embMu.Unlock()
-}
+func SetEmbedder(e embedder.Interface) { primaryPool.setEmbedder(e) }
 
-func queueEmbedder() embedder.Interface {
-	embMu.RLock()
-	defer embMu.RUnlock()
-	return emb
-}
+func queueEmbedder() embedder.Interface { return primaryPool.embedder() }
 
 // Start launches worker goroutines; safe to call once.
 func Start(e embedder.Interface) {
@@ -109,16 +97,8 @@ func Start(e embedder.Interface) {
 		SetEmbedder(e)
 		LoadQueueCaps()
 		setLanes(make(chan job, PendingCapHardMax), make(chan job, HighCapHardMax), make(chan job, LowCapHardMax))
-		workerStop = make(chan struct{}, AbsoluteMaxWorkers)
 		beginProcessingWindow()
-		workerMu.Lock()
-		workerCount = loadWorkerCount()
-		workerTarget = workerCount
-		n := workerCount
-		workerMu.Unlock()
-		for i := 0; i < n; i++ {
-			startWorker()
-		}
+		n := primaryPool.start(e)
 		startedAt = time.Now()
 		embedder.SetProbeDeferCheck(func() bool {
 			return Snapshot().InFlight > 0
@@ -134,83 +114,18 @@ func Start(e embedder.Interface) {
 	})
 }
 
-// startWorker counts the worker live before launching it, so WorkerLive never
-// reads 0 while a just-started worker has yet to run.
-func startWorker() {
-	workerLive.Add(1)
-	go worker()
-}
-
-func worker() {
-	defer func() {
-		workerLive.Add(-1)
-		notifyWorkerPoolLiveChange()
-	}()
-	waitForProcessingReady()
-	for {
-		select {
-		case <-workerStop:
-			return
-		default:
-		}
-		// When primary is in error but aux can catch up, leave channel jobs for aux.
-		if !primaryShouldProcess() {
-			select {
-			case <-workerStop:
-				return
-			case <-time.After(200 * time.Millisecond):
-				continue
-			}
-		}
-		l := queueLanes()
-		select {
-		case <-workerStop:
-			return
-		case j := <-l.pending:
-			run(j)
-		default:
-			select {
-			case <-workerStop:
-				return
-			case j := <-l.pending:
-				run(j)
-			case j := <-l.high:
-				run(j)
-			case j := <-l.low:
-				run(j)
-			}
-		}
-	}
-}
-
-// primaryShouldProcess is false when the primary embedder is unhealthy and aux
-// workers can drain the queue instead (avoids re-pending jobs primary cannot run).
-func primaryShouldProcess() bool {
-	state, _ := embedder.HealthState()
-	if state != "error" {
-		return true
-	}
-	return !auxCanCatchUp()
-}
-
-func run(j job) {
-	runWithEmbedder(j, queueEmbedder(), false)
-}
-
-func runWithEmbedder(j job, e embedder.Interface, aux bool) {
+// run embeds one job on the pool's embedder.
+func (p *pool) run(j job) {
+	e := p.embedder()
 	signalSpace()
 	atomic.AddInt64(&inFlight, 1)
-	pool := &inFlightPrimary
-	if aux {
-		pool = &inFlightAux
-	}
-	atomic.AddInt64(pool, 1)
-	trackJobStart(j.file, j.projectPath, aux)
+	atomic.AddInt64(&p.inFlight, 1)
+	trackJobStart(j.file, j.projectPath, p.id)
 	realtime.Notify(realtime.EmbedFinished)
 	defer func() {
 		unmarkPendingChQueued(j)
 		trackJobEnd(j.file)
-		atomic.AddInt64(pool, -1)
+		atomic.AddInt64(&p.inFlight, -1)
 		atomic.AddInt64(&inFlight, -1)
 		realtime.Notify(realtime.EmbedFinished)
 	}()
@@ -265,7 +180,7 @@ func SubmitPriority(file, projectPath string, high bool) {
 		e := queueEmbedder()
 		if e != nil {
 			go func() {
-				trackJobStart(file, projectPath, false)
+				trackJobStart(file, projectPath, primaryPoolID)
 				realtime.Notify(realtime.EmbedFinished)
 				defer func() {
 					trackJobEnd(file)
@@ -283,7 +198,7 @@ func SubmitPriority(file, projectPath string, high bool) {
 		}
 		return
 	}
-	if state, _ := embedder.HealthState(); state == "error" && !auxCanCatchUp() {
+	if state, _ := embedder.HealthState(); state == "error" && !catchUpAvailable() {
 		if markPendingIfNew(j, pendingReasonDrained) {
 			realtime.Notify(realtime.EmbedFinished)
 		}
@@ -375,8 +290,8 @@ func InFlight() int64 {
 func Snapshot() QueueSnapshot {
 	s := QueueSnapshot{HighCap: int(highGate.limit.Load()), LowCap: int(lowGate.limit.Load()), PendingQueueCap: int(pendingGate.limit.Load()), Workers: WorkerTarget(), WorkersEffective: WorkerCount(), WorkersLive: WorkerLive(), AuxWorkers: AuxWorkerTarget(), AuxWorkersEffective: AuxWorkerCount(), AuxWorkersLive: AuxWorkerLive()}
 	s.InFlight = atomic.LoadInt64(&inFlight)
-	s.InFlightPrimary = atomic.LoadInt64(&inFlightPrimary)
-	s.InFlightAux = atomic.LoadInt64(&inFlightAux)
+	s.InFlightPrimary = atomic.LoadInt64(&primaryPool.inFlight)
+	s.InFlightAux = atomic.LoadInt64(&auxPool.inFlight)
 	s.Completed = atomic.LoadInt64(&completed)
 	s.Failed = atomic.LoadInt64(&failed)
 	s.Pending = PendingCount()
@@ -539,7 +454,7 @@ func OnEmbedderError() {
 		realtime.Notify(realtime.EmbedFinished)
 	}
 	runQuietPeriod("embedder_error")
-	if auxCanCatchUp() {
+	if catchUpAvailable() {
 		flushPendingIfReady()
 	}
 }
@@ -581,7 +496,7 @@ func recordActivity(file, projectPath string) {
 	}
 }
 
-func trackJobStart(file, projectPath string, aux bool) {
+func trackJobStart(file, projectPath, poolID string) {
 	activeMu.Lock()
 	if activeJobs == nil {
 		activeJobs = map[string]struct{}{}
@@ -596,11 +511,7 @@ func trackJobStart(file, projectPath string, aux bool) {
 	if projectPath != "" {
 		activeProjects[file] = projectPath
 	}
-	if aux {
-		activePools[file] = "aux"
-	} else {
-		activePools[file] = "primary"
-	}
+	activePools[file] = poolID
 	activeMu.Unlock()
 }
 
