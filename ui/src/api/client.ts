@@ -37,6 +37,11 @@ import type {
   Project,
   PruneStatus,
   ReconcileSpacesResult,
+  RetentionOverview,
+  RetentionProject,
+  RetentionReport,
+  RetentionSettings,
+  RetentionSettingsUpdate,
   SetFlagResponse,
   SettingsBatchResult,
   SettingsData,
@@ -362,6 +367,15 @@ export const api = {
   startWatcher: (project_path: string) => post<{ status?: string }>('/api/start-watcher', { project_path }),
   startWatcherSpace: (space: string) => post<StartWatcherSpaceResult>('/api/start-watcher-space', { space }),
   reconcileSpaces: () => post<ReconcileSpacesResult>('/api/reconcile-spaces', {}),
+  retention: () => get<RetentionOverview>('/api/retention'),
+  /** retention is a number of days, "never", or "default" to go back to the default. */
+  setRetention: (project_path: string, retention: string) =>
+    post<{ status: string; project: RetentionProject }>('/api/retention', { project_path, retention, actor: 'dashboard' }),
+  /** Saves only the fields given; rejects with the server's message on a 400. */
+  saveRetentionSettings: (update: RetentionSettingsUpdate) =>
+    post<{ status: string; settings: RetentionSettings; env_locked: string[] }>('/api/retention/settings', update),
+  /** Previews a dormancy sweep; nothing goes dormant. */
+  previewRetentionSweep: () => post<RetentionReport>('/api/retention/sweep', { dry_run: true }),
   stopWatcher: (project_path: string) => post<{ status?: string }>('/api/stop-watcher', { project_path }),
   indexProject: (project_path: string) =>
     post<{ status?: string; symbols?: number }>('/api/index-project', { project_path }),

@@ -9,6 +9,11 @@
     "tier": "core",
     "description": "Allow indexing when server runs at AST_MCP_TIER=core"
   },
+  "set_project_retention": {
+    "enabled": true,
+    "tier": "extended",
+    "description": "Agents may set a project's retention (days, never, default); set enabled false to leave retention to the dashboard and CLI"
+  },
   "store_context": {
     "enabled": true,
     "tier": "extended",

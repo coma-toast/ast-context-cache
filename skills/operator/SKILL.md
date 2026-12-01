@@ -62,6 +62,16 @@ Open after `make run` or `ast-mcp dash`. The UI is a **React + MUI** SPA embedde
 - **Handoff limits** — settings `handoff_ttl_days`, `handoff_summary_max_tokens`, `handoff_child_inactive_minutes`, `handoff_tree_max_tokens`, `handoff_tree_max_entries`, `handoff_max_depth`, `handoff_max_children`, `handoff_open_budget_tokens` (env `AST_HANDOFF_*`); see [docs/handoff.md](../../docs/handoff.md#settings-and-limits)
 - **Agent integration** — installer for 7 hosts with preview diff, apply, backups and restore (same engine as `ast-mcp install`; see [install/SKILL.md](../install/SKILL.md))
 
+### Dormant projects (operators)
+
+Settings → **Dormant projects**. A project with no activity for its retention goes dormant: its index is dropped; notes, memory and handoffs stay; a tool call wakes it. Full reference: [docs/spaces-indexing.md](../../docs/spaces-indexing.md#dormant-projects-and-retention).
+
+- **Report first.** Dormancy is off on a new or upgraded instance. The sweep (startup, then daily) only lists what would go dormant: read the report in the section, in the log (`Project would go dormant`), or with `ast-mcp retention sweep`. Turn on **Make idle projects dormant** (`dormancy_enabled`, `AST_DORMANCY_ENABLED`) when the list looks right. The switch is per instance.
+- **Defaults:** 14 days unpinned, 90 pinned, never for base clones (`retention_default`, `retention_pinned`, `retention_base_clone`). Per-project overrides: the table in the section, `ast-mcp retention set <dir> <days|never|default>`, or the `set_project_retention` MCP tool (agents; recorded with actor and time).
+- **Base clones** are recognised from git (the main worktree of a repository, outside any space folder). Add `base_clone_roots` only for layouts that rule misses.
+- **Disk:** going dormant frees pages inside `index.db`; run **Prune** afterwards to shrink the file.
+- **Missing folders** (the 5-minute sweep, Prune, Spaces Refresh) lose only their index too. **Delete project and its notes, memory and handoffs** is the one full delete.
+
 ### Storage (operators)
 
 Settings → Storage covers moving the data directory to another disk (e.g. a USB drive), reclaiming space, and disk health.

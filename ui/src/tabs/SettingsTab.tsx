@@ -34,8 +34,9 @@ import { DraftSwitch, EmbeddingSection, HostDiskSection, PerformanceSection, Ret
 import { SettingsSaveBar } from '../components/SettingsSaveBar'
 import { SettingsSaveContext, useSettingsDraft, type SettingsSaveApi } from '../hooks/useSettingsDraft'
 import { settingsCardSx, storageSaved } from '../lib/settingsSections'
-import { ConfirmDeleteButton } from '../components/ConfirmDeleteButton'
+import { ConfirmDeleteButton, FULL_DELETE_CONFIRM, FULL_DELETE_LABEL } from '../components/ConfirmDeleteButton'
 import { DirectoryPicker } from '../components/DirectoryPicker'
+import { DORMANT_SECTION_ID, DormantProjectsSection } from '../components/RetentionSection'
 import { EmbedQueueSettingsSection } from '../components/EmbedQueueSettingsSection'
 import { FeaturesSection } from '../components/FeaturesSection'
 import { HandoffSettingsSection } from '../components/HandoffSettingsSection'
@@ -60,6 +61,7 @@ const SECTIONS = [
   { id: 'embedding', label: 'Embedding' },
   { id: 'watcher', label: 'Watcher' },
   { id: 'retention', label: 'Retention' },
+  { id: DORMANT_SECTION_ID, label: 'Dormant projects' },
   { id: 'projects', label: 'Projects' },
   { id: 'agents', label: 'Agent integration' },
   { id: 'network', label: 'Network access' },
@@ -227,6 +229,8 @@ const [renaming, setRenaming] = useState<Record<string, string>>({})
       <WatcherSection data={data} />
 
       <RetentionSection data={data} />
+
+      <DormantProjectsSection refreshKey={data} />
 
       <Card variant="outlined" id="settings-projects" sx={{ mb: 2 }}>
         <CardContent>
@@ -408,7 +412,7 @@ const [renaming, setRenaming] = useState<Record<string, string>>({})
                       Excludes{projectExcludes(p.Path).length > 0 ? ` (${projectExcludes(p.Path).length})` : ''}
                     </Button>
                     <Button size="small" color="warning" disabled={!!pendingPaths[p.Path]} onClick={() => {
-                      if (!confirm(`Reset ${p.Label}? This wipes and re-indexes all its data.`)) return
+                      if (!confirm(`Reset ${p.Label}? This drops its index so it is rebuilt from disk. Its notes, memory and handoffs are kept.`)) return
                       void withPending(p.Path, async () => {
                         try {
                           await api.resetProject(p.Path)
@@ -423,6 +427,9 @@ const [renaming, setRenaming] = useState<Record<string, string>>({})
                     </Button>
                     <ConfirmDeleteButton
                       variant="text"
+                      text={FULL_DELETE_LABEL}
+                      tooltip={FULL_DELETE_LABEL}
+                      confirmHint={FULL_DELETE_CONFIRM}
                       label={p.Label || p.Name || p.Path}
                       disabled={!!pendingPaths[p.Path]}
                       onConfirm={() =>
@@ -809,8 +816,8 @@ Move complete. Restart ast-mcp to use the new location at <code>{status.target_d
         <Box sx={{ mt: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
           <Typography variant="subtitle2">Prune database</Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-            Sweeps data for projects whose directory is gone, removes orphaned vectors, prunes query
-            history past retention, then runs VACUUM so the freed space actually shrinks the files on
+            Drops the index of projects whose folder is gone and keeps their notes and memory, removes
+            orphaned vectors, prunes query history past retention, then runs VACUUM so the freed space actually shrinks the files on
             disk. VACUUM needs roughly as much free space as the current database size to compact —
             if the volume is nearly full, this can fail with a disk-full error instead of helping.
           </Typography>
@@ -827,7 +834,7 @@ Move complete. Restart ast-mcp to use the new location at <code>{status.target_d
               {pruneStatus.size_before_bytes - pruneStatus.size_after_bytes > 0
                 ? `Reclaimed ${formatBytes(pruneStatus.size_before_bytes - pruneStatus.size_after_bytes)} (${formatBytes(pruneStatus.size_before_bytes)} → ${formatBytes(pruneStatus.size_after_bytes)}).`
                 : 'Nothing to reclaim right now.'}{' '}
-              {pruneStatus.projects_purged} deleted project(s) swept, {pruneStatus.orphan_vectors} orphan
+              {pruneStatus.projects_purged} project(s) with a missing folder had their index dropped, {pruneStatus.orphan_vectors} orphan
               vector(s) removed, {pruneStatus.queries_pruned} old quer
               {pruneStatus.queries_pruned === 1 ? 'y' : 'ies'} pruned, {pruneStatus.memory_pruned} superseded
               memory row(s) pruned.

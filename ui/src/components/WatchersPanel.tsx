@@ -21,7 +21,7 @@ import { api } from '../api/client'
 import type { WatcherInfo } from '../api/types'
 import { useToast } from '../context/ToastContext'
 import { chartColors } from '../lib/chartColors'
-import { ConfirmDeleteButton } from './ConfirmDeleteButton'
+import { ConfirmDeleteButton, FULL_DELETE_CONFIRM, FULL_DELETE_LABEL } from './ConfirmDeleteButton'
 import { flattenSpaceWatchers, groupWatchers } from '../lib/watcherGroups'
 
 const PAGE_SIZE = 8
@@ -82,7 +82,7 @@ function WatcherSubCard({
     try {
       const result = await api.reconcileSpaces()
       const n = result.purged?.length ?? 0
-      showToast(n > 0 ? `Reconciled: removed ${n} project(s) no longer on disk` : 'Reconciled: nothing to remove', 'success')
+      showToast(n > 0 ? `Reconciled: dropped the index of ${n} project(s) whose folder is gone; their notes and memory are kept` : 'Reconciled: nothing to drop', 'success')
       onRefresh?.()
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Reconcile failed', 'error')
@@ -118,7 +118,7 @@ function WatcherSubCard({
               {title}
             </Typography>
             {reconcilable && (
-              <Tooltip title="Reconcile with disk: spaces are ephemeral, so any indexed project no longer on disk is removed immediately, no confirmation">
+              <Tooltip title="Reconcile with disk: drops the index of space projects whose folder is gone, with no confirmation. Their notes and memory are kept.">
                 <span>
                   <IconButton size="small" aria-label="Refresh spaces" disabled={reconciling} onClick={() => void reconcile()}>
                     <RefreshIcon fontSize="inherit" />
@@ -358,7 +358,8 @@ function WatcherRow({ watcher, onRefresh }: { watcher: WatcherInfo; onRefresh?: 
         )}
         <ConfirmDeleteButton
           label={label}
-          tooltip="Delete watcher and project index data"
+          tooltip={FULL_DELETE_LABEL}
+          confirmHint={FULL_DELETE_CONFIRM}
           disabled={busy != null}
           onConfirm={() => void run('delete', () => api.deleteWatcher(watcher.ProjectPath), `Deleted ${label}`)}
         />

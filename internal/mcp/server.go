@@ -280,9 +280,8 @@ func handleToolCall(w http.ResponseWriter, rpcReq JSONRPCRequest) {
 		}
 	}
 
-	if projectPath != "" {
-		watcher.EnsureWatcher(projectPath)
-	}
+	// Records the call as activity, ensures the watcher, and wakes a dormant project.
+	wakeNotice := touchProject(toolName, projectPath)
 	sid := sessionArg(toolArgs)
 	touchHandoffSession(sid)
 
@@ -326,6 +325,8 @@ func handleToolCall(w http.ResponseWriter, rpcReq JSONRPCRequest) {
 		}
 	case "index_status":
 		result = indexStatusResult(projectPath)
+	case setRetentionTool:
+		result = handleSetProjectRetention(toolArgs, projectPath)
 	case "get_context_capsule":
 		query := ""
 		if q, ok := toolArgs["query"].(string); ok {
@@ -694,6 +695,9 @@ func handleToolCall(w http.ResponseWriter, rpcReq JSONRPCRequest) {
 	content := []map[string]interface{}{{"type": "text", "text": text}}
 	if notice := claimsGrantedNotice(sid); notice != "" {
 		content = append(content, map[string]interface{}{"type": "text", "text": notice})
+	}
+	if wakeNotice != "" {
+		content = append(content, map[string]interface{}{"type": "text", "text": wakeNotice})
 	}
 	writeToolResult(w, rpcReq.ID, content, isErr, meta)
 }
