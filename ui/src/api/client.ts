@@ -1,4 +1,7 @@
 import type {
+  AnalyticsData,
+  AnalyticsRangeId,
+  AnalyticsSlowCall,
   ApiError,
   BrowseDirResult,
   ContextNoteDetailResponse,
@@ -47,8 +50,6 @@ import type {
   SettingsData,
   StartWatcherSpaceResult,
   Stats,
-  TimeseriesPoint,
-  ToolStat,
   UpdateCheckResult,
   UpdateStatus,
   WeeklyDigest,
@@ -338,15 +339,16 @@ export const api = {
     get<{ lines: import('./types').RecentLogLine[]; path: string; file_truncated: boolean; tail_lines: number }>(
       '/api/dashboard/recent-logs',
     ),
-  tools: (projectId?: string) => get<ToolStat[]>(`/api/tools${qs(projectId)}`),
+  analytics: (projectId: string | undefined, range: AnalyticsRangeId) =>
+    get<AnalyticsData>(`/api/dashboard/analytics${qs(projectId, { range })}`),
+  analyticsSlowest: (projectId: string | undefined, range: AnalyticsRangeId, tool: string) =>
+    get<AnalyticsSlowCall[]>(`/api/dashboard/analytics/slowest${qs(projectId, { range, tool })}`),
   symbolKinds: (projectId?: string) => get<{ kind: string; count: number }[]>(`/api/symbol-kinds${qs(projectId)}`),
   languageStats: (projectId?: string) =>
     get<{ language: string; count: number; symbols?: number; files?: number }[]>(
       `/api/language-stats${qs(projectId)}`,
     ),
   topImports: (projectId?: string) => get<{ target: string; count: number }[]>(`/api/top-imports${qs(projectId)}`),
-  timeseries: (projectId?: string, interval = 'daily', days = 30) =>
-    get<TimeseriesPoint[]>(`/api/timeseries${qs(projectId, { interval, days: String(days) })}`),
   mcpTier: () => get<MCPTier>('/api/dashboard/mcp-tier'),
   flags: () => get<FlagsResponse>('/api/dashboard/flags'),
   setFlag: (key: string, enabled: boolean) => post<SetFlagResponse>('/api/dashboard/flags', { key, enabled }),

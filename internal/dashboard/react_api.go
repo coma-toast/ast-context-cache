@@ -37,6 +37,7 @@ func registerReactAPI(mux *http.ServeMux) {
 	mux.HandleFunc("/api/dashboard/flags", handleDashboardFlagsJSON)
 	mux.HandleFunc("/api/dashboard/network", handleDashboardNetworkJSON)
 	mux.HandleFunc("/api/dashboard/host-usage", handleDashboardHostUsageJSON)
+	registerAnalyticsAPI(mux)
 	registerHandoffAPI(mux)
 	registerInstallerAPI(mux)
 	registerKBAPI(mux)

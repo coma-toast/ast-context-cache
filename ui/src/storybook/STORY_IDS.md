@@ -16,3 +16,7 @@
 - `dashboard-installer--preview-open`
 - `dashboard-handoffs--overview`
 - `dashboard-handoffs--empty`
+- `dashboard-analytics--with-data`
+- `dashboard-analytics--sparse`
+- `dashboard-analytics--empty`
+- `dashboard-analytics--load-failed`

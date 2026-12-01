@@ -61,11 +61,11 @@ export const api = {
   projects: noop,
   recentSplit: noop,
   recentLogs: noop,
-  tools: noop,
+  analytics: noop,
+  analyticsSlowest: noop,
   symbolKinds: noop,
   languageStats: noop,
   topImports: noop,
-  timeseries: noop,
   mcpTier: noop,
   // Read-only fixture so the Features section renders; toggling still hits `noop`.
   flags: async () => ({ flags: fixtureFlags }),
