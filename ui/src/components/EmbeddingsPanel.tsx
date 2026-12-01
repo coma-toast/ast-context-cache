@@ -5,7 +5,7 @@ import { api, formatNum } from '../api/client'
 import { useToast } from '../context/ToastContext'
 import { auxCatchupStatus } from '../lib/auxEmbedder'
 import { chartColors } from '../lib/chartColors'
-import { pendingRingCap, throughputPct } from '../lib/embedGauges'
+import { PENDING_TOOLTIP, pendingRingCap, QUEUED_TOOLTIP, throughputPct } from '../lib/embedGauges'
 import {
   driveDisconnectedDetail,
   formatAutoRecoverAgo,
@@ -93,8 +93,8 @@ export function EmbeddingsPanel({ data, onRefresh }: { data: IndexHealth; onRefr
 
         <Box sx={{ display: 'flex', gap: 2, flexWrap: { xs: 'wrap', sm: 'nowrap' }, mb: 2 }}>
           <Stack direction="row" spacing={1}>
-            <RingGauge value={data.EmbedQueued} max={queueCap} caption="queued" />
-            <RingGauge value={data.EmbedPending} max={pendingCap} caption="pending" />
+            <RingGauge value={data.EmbedQueued} max={queueCap} caption="queued" tooltip={QUEUED_TOOLTIP} />
+            <RingGauge value={data.EmbedPending} max={pendingCap} caption="pending" tooltip={PENDING_TOOLTIP} />
           </Stack>
           <Box sx={{ flex: 1, minWidth: 160 }}>
             <ChannelBar label="Priority" used={data.EmbedHighQueued ?? 0} cap={data.EmbedHighCap ?? 128} color={chartColors.priority} />
