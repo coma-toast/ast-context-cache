@@ -32,3 +32,23 @@ export const IndexingBurst: Story = {
     </StoryFrame>
   ),
 }
+
+function ErrorFlood() {
+  const { showToast } = useToast()
+  useEffect(() => {
+    for (let i = 0; i < 426; i++) showToast('indexHealth: /api/dashboard/index-health: network error (Failed to fetch)', 'error', { group: 'story-flood', hold: true })
+    for (let i = 0; i < 40; i++) showToast(`Indexing · ast-context-cache: reindex · file_${i}.go`, 'info', { group: `story-${i}`, hold: true })
+  }, [showToast])
+  return null
+}
+
+/** A flood: 426 copies of one error collapse into one toast with a count, the queue is capped, and Close all clears the lot. */
+export const RepeatsAndCloseAll: Story = {
+  render: () => (
+    <StoryFrame>
+      <ToastProvider>
+        <ErrorFlood />
+      </ToastProvider>
+    </StoryFrame>
+  ),
+}
