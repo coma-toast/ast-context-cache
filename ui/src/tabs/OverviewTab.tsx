@@ -71,7 +71,7 @@ export function OverviewTab({
     <>
       <RecoveryBanner />
       <Box sx={{ mb: 3 }}>
-      <SectionHeader title="Activity" hint="Big number is today · bar compares today with the 30-day daily average" />
+      <SectionHeader title="Activity" hint="Big number is today · the bar fills left to right: today against the 30-day daily average" />
       <Grid container spacing={2} sx={{ mb: 2 }}>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <MetricStatCard
@@ -108,6 +108,7 @@ export function OverviewTab({
             value={(stats.ApproxRoundsAvoided ?? 0).toFixed(1)}
             accent={chartColors.purple}
             fill={meterFillSegments(returned, baseline)}
+            meterLabels={{ value: 'Returned', reference: 'Full-source baseline' }}
             sub={`≈${formatStat(baseline)} baseline → ${formatStat(returned)} returned`}
             detail={`${heuristicLabel}: baseline ≈ full-source tokens before mode/dedup; rounds ≈ tokens saved ÷ 4000`}
           />

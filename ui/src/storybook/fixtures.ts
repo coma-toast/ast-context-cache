@@ -317,6 +317,10 @@ export const fixtureIndexHealth: IndexHealth = {
       Active: true,
       LinkedCount: 0,
     },
+    { ProjectPath: '/Users/demo/git/zebra-tools', Name: 'zebra-tools', Label: 'zebra-tools', Workspace: '', Active: true, LinkedCount: 0, Pinned: true, LastActivity: '2026-11-30T18:04:00Z' },
+    { ProjectPath: '/Users/demo/git/atlas', Name: 'atlas', Label: 'atlas', Workspace: '', Active: false, LinkedCount: 0 },
+    { ProjectPath: '/Users/demo/git/billing', Name: 'billing', Label: 'billing', Workspace: '', Active: true, LinkedCount: 2, LastActivity: '2026-12-01T09:30:00Z' },
+    { ProjectPath: '/Users/demo/git/notes', Name: 'notes', Label: 'notes', Workspace: '', Active: false, LinkedCount: 0, Pinned: true },
   ],
   Disks: [
     {

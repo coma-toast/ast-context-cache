@@ -217,6 +217,10 @@ export interface WatcherInfo {
   Workspace: string
   Active: boolean
   LinkedCount: number
+  /** Pinned projects sort first in the File watchers lists. */
+  Pinned?: boolean
+  /** Newest file event the watcher saw (RFC 3339); empty when it has seen none. */
+  LastActivity?: string
 }
 
 /** Result of starting watchers on every repo checkout in a WTG space. */

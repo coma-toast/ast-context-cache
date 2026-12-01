@@ -29,6 +29,7 @@ import { createRefreshScheduler, type RefreshScheduler } from './lib/refreshSche
 import { useResizableSidebar } from './hooks/useResizableSidebar'
 import { OverviewTab } from './tabs/OverviewTab'
 import { IndexHealthSection } from './tabs/IndexHealthSection'
+import { CorpusChart } from './components/CorpusChart'
 import { WatchersPanel } from './components/WatchersPanel'
 import { MemoryTab } from './tabs/MemoryTab'
 import { ActivityTab } from './tabs/ActivityTab'
@@ -523,6 +524,11 @@ function DashboardInner() {
                   watchers={indexHealth.Watchers || []}
                   onRefresh={() => load(['indexHealth', 'health', 'projects', 'settings'])}
                 />
+              )}
+              {indexHealth && (
+                <Box sx={{ mt: 2 }}>
+                  <CorpusChart data={indexHealth} />
+                </Box>
               )}
             </ErrorBoundary>
           )}
