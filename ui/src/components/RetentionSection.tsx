@@ -33,6 +33,7 @@ import { api } from '../api/client'
 import { useToast } from '../context/ToastContext'
 import { useReportDirty } from '../hooks/useSettingsDraft'
 import { settingsCardSx } from '../lib/settingsSections'
+import { DormantRemovals } from './RemovalsSection'
 
 /** Section id: the nav chip links to #settings-dormant and reports unsaved edits under it. */
 export const DORMANT_SECTION_ID = 'dormant'
@@ -471,6 +472,8 @@ export const DormantProjectsSection = ({ refreshKey }: DormantProjectsSectionPro
             No sweep has run yet.
           </Typography>
         )}
+
+        <DormantRemovals />
 
         <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
           Indexed projects

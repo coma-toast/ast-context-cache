@@ -11,6 +11,7 @@ import (
 	"github.com/coma-toast/ast-context-cache/internal/db"
 	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
 	"github.com/coma-toast/ast-context-cache/internal/projectmeta"
+	"github.com/coma-toast/ast-context-cache/internal/purge"
 	"github.com/coma-toast/ast-context-cache/internal/watcher"
 )
 
@@ -43,6 +44,11 @@ func TestHandleDeleteWatcherStopsReappearing(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 	}
+	// The delete runs in the background; the response only says it is queued.
+	if !strings.Contains(rec.Body.String(), `"removal_id"`) {
+		t.Fatalf("response should carry the removal id: %s", rec.Body.String())
+	}
+	purge.WaitForRemovals()
 
 	if watcher.IsActive(p) {
 		t.Fatal("watcher must be stopped once deleted via the Watchers panel")
