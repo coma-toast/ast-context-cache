@@ -14,6 +14,7 @@ import type {
   FeatureCoverage,
   FlagsResponse,
   FlushHandoffTreeResponse,
+  HandoffTreeDetail,
   HandoffTreesResponse,
   Health,
   HostDiskTestResult,
@@ -208,6 +209,8 @@ function kbQueryString(params: KBListParams = {}, extra?: Record<string, string>
 function contextNotesQueryString(params: ContextNoteListParams = {}): string {
   const p = new URLSearchParams()
   if (params.q) p.set('q', params.q)
+  if (params.filter) p.set('filter', params.filter)
+  if (params.sort) p.set('sort', params.sort)
   if (params.session_id) p.set('session_id', params.session_id)
   if (params.project_id) p.set('project_id', params.project_id)
   if (params.kind) p.set('kind', params.kind)
@@ -356,6 +359,8 @@ export const api = {
   network: () => get<NetworkState>('/api/dashboard/network'),
   setNetwork: (update: NetworkUpdate) => post<NetworkState>('/api/dashboard/network', update),
   handoffTrees: (limit = 20) => get<HandoffTreesResponse>(`/api/dashboard/handoff-trees?limit=${limit}`),
+  handoffTreeDetail: (treeId: string) =>
+    get<HandoffTreeDetail>(`/api/dashboard/handoff-trees/detail?tree_id=${encodeURIComponent(treeId)}`),
   flushHandoffTree: (treeId: string) =>
     post<FlushHandoffTreeResponse>('/api/dashboard/handoff-trees/flush', { tree_id: treeId }),
   saveSetting: (key: string, value: string) => post<{ status?: string; error?: string }>('/api/settings', { key, value }),

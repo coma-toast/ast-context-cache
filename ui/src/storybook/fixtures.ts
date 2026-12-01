@@ -24,6 +24,8 @@ import type {
   UpdateCheckResult,
   UpdateStatus,
   WeeklyDigest,
+  HandoffTreeDetail,
+  ContextNoteListResponse,
 } from '../api/types'
 
 export const fixtureHealth: Health = {
@@ -318,6 +320,10 @@ export const fixtureIndexHealth: IndexHealth = {
       Active: true,
       LinkedCount: 0,
     },
+    { ProjectPath: '/Users/demo/git/zebra-tools', Name: 'zebra-tools', Label: 'zebra-tools', Workspace: '', Active: true, LinkedCount: 0, Pinned: true, LastActivity: '2026-11-30T18:04:00Z' },
+    { ProjectPath: '/Users/demo/git/atlas', Name: 'atlas', Label: 'atlas', Workspace: '', Active: false, LinkedCount: 0 },
+    { ProjectPath: '/Users/demo/git/billing', Name: 'billing', Label: 'billing', Workspace: '', Active: true, LinkedCount: 2, LastActivity: '2026-12-01T09:30:00Z' },
+    { ProjectPath: '/Users/demo/git/notes', Name: 'notes', Label: 'notes', Workspace: '', Active: false, LinkedCount: 0, Pinned: true },
   ],
   Disks: [
     {
@@ -1105,6 +1111,47 @@ export const fixtureHandoffTrees: HandoffTreesResponse = {
           ],
         },
       ],
+    },
+  ],
+}
+
+/** Notes the Virtual context card's cleanup views list. */
+export const fixtureCleanupNotes: ContextNoteListResponse = {
+  items: [
+    { ref: 'ctx_1a2b3c4d5e6f', session_id: 'sess-demo-main', project_path: '/Users/demo/project', label: 'Plan: auth middleware trace', snippet: 'Steps: 1. map routes…', virtual_tokens: 1920, access_count: 0, revision: 1, created_at: '2026-07-16 09:00:00', handoff_tree_active: false },
+    { ref: 'ctx_2b3c4d5e6f70', session_id: 'sess-demo-old', project_path: '/Users/demo/project', label: 'PR review notes', snippet: 'Three findings…', virtual_tokens: 1210, access_count: 0, revision: 2, created_at: '2026-07-19 14:30:00', handoff_tree_active: false },
+    { ref: 'ctx_3c4d5e6f7081', session_id: 'sess-demo-main', project_path: '/Users/demo/another-app', label: '', snippet: 'Seed data diff between runs', virtual_tokens: 640, access_count: 0, revision: 1, created_at: '2026-07-25 08:10:00', handoff_tree_active: false },
+  ],
+  total: 31,
+  page: 1,
+  per_page: 8,
+  total_pages: 4,
+}
+
+/** Drawer detail for the first fixture tree. */
+export const fixtureHandoffTreeDetail: HandoffTreeDetail = {
+  tree_id: 'hft_3f9a1c2b4d5e6f70',
+  briefs: [
+    {
+      handoff: 'hof_a1b2c3d4e5f60718',
+      label: 'Trace the auth middleware',
+      brief: 'Trace how a request gets from the router to the session check.\n\nReport: the middleware order, where the token is read, and any path that skips the check. Do not edit files.',
+    },
+  ],
+  entries: [
+    { id: 14, author: 'hof_a1b2c3d4e5f60718.c2', type: 'finding', text: 'The token is read in requireSession(); /healthz and /login skip it by design.', tokens: 24, created_at: '2026-07-28 11:40:00' },
+    { id: 12, author: 'hof_a1b2c3d4e5f60718.c1', type: 'dead_end', text: 'No second check in the websocket upgrade path; it reuses the HTTP middleware.', tokens: 20, created_at: '2026-07-28 10:55:00' },
+    { id: 9, author: 'sess-demo-main', type: 'claim', text: 'claimed internal/httpguard/session.go', tokens: 8, created_at: '2026-07-28 09:30:00', retracted: true },
+  ],
+  entries_total: 3,
+  claims: [
+    {
+      key: 'internal/httpguard/session.go',
+      holder: 'hof_a1b2c3d4e5f60718.c1',
+      holder_label: 'router to middleware',
+      reason: 'adding a trace log',
+      granted_at: '2026-07-28 09:31:00',
+      queue: [{ session_id: 'hof_a1b2c3d4e5f60718.c2', reason: 'needs to read the final version', enqueued_at: '2026-07-28 10:02:00', position: 1 }],
     },
   ],
 }

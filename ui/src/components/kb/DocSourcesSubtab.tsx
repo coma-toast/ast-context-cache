@@ -17,6 +17,8 @@ import {
   List,
   ListItemButton,
   ListItemText,
+  MenuItem,
+  Skeleton,
   Stack,
   Table,
   TableBody,
@@ -43,6 +45,15 @@ import { MarkdownView } from '../MarkdownView'
 const SORT_STORAGE_KEY = 'ast-memory-doc-sources-sort'
 const ENTRIES_PER_PAGE = 50
 const MONO = '"JetBrains Mono", ui-monospace, monospace'
+/** Rows drawn while the first page loads; matches the server's page size so the card barely moves. */
+const LOADING_ROWS = 10
+
+/** Source types the doc fetcher accepts (`internal/docs/fetcher.go`). */
+const DOC_SOURCE_TYPES = [
+  { value: 'markdown', label: 'Markdown', hint: 'A raw .md file or llms.txt' },
+  { value: 'html', label: 'HTML', hint: 'A static page, converted to text' },
+  { value: 'webpage', label: 'Web page', hint: 'A page that needs JavaScript to render' },
+] as const
 
 type SortField = 'name' | 'type' | 'age'
 type SortDirection = 'asc' | 'desc'
@@ -259,7 +270,21 @@ export function DocSourcesSubtab({
               onChange={(e) => setDocUrl(e.target.value)}
               sx={{ minWidth: 240 }}
             />
-            <TextField size="small" label="Type" value={docType} onChange={(e) => setDocType(e.target.value)} />
+            <TextField
+              select
+              size="small"
+              label="Type"
+              value={docType}
+              onChange={(e) => setDocType(e.target.value)}
+              sx={{ minWidth: 150 }}
+              slotProps={{ select: { renderValue: (v) => DOC_SOURCE_TYPES.find((t) => t.value === v)?.label ?? String(v) } }}
+            >
+              {DOC_SOURCE_TYPES.map((t) => (
+                <MenuItem key={t.value} value={t.value}>
+                  <ListItemText primary={t.label} secondary={t.hint} />
+                </MenuItem>
+              ))}
+            </TextField>
             <Button
               variant="contained"
               size="small"
@@ -298,7 +323,16 @@ export function DocSourcesSubtab({
             </Button>
           </Stack>
 
-          {!data || data.DocSources?.length === 0 ? (
+          {!data ? (
+            <Box role="status" aria-live="polite" data-testid="doc-sources-loading">
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                Loading doc sources…
+              </Typography>
+              {Array.from({ length: LOADING_ROWS }, (_, i) => (
+                <Skeleton key={i} variant="rounded" height={44} sx={{ mb: 1 }} />
+              ))}
+            </Box>
+          ) : !data.DocSources?.length ? (
             <Typography color="text.secondary">No doc sources — add one above or use Add starter doc pack</Typography>
           ) : (
             <Table size="small">

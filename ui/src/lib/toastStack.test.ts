@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  clearToasts,
   emptyToastStack,
+  MAX_QUEUED_TOASTS,
   MAX_VISIBLE_TOASTS,
   pushToast,
   releaseGroup,
   removeToast,
   shouldHoldIndexToast,
+  showCloseAll,
   TOAST_DURATION_MS,
   type StackedToast,
   type ToastStackState,
@@ -83,5 +86,52 @@ describe('shouldHoldIndexToast', () => {
   it('does not hold an idle queue or a toast flushed before a drain already seen', () => {
     expect(shouldHoldIndexToast(0, 2, 2)).toBe(false)
     expect(shouldHoldIndexToast(3, 1, 2)).toBe(false)
+  })
+})
+
+describe('repeated toasts', () => {
+  const failed = (key: number) => toast(key, { message: 'indexHealth: network error (Failed to fetch)', severity: 'error' })
+
+  it('collapses a repeat of a visible toast into one with a count', () => {
+    let state = pushToast(emptyToastStack, failed(1))
+    state = pushToast(state, failed(2))
+    state = pushToast(state, failed(3))
+    expect(state.visible).toHaveLength(1)
+    expect(state.visible[0]).toMatchObject({ key: 1, count: 3, renewed: 2 })
+    expect(state.queued).toHaveLength(0)
+  })
+
+  it('collapses a repeat of a waiting toast too', () => {
+    let state = pushAll(MAX_VISIBLE_TOASTS)
+    state = pushToast(state, failed(100))
+    state = pushToast(state, failed(101))
+    expect(state.queued).toHaveLength(1)
+    expect(state.queued[0].count).toBe(2)
+  })
+
+  it('keeps toasts with the same text but another severity or group apart', () => {
+    let state = pushToast(emptyToastStack, toast(1, { message: 'same' }))
+    state = pushToast(state, toast(2, { message: 'same', severity: 'error' }))
+    state = pushToast(state, toast(3, { message: 'same', group: 'g' }))
+    expect(state.visible).toHaveLength(3)
+  })
+})
+
+describe('queue cap and close all', () => {
+  it('keeps only the newest waiting toasts past the cap', () => {
+    const state = pushAll(MAX_VISIBLE_TOASTS + MAX_QUEUED_TOASTS + 500)
+    expect(state.visible).toHaveLength(MAX_VISIBLE_TOASTS)
+    expect(state.queued).toHaveLength(MAX_QUEUED_TOASTS)
+    expect(state.queued.at(-1)?.key).toBe(MAX_VISIBLE_TOASTS + MAX_QUEUED_TOASTS + 499)
+  })
+
+  it('offers Close all once toasts are waiting or three are showing', () => {
+    expect(showCloseAll(pushAll(2))).toBe(false)
+    expect(showCloseAll(pushAll(3))).toBe(true)
+    expect(showCloseAll(pushAll(MAX_VISIBLE_TOASTS + 1))).toBe(true)
+  })
+
+  it('clears visible and waiting toasts together', () => {
+    expect(clearToasts()).toEqual({ visible: [], queued: [] })
   })
 })

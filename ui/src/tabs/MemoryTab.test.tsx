@@ -550,4 +550,42 @@ describe('MemoryTab', () => {
     expect(document.body.querySelector('script')).toBeNull()
     expect((window as { __xss?: boolean }).__xss).toBeUndefined()
   })
+  it('shows a loading state, not the empty message, while doc sources load', async () => {
+    await renderWithProviders(
+      <MemoryTab data={null} onRefresh={vi.fn()} docSourcesPage={1} onDocSourcesPageChange={vi.fn()} subTab="doc-sources" onSubTabChange={vi.fn()} />,
+    )
+    const subtab = container.querySelector('[data-testid="doc-sources-subtab"]')!
+    expect(subtab.querySelector('[data-testid="doc-sources-loading"]')).not.toBeNull()
+    expect(subtab.textContent).toContain('Loading doc sources')
+    expect(subtab.textContent).not.toContain('No doc sources')
+  })
+
+  it('says there are no doc sources only once an empty list has loaded', async () => {
+    await renderWithProviders(
+      <MemoryTab
+        data={{ ...testMemoryData, DocSources: [], DocSourcesTotal: 0 }}
+        onRefresh={vi.fn()}
+        docSourcesPage={1}
+        onDocSourcesPageChange={vi.fn()}
+        subTab="doc-sources"
+        onSubTabChange={vi.fn()}
+      />,
+    )
+    const subtab = container.querySelector('[data-testid="doc-sources-subtab"]')!
+    expect(subtab.querySelector('[data-testid="doc-sources-loading"]')).toBeNull()
+    expect(subtab.textContent).toContain('No doc sources')
+  })
+
+  it('offers the doc source types the server accepts, with Markdown as the default', async () => {
+    await renderWithProviders(
+      <MemoryTab data={testMemoryData} onRefresh={vi.fn()} docSourcesPage={1} onDocSourcesPageChange={vi.fn()} subTab="doc-sources" onSubTabChange={vi.fn()} />,
+    )
+    const select = container.querySelector<HTMLElement>('[data-testid="doc-sources-subtab"] [role="combobox"]')!
+    expect(select.textContent).toBe('Markdown')
+    await act(async () => {
+      select.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    })
+    const options = [...document.body.querySelectorAll('[role="option"]')].map((o) => o.getAttribute('data-value'))
+    expect(options).toEqual(['markdown', 'html', 'webpage'])
+  })
 })

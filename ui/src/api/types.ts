@@ -217,6 +217,10 @@ export interface WatcherInfo {
   Workspace: string
   Active: boolean
   LinkedCount: number
+  /** Pinned projects sort first in the File watchers lists. */
+  Pinned?: boolean
+  /** Newest file event the watcher saw (RFC 3339); empty when it has seen none. */
+  LastActivity?: string
 }
 
 /** Result of starting watchers on every repo checkout in a WTG space. */
@@ -823,6 +827,9 @@ export interface ContextNoteDetailResponse {
 }
 
 export interface ContextNoteListParams {
+  /** Cleanup views: notes never fetched back, or not read for 30 days. */
+  filter?: 'orphans' | 'stale'
+  sort?: 'newest' | 'oldest' | 'largest'
   q?: string
   session_id?: string
   project_id?: string
@@ -1289,6 +1296,43 @@ export interface HandoffTreesResponse {
   trees: HandoffTreeView[]
   limits: HandoffLimits
   repeat_search_ratio_24h: number
+}
+
+/** One handoff's brief (`internal/handoff.HandoffBrief`). */
+export interface HandoffBrief {
+  handoff: string
+  label?: string
+  brief: string
+}
+
+export interface HandoffScratchpadEntry {
+  id: number
+  author: string
+  type: string
+  text: string
+  refs?: string[]
+  tokens: number
+  created_at: string
+  retracted?: boolean
+}
+
+export interface HandoffClaimView {
+  key: string
+  holder: string
+  holder_label?: string
+  reason?: string
+  granted_at: string
+  queue?: { session_id: string; reason?: string; enqueued_at: string; position: number }[]
+}
+
+/** What the tree drawer adds to a tree (`internal/handoff.TreeDetail`). */
+export interface HandoffTreeDetail {
+  tree_id: string
+  briefs: HandoffBrief[]
+  /** Newest first, capped by the server; `entries_total` is the full count. */
+  entries: HandoffScratchpadEntry[]
+  entries_total: number
+  claims: HandoffClaimView[]
 }
 
 export interface FlushHandoffTreeResponse {
