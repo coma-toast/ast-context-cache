@@ -5,38 +5,28 @@ import {
   Button,
   Card,
   CardContent,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
-  Pagination,
-  Select,
   Stack,
   Tab,
   Tabs,
   TextField,
   Typography,
 } from '@mui/material'
-import CheckIcon from '@mui/icons-material/Check'
-import CloseIcon from '@mui/icons-material/Close'
 import type {
   DataDirMoveStatus,
   IndexHealth,
   MCPTier,
-  Project,
   PruneStatus,
   SettingsData,
 } from '../api/types'
 import { api } from '../api/client'
 import { useToast } from '../context/ToastContext'
-import { formatBytes, formatNum } from '../api/client'
+import { formatBytes } from '../api/client'
 import { RecoveryBanner } from '../components/RecoveryBanner'
 import { DraftSwitch, EmbeddingSection, HostDiskSection, PerformanceSection, RetentionSection, VirtualContextSection, WatcherSection } from '../components/SettingsFormSections'
 import { SettingsSaveBar } from '../components/SettingsSaveBar'
 import { SettingsSaveContext, useSettingsDraft, type SettingsSaveApi } from '../hooks/useSettingsDraft'
 import { settingsCardSx, storageSaved } from '../lib/settingsSections'
 import { groupDirty, SETTINGS_GROUPS, settingsTargetFromUrl, settingsUrlForGroup } from '../lib/settingsTabs'
-import { ConfirmDeleteButton, FULL_DELETE_CONFIRM, FULL_DELETE_LABEL } from '../components/ConfirmDeleteButton'
 import { DirectoryPicker } from '../components/DirectoryPicker'
 import { DormantProjectsSection } from '../components/RetentionSection'
 import { EmbedQueueSettingsSection } from '../components/EmbedQueueSettingsSection'
@@ -45,10 +35,9 @@ import { HandoffSettingsSection } from '../components/HandoffSettingsSection'
 import { InstallerSection } from '../components/InstallerSection'
 import { InstanceSettingsSection } from '../components/InstanceSettingsSection'
 import { NetworkAccessSection } from '../components/NetworkAccessSection'
+import { ProjectsSection } from '../components/ProjectsSection'
 import { UpdatesSection } from '../components/UpdatesSection'
 import { restartNow } from '../lib/restart'
-
-const PROJECTS_PAGE_SIZE = 8
 
 const currentTarget = () => settingsTargetFromUrl(window.location.search, window.location.hash)
 
@@ -75,19 +64,11 @@ export function SettingsTab({
   /** Live index health, for the embed queue depth shown beside each limit. */
   indexHealth?: IndexHealth | null
 }) {
-  const { showToast } = useToast()
   const [group, setGroup] = useState(() => currentTarget().group)
   const [visited, setVisited] = useState(() => new Set([currentTarget().group]))
   // The card an old #settings-<card> link points at; scrolled to once its tab has rendered.
   const scrollTo = useRef<string | undefined>(currentTarget().section)
   const [scrollTick, setScrollTick] = useState(0)
-  const [linkChild, setLinkChild] = useState<Record<string, string>>({})
-  const [projectSearch, setProjectSearch] = useState('')
-  const [projectPage, setProjectPage] = useState(1)
-const [renaming, setRenaming] = useState<Record<string, string>>({})
-	const [pendingPaths, setPendingPaths] = useState<Record<string, boolean>>({})
-	const [editingExcludes, setEditingExcludes] = useState<Record<string, string>>({})
-	const [editingPinned, setEditingPinned] = useState<Record<string, string>>({})
   const [dirtySections, setDirtySections] = useState<Record<string, boolean>>({})
   const markDirty = useCallback(
     (section: string, dirty: boolean) => setDirtySections((prev) => (!!prev[section] === dirty ? prev : { ...prev, [section]: dirty })),
@@ -156,69 +137,6 @@ const [renaming, setRenaming] = useState<Record<string, string>>({})
   }
 
   if (!data) return <Typography color="text.secondary">Loading settings…</Typography>
-
-  // Disables a row's action buttons for the duration of its own request, so a
-  // second click (or a click that lands while the list is mid-refresh) can't fire
-  // against a project whose row just moved or is still being acted on.
-  const withPending = async (path: string, action: () => Promise<void>) => {
-    setPendingPaths((prev) => ({ ...prev, [path]: true }))
-    try {
-      await action()
-    } finally {
-      setPendingPaths((prev) => {
-        const { [path]: _drop, ...rest } = prev
-        return rest
-      })
-    }
-  }
-
-  const projects = data.Projects || []
-  const projectExcludes = (path: string) => data.ProjectIndexExcludes?.[path] ?? []
-  const closeExcludes = (path: string) =>
-    setEditingExcludes((prev) => {
-      const { [path]: _drop, ...rest } = prev
-      return rest
-    })
-  const saveExcludes = (path: string) =>
-    withPending(path, async () => {
-      const patterns = (editingExcludes[path] ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
-      try {
-        await api.setProjectExcludes(path, patterns)
-        closeExcludes(path)
-        showToast(patterns.length ? 'Excludes saved; matching indexed files are being purged' : 'Excludes cleared', 'success')
-        onRefresh()
-      } catch (e) {
-        showToast(String(e), 'error')
-      }
-    })
-  const savePinnedNote = (path: string) =>
-    withPending(path, async () => {
-      try {
-        await api.savePinnedNote(path, editingPinned[path] || '', 'user')
-        setEditingPinned((prev) => {
-          const { [path]: _drop, ...rest } = prev
-          return rest
-        })
-        showToast('Pinned note saved', 'success')
-        onRefresh()
-      } catch (e) {
-        showToast(String(e), 'error')
-      }
-    })
-  const linkable = (parent: Project) =>
-    projects.filter((p) => p.Path !== parent.Path && p.LinkedParent === '' && !parent.LinkedChildren?.includes(p.Path))
-
-  const filteredProjects = projects.filter((p) => {
-    const q = projectSearch.trim().toLowerCase()
-    if (!q) return true
-    return (p.Label || p.Name || '').toLowerCase().includes(q) || p.Path.toLowerCase().includes(q)
-  })
-  const projectPageCount = Math.max(1, Math.ceil(filteredProjects.length / PROJECTS_PAGE_SIZE))
-  const clampedProjectPage = Math.min(projectPage, projectPageCount)
-  const pagedProjects = filteredProjects.slice(
-    (clampedProjectPage - 1) * PROJECTS_PAGE_SIZE,
-    clampedProjectPage * PROJECTS_PAGE_SIZE,
-  )
 
   return (
     <SettingsSaveContext.Provider value={saveApi}>
@@ -310,296 +228,7 @@ const [renaming, setRenaming] = useState<Record<string, string>>({})
       </GroupPanel>
 
       <GroupPanel id="projects" active={group} visited={visited}>
-      <Card variant="outlined" id="settings-projects" sx={{ mb: 2 }}>
-        <CardContent>
-          <Typography variant="subtitle1" gutterBottom>
-            Projects
-          </Typography>
-          {data.ProjectsLoading && <Typography color="text.secondary">Loading…</Typography>}
-          {projects.length === 0 && !data.ProjectsLoading && (
-            <Typography color="text.secondary">No indexed projects — run index_files via MCP</Typography>
-          )}
-          {projects.length > 0 && (
-            <TextField
-              size="small"
-              fullWidth
-              placeholder="Filter projects by name or path…"
-              value={projectSearch}
-              onChange={(e) => {
-                setProjectSearch(e.target.value)
-                setProjectPage(1)
-              }}
-              sx={{ mb: 2 }}
-            />
-          )}
-          <Stack spacing={2}>
-            {pagedProjects.map((p) => (
-              <Box key={p.Path} sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, minWidth: 0 }}>
-                <Stack direction={{ xs: 'column', md: 'row' }} sx={{ justifyContent: 'space-between', alignItems: { xs: 'stretch', md: 'flex-start' }, gap: 2 }}>
-                  <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography sx={{ fontWeight: 600 }}>{p.Label}</Typography>
-                    <Typography
-                      variant="caption"
-                      sx={{ fontFamily: 'monospace', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                      title={p.Path}
-                    >
-                      {p.Path}
-                    </Typography>
-                    {(p.SymbolCount > 0 || p.QueryCount > 0) && (
-                      <Typography variant="caption" color="text.secondary">
-                        {formatNum(p.SymbolCount)} symbols · {formatNum(p.FileCount)} files · {formatNum(p.QueryCount)} queries
-                      </Typography>
-                    )}
-                    {p.LinkedParent && (
-                      <Typography variant="caption" sx={{ display: 'block' }}>
-                        Linked under: {p.LinkedParent}
-                      </Typography>
-                    )}
-                    {p.LinkedChildren?.map((c) => (
-                      <Stack key={c} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                        <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>
-                          {c}
-                        </Typography>
-                        <Button size="small" onClick={async () => {
-                          try {
-                            await api.unlinkProject(p.Path, c)
-                            showToast('Unlinked', 'success')
-                            onRefresh()
-                          } catch (e) {
-                            showToast(String(e), 'error')
-                          }
-                        }}>
-                          Unlink
-                        </Button>
-                      </Stack>
-                    ))}
-                  </Box>
-                  <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', flexShrink: 0 }}>
-                    {p.Path in renaming ? (
-                      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                        <TextField
-                          size="small"
-                          autoFocus
-                          value={renaming[p.Path]}
-                          placeholder={p.Name || 'Display name'}
-                          helperText="Clear to restore auto name"
-                          onChange={(e) => setRenaming({ ...renaming, [p.Path]: e.target.value })}
-                          onKeyDown={async (e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault()
-                              const next = renaming[p.Path].trim()
-                              const { [p.Path]: _drop, ...rest } = renaming
-                              setRenaming(rest)
-                              try {
-                                await api.setProjectLabel(p.Path, next)
-                                showToast(next ? 'Name updated' : 'Name reset to auto', 'success')
-                                onRefresh()
-                              } catch (err) {
-                                showToast(String(err), 'error')
-                              }
-                            }
-                            if (e.key === 'Escape') {
-                              const { [p.Path]: _drop, ...rest } = renaming
-                              setRenaming(rest)
-                            }
-                          }}
-                        />
-                        <IconButton
-                          size="small"
-                          aria-label="Save name"
-                          color="primary"
-                          onClick={async () => {
-                            const next = renaming[p.Path].trim()
-                            const { [p.Path]: _drop, ...rest } = renaming
-                            setRenaming(rest)
-                            try {
-                              await api.setProjectLabel(p.Path, next)
-                              showToast(next ? 'Name updated' : 'Name reset to auto', 'success')
-                              onRefresh()
-                            } catch (err) {
-                              showToast(String(err), 'error')
-                            }
-                          }}
-                        >
-                          <CheckIcon fontSize="inherit" />
-                        </IconButton>
-                        <IconButton
-                          size="small"
-                          aria-label="Cancel rename"
-                          onClick={() => {
-                            const { [p.Path]: _drop, ...rest } = renaming
-                            setRenaming(rest)
-                          }}
-                        >
-                          <CloseIcon fontSize="inherit" />
-                        </IconButton>
-                      </Stack>
-                    ) : (
-                      <Button
-                        size="small"
-                        disabled={!!pendingPaths[p.Path]}
-                        onClick={() => setRenaming({ ...renaming, [p.Path]: p.Label || p.Name || '' })}
-                      >
-                        Rename
-                      </Button>
-                    )}
-                    <Button size="small" disabled={!!pendingPaths[p.Path]} onClick={() => withPending(p.Path, async () => {
-                      try {
-                        await api.pinProject(p.Path, !p.Pinned)
-                        showToast(p.Pinned ? 'Unpinned' : 'Pinned', 'success')
-                        onRefresh()
-                      } catch (e) {
-                        showToast(String(e), 'error')
-                      }
-                    })}>
-                      {p.Pinned ? 'Unpin' : 'Pin'}
-                    </Button>
-
-                    <Box sx={{ mt: 1.5 }}>
-                        <TextField
-                          label="Pinned note"
-                          value={editingPinned[p.Path] ?? p.PinnedNote ?? ''}
-                          onChange={(e) => setEditingPinned({ ...editingPinned, [p.Path]: e.target.value })}
-                          multiline
-                          rows={2}
-                          sx={{ mt: 1 }}
-                          helperText="Max 500 tokens"
-                        />
-                        <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                          <Button size="small" variant="contained" disabled={!!pendingPaths[p.Path]} onClick={() => savePinnedNote(p.Path)}>
-                            Save
-                          </Button>
-                          <Button size="small" variant="outlined" onClick={() => setEditingPinned((prev) => {
-                            const { [p.Path]: _drop, ...rest } = prev
-                            return rest
-                          })}>
-                            Cancel
-                          </Button>
-                        </Stack>
-                      </Box>
-
-                    <Button
-                      size="small"
-                      disabled={!!pendingPaths[p.Path]}
-                      onClick={() =>
-                        p.Path in editingExcludes
-                          ? closeExcludes(p.Path)
-                          : setEditingExcludes({ ...editingExcludes, [p.Path]: projectExcludes(p.Path).join('\n') })
-                      }
-                    >
-                      Excludes{projectExcludes(p.Path).length > 0 ? ` (${projectExcludes(p.Path).length})` : ''}
-                    </Button>
-                    <Button size="small" color="warning" disabled={!!pendingPaths[p.Path]} onClick={() => {
-                      if (!confirm(`Reset ${p.Label}? This drops its index so it is rebuilt from disk. Its notes, memory and handoffs are kept.`)) return
-                      void withPending(p.Path, async () => {
-                        try {
-                          await api.resetProject(p.Path)
-                          showToast('Reset', 'success')
-                          onRefresh()
-                        } catch (e) {
-                          showToast(String(e), 'error')
-                        }
-                      })
-                    }}>
-                      Reset
-                    </Button>
-                    <ConfirmDeleteButton
-                      variant="text"
-                      text={FULL_DELETE_LABEL}
-                      tooltip={FULL_DELETE_LABEL}
-                      confirmHint={FULL_DELETE_CONFIRM}
-                      label={p.Label || p.Name || p.Path}
-                      disabled={!!pendingPaths[p.Path]}
-                      onConfirm={() =>
-                        void withPending(p.Path, async () => {
-                          try {
-                            await api.deleteWatcher(p.Path)
-                            showToast('Deleted', 'success')
-                            onRefresh()
-                          } catch (e) {
-                            showToast(String(e), 'error')
-                          }
-                        })
-                      }
-                    />
-                  </Stack>
-                </Stack>
-                {p.Path in editingExcludes && (
-                  <Box sx={{ mt: 1.5 }}>
-                    <TextField
-                      label="Exclude patterns (gitignore syntax, one per line)"
-                      multiline
-                      minRows={2}
-                      fullWidth
-                      size="small"
-                      value={editingExcludes[p.Path]}
-                      placeholder={'llama-cpp-*/\n/restore/\n*.generated.go'}
-                      helperText="Relative to the project root. The repo's .gitignore, .stignore and .astignore are honored automatically. Already-indexed files that match are purged on save."
-                      onChange={(e) => setEditingExcludes({ ...editingExcludes, [p.Path]: e.target.value })}
-                    />
-                    <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                      <Button size="small" variant="contained" disabled={!!pendingPaths[p.Path]} onClick={() => void saveExcludes(p.Path)}>
-                        Save excludes
-                      </Button>
-                      <Button size="small" onClick={() => closeExcludes(p.Path)}>
-                        Cancel
-                      </Button>
-                    </Stack>
-                  </Box>
-                )}
-                {!p.LinkedParent && linkable(p).length > 0 && (
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mt: 1 }}>
-                    <FormControl size="small" sx={{ minWidth: 200 }}>
-                      <InputLabel>Link subproject</InputLabel>
-                      <Select
-                        label="Link subproject"
-                        value={linkChild[p.Path] || ''}
-                        onChange={(e) => setLinkChild({ ...linkChild, [p.Path]: e.target.value })}
-                      >
-                        {linkable(p).map((c) => (
-                          <MenuItem key={c.Path} value={c.Path}>
-                            {c.Label}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                    <Button
-                      size="small"
-                      disabled={!linkChild[p.Path]}
-                      onClick={async () => {
-                        try {
-                          await api.linkProject(p.Path, linkChild[p.Path])
-                          showToast('Linked', 'success')
-                          setLinkChild({ ...linkChild, [p.Path]: '' })
-                          onRefresh()
-                        } catch (e) {
-                          showToast(String(e), 'error')
-                        }
-                      }}
-                    >
-                      Link
-                    </Button>
-                    <Typography variant="caption" color="text.secondary">
-                      Auto-link on index; search fans out to children
-                    </Typography>
-                  </Stack>
-                )}
-              </Box>
-            ))}
-          </Stack>
-          {projectPageCount > 1 && (
-            <Stack direction="row" sx={{ justifyContent: 'center', mt: 2 }}>
-              <Pagination
-                count={projectPageCount}
-                page={clampedProjectPage}
-                onChange={(_e, page) => setProjectPage(page)}
-                size="small"
-              />
-            </Stack>
-          )}
-        </CardContent>
-      </Card>
-
+        <ProjectsSection data={data} onRefresh={onRefresh} />
         <DormantProjectsSection refreshKey={data} />
         <WatcherSection data={data} />
       </GroupPanel>

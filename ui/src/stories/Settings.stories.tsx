@@ -5,6 +5,7 @@ import { EmbedQueueSettingsSection } from '../components/EmbedQueueSettingsSecti
 import { FeaturesSection } from '../components/FeaturesSection'
 import { HandoffSettingsSection } from '../components/HandoffSettingsSection'
 import { EmbeddingSection } from '../components/SettingsFormSections'
+import { ProjectsSection } from '../components/ProjectsSection'
 import { NetworkAccessSection } from '../components/NetworkAccessSection'
 import { DormantProjectsSection } from '../components/RetentionSection'
 import { fixtureIndexHealth, fixtureMcpTier, fixtureSettings } from '../storybook/fixtures'
@@ -102,3 +103,12 @@ export const EmbeddingDocker: Story = embeddingStory('docker', {
   EmbedDockerModel: 'ai/qwen3-embedding',
   EmbedDockerDimensions: '768',
 })
+
+/** Projects card: sortable table, pinned first and the empty "/" project last; click a row for its detail panel. */
+export const Projects: Story = {
+  render: () => (
+    <StoryFrame>
+      <ProjectsSection data={fixtureSettings} onRefresh={() => {}} />
+    </StoryFrame>
+  ),
+}

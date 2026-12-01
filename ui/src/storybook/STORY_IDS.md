@@ -17,6 +17,7 @@
 - `dashboard-settings--embedding-ollama`
 - `dashboard-settings--embedding-open-ai`
 - `dashboard-settings--embedding-docker`
+- `dashboard-settings--projects`
 - `dashboard-installer--default`
 - `dashboard-installer--preview-open`
 - `dashboard-handoffs--overview`
