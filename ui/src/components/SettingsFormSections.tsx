@@ -23,7 +23,6 @@ import {
 } from '@mui/material'
 
 import { api } from '../api/client'
-import { auxUnavailable } from '../lib/auxEmbedder'
 import { OnnxRuntimeSection } from './OnnxRuntimeSection'
 import type { HostDiskTestResult, SettingsData } from '../api/types'
 import { useToast } from '../context/ToastContext'
@@ -31,8 +30,14 @@ import { useSettingsDraft, type SettingsDraft } from '../hooks/useSettingsDraft'
 import { SECRET_SET } from '../lib/settingsDraft'
 import {
   draftField,
+  EMBED_BACKEND_KEYS,
+  EMBED_BACKEND_OPTIONS,
+  EMBED_RESTART_KEYS,
   EMBED_SECRET_KEYS,
   embeddingSaved,
+  ONNX_PROVIDER_INHERIT,
+  SECOND_EMBEDDER_SECTION_ID,
+  secondEmbedderSaved,
   HOST_DISK_DOC_URL,
   HOST_DISK_KEY,
   hostDiskSaved,
@@ -44,8 +49,6 @@ import {
   watcherSaved,
 } from '../lib/settingsSections'
 import { SettingsSaveBar } from './SettingsSaveBar'
-
-const EMBED_BACKENDS = ['onnx', 'ollama', 'http', 'openai', 'docker']
 
 /** A settings card around a draft: amber border while dirty, Save / Discard at the bottom. */
 const DraftCard = ({ id, title, draft, children }: { id: string; title: string; draft: SettingsDraft; children: ReactNode }) => (
@@ -118,72 +121,23 @@ export const PerformanceSection = ({ data }: { data: SettingsData }) => {
   return (
     <DraftCard id="performance" title="Performance" draft={draft}>
       <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap' }} useFlexGap>
-        <TextField label="Idle unload (minutes)" type="number" size="small" {...draftField(draft, 'idle_unload_minutes')} />
+        <TextField label="Idle unload (minutes)" type="number" size="small" {...draftField(draft, 'idle_unload_minutes', 'A local model unloads after this long unused. 0 never unloads.')} />
         <TextField
-          label="Max embed workers"
-          type="number"
+          label="Request timeout"
           size="small"
-          slotProps={{ htmlInput: { min: 1, max: 64 } }}
-          {...draftField(draft, 'embed_worker_max', 'Primary pool +/− cap')}
+          placeholder="300s"
+          {...draftField(draft, 'EMBED_REMOTE_TIMEOUT', 'One request to a remote embedder: 90s, 5m… Empty uses 300s.')}
         />
-        {!auxUnavailable(data) && (
-          <>
-            <TextField
-              label="Max aux embed workers"
-              type="number"
-              size="small"
-              slotProps={{ htmlInput: { min: 1, max: 32 } }}
-              {...draftField(draft, 'embed_aux_worker_max', 'Aux catch-up pool cap')}
-            />
-            <TextField
-              label="Aux embed workers"
-              type="number"
-              size="small"
-              slotProps={{ htmlInput: { min: 0, max: Number(draft.value('embed_aux_worker_max')) || 10 } }}
-              {...draftField(draft, 'EMBED_AUX_WORKERS', 'Also adjustable on Overview')}
-            />
-            <DraftSelect
-              draft={draft}
-              k="EMBED_AUX_BACKEND"
-              label="Aux embed backend"
-              minWidth={180}
-              options={[
-                ['onnx', 'onnx (local)'],
-                ['http', 'http'],
-                ['ollama', 'ollama'],
-                ['openai', 'openai / litellm'],
-                ['docker', 'docker (DMR)'],
-              ]}
-            />
-            {draft.value('EMBED_AUX_BACKEND') === 'onnx' && (data.OnnxProviderOptions?.length ?? 0) > 0 && (
-              <DraftSelect
-                draft={draft}
-                k="EMBED_AUX_ONNX_PROVIDER"
-                label="Aux local device"
-                minWidth={200}
-                options={[
-                  ['inherit', 'Same as primary'],
-                  ...(data.OnnxProviderOptions ?? []).map((o): [string, string] => [o.value, o.label]),
-                ]}
-              />
-            )}
-          </>
-        )}
         {data.EmbedProbeIntervalSec != null && (
           <TextField
             label="Probe interval (sec)"
             type="number"
             size="small"
             slotProps={{ htmlInput: { min: 5, max: 600 } }}
-            {...draftField(draft, 'embed_probe_interval_seconds')}
+            {...draftField(draft, 'embed_probe_interval_seconds', 'How often a remote embedder is checked.')}
           />
         )}
       </Stack>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
-        Aux controls appear on the embeddings card when the aux backend differs from the primary backend. A local
-        (onnx) aux model loads only when an aux worker picks up a job and unloads after the idle timeout, so 0 aux
-        workers means nothing embeds on this machine.
-      </Typography>
     </DraftCard>
   )
 }
@@ -225,23 +179,118 @@ export const VirtualContextSection = ({ data }: { data: SettingsData }) => {
   )
 }
 
+/** Marks a field whose saved value takes effect only after ast-mcp restarts. */
+const RestartChip = () => <Chip label="Needs restart" size="small" color="warning" variant="outlined" sx={{ mt: 0.75, flexShrink: 0 }} />
+
+const DIMS_HELP = 'Sent with each request. Empty sends 768, the size the index stores; 0 leaves it to the model.'
+
 /**
- * Embedding backend: the backend and its URL / credentials save together, so the embedder
- * reloads once with a complete configuration instead of after each field.
+ * The connection fields of one backend, bound to an embedder card's draft. Only the given
+ * backend's fields render; the other backends keep their saved values.
+ */
+const BackendFields = ({ draft, backend, data, saved, skip = [] }: { draft: SettingsDraft; backend: string; data: SettingsData; saved: Record<string, string>; skip?: string[] }) => {
+  const keys = new Set((EMBED_BACKEND_KEYS[backend] ?? []).filter((k) => !skip.includes(k)))
+  const envSet = new Set(data.EmbedEnvOverrides ?? [])
+  const text = (k: string, label: string, helper: string, placeholder = '', type?: string) => {
+    if (!keys.has(k)) return null
+    const fromEnv = envSet.has(k) ? ` The ${k} environment variable is set and wins over this value.` : ''
+    return (
+      <Stack key={k} direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+        <TextField label={label} size="small" fullWidth type={type} placeholder={placeholder} {...draftField(draft, k, helper + fromEnv)} />
+        {EMBED_RESTART_KEYS.includes(k) && <RestartChip />}
+      </Stack>
+    )
+  }
+  return (
+    <>
+      {text('MODEL_DIR', 'Model directory', 'Folder holding the local model. Empty uses the model folder beside the ast-mcp binary.', '/path/to/model')}
+      {text('EMBED_HTTP_URL', 'HTTP URL', 'The embedding endpoint. Empty uses http://127.0.0.1:8080/embed.', 'http://127.0.0.1:8080/embed')}
+      {keys.has('EMBED_HTTP_BEARER') && <SecretField draft={draft} k="EMBED_HTTP_BEARER" label="HTTP bearer" saved={saved} />}
+      {text('OLLAMA_HOST', 'Ollama host', 'Empty uses http://127.0.0.1:11434.', 'http://127.0.0.1:11434')}
+      {text('OLLAMA_EMBED_MODEL', 'Ollama model', 'Empty uses nomic-embed-text.', 'nomic-embed-text')}
+      {text('EMBED_OPENAI_BASE_URL', 'Base URL', 'An OpenAI-compatible API root including /v1 (OpenAI, LiteLLM…). Empty uses https://api.openai.com/v1.', 'https://api.openai.com/v1')}
+      {keys.has('EMBED_OPENAI_API_KEY') && <SecretField draft={draft} k="EMBED_OPENAI_API_KEY" label="OpenAI API key" saved={saved} />}
+      {text('EMBED_OPENAI_MODEL', 'Model', 'Required. Without it the server falls back to the local model.', 'text-embedding-3-small')}
+      {text('EMBED_OPENAI_DIMENSIONS', 'Dimensions', DIMS_HELP, '768', 'number')}
+      {text('EMBED_DOCKER_URL', 'Docker Model Runner URL', 'Empty uses http://127.0.0.1:12434.', 'http://127.0.0.1:12434')}
+      {text('EMBED_DOCKER_MODEL', 'Model', 'Empty uses ai/qwen3-embedding.', 'ai/qwen3-embedding')}
+      {text('EMBED_DOCKER_DIMENSIONS', 'Dimensions', DIMS_HELP, '768', 'number')}
+    </>
+  )
+}
+
+/** An embedder's worker pool: how many workers run now, and the cap the Overview +/− buttons stop at. */
+const WorkerFields = ({ draft, countKey, maxKey, hardMax, min }: { draft: SettingsDraft; countKey: string; maxKey: string; hardMax: number; min: number }) => (
+  <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap' }} useFlexGap>
+    {draft.value(countKey) !== '' && (
+      <TextField
+        label="Workers"
+        type="number"
+        size="small"
+        slotProps={{ htmlInput: { min, max: Number(draft.value(maxKey)) || hardMax } }}
+        {...draftField(draft, countKey, 'Jobs this embedder runs at once. Also adjustable on Overview.')}
+      />
+    )}
+    <TextField label="Max workers" type="number" size="small" slotProps={{ htmlInput: { min: 1, max: hardMax } }} {...draftField(draft, maxKey, `Upper limit for Workers, 1–${hardMax}.`)} />
+  </Stack>
+)
+
+/**
+ * Embedder 1, the primary: its backend, that backend's fields and its workers save together, so
+ * the embedder reloads once with a complete configuration instead of after each field.
  */
 export const EmbeddingSection = ({ data, onRefresh }: { data: SettingsData; onRefresh?: () => void }) => {
   const { showToast } = useToast()
   const saved = embeddingSaved(data)
-  const draft = useSettingsDraft('embedding', 'Embedding backend', saved, { secrets: EMBED_SECRET_KEYS })
+  const draft = useSettingsDraft('embedding', 'Embedder 1', saved, { secrets: EMBED_SECRET_KEYS })
+  const backend = draft.value('EMBED_BACKEND')
+  const envSet = new Set(data.EmbedEnvOverrides ?? [])
+  const providers = data.OnnxProviderOptions ?? []
   return (
-    <DraftCard id="embedding" title="Embedding backend" draft={draft}>
+    <DraftCard id="embedding" title="Embedder 1" draft={draft}>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+        Every instance has this one. It embeds new and changed code and answers searches.
+      </Typography>
       <Chip label={`Active: ${data.EmbedActiveBackend} / ${data.EmbedActiveModel}`} size="small" sx={{ mb: 2 }} />
       <OnnxRuntimeSection data={data} onRefresh={onRefresh ?? (() => {})} />
       <Stack spacing={2}>
-        <DraftSelect draft={draft} k="EMBED_BACKEND" label="Backend" options={EMBED_BACKENDS.map((b) => [b, b])} />
-        <TextField label="HTTP URL" size="small" fullWidth {...draftField(draft, 'EMBED_HTTP_URL')} />
-        <SecretField draft={draft} k="EMBED_HTTP_BEARER" label="HTTP bearer" saved={saved} />
-        <SecretField draft={draft} k="EMBED_OPENAI_API_KEY" label="OpenAI API key" saved={saved} />
+        <DraftSelect draft={draft} k="EMBED_BACKEND" label="Backend" minWidth={240} options={EMBED_BACKEND_OPTIONS} />
+        {envSet.has('EMBED_BACKEND') && (
+          <Typography variant="caption" color="warning.main">
+            The EMBED_BACKEND environment variable is set and wins over this value.
+          </Typography>
+        )}
+        {backend === 'onnx' && providers.length > 0 && (
+          <Box>
+            <DraftSelect
+              draft={draft}
+              k="EMBED_ONNX_PROVIDER"
+              label="Local device"
+              minWidth={240}
+              options={providers.map((o): [string, string] => [o.value, o.label])}
+            />
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              Where the local model runs. Applies on save: the model loads on that device at its next use. A second
+              embedder set to "Same as embedder 1" follows after a restart.
+              {envSet.has('EMBED_ONNX_PROVIDER') && ' The EMBED_ONNX_PROVIDER environment variable is set and wins over this value.'}
+            </Typography>
+          </Box>
+        )}
+        <BackendFields draft={draft} backend={backend} data={data} saved={saved} skip={['EMBED_ONNX_PROVIDER']} />
+        {backend === 'onnx' && data.ONNXRuntime && (
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+            <TextField
+              label="ONNX Runtime library"
+              size="small"
+              fullWidth
+              value={data.ONNXRuntime.path}
+              slotProps={{ htmlInput: { readOnly: true } }}
+              helperText="Read-only here. Set the ONNXRUNTIME_LIB environment variable, or use the managed install above."
+            />
+            <RestartChip />
+          </Stack>
+        )}
+        <WorkerFields draft={draft} countKey="EMBED_WORKERS" maxKey="embed_worker_max" hardMax={64} min={0} />
         <Box>
           <Button
             variant="outlined"
@@ -263,6 +312,96 @@ export const EmbeddingSection = ({ data, onRefresh }: { data: SettingsData; onRe
               Save first: the test uses the saved settings.
             </Typography>
           )}
+        </Box>
+      </Stack>
+    </DraftCard>
+  )
+}
+
+/**
+ * Embedder 2, for a machine with room for more: a second backend with its own workers that
+ * shares the queue with embedder 1 and keeps embedding when embedder 1 is unreachable. A small
+ * host leaves it off and sees only the Add button. (The server calls this pool "aux".)
+ */
+export const SecondEmbedderSection = ({ data }: { data: SettingsData }) => {
+  const saved = secondEmbedderSaved(data)
+  const draft = useSettingsDraft(SECOND_EMBEDDER_SECTION_ID, 'Embedder 2', saved, { secrets: EMBED_SECRET_KEYS })
+  const [adding, setAdding] = useState(false)
+  const primary = data.EmbedBackend || 'onnx'
+  const backend = draft.value('EMBED_AUX_BACKEND')
+  const on = (data.EmbedAuxWorkers ?? 0) > 0
+  const removing = on && draft.value('EMBED_AUX_WORKERS') === '0'
+  const providers = data.OnnxProviderOptions ?? []
+  const options = EMBED_BACKEND_OPTIONS.filter(([value]) => value !== primary || value === backend)
+  if (!on && !adding) {
+    return (
+      <Card variant="outlined" id={`settings-${SECOND_EMBEDDER_SECTION_ID}`} sx={{ ...settingsCardSx(false), borderStyle: 'dashed' }}>
+        <CardContent>
+          <Typography variant="subtitle1" gutterBottom>
+            One embedder
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            This instance embeds with embedder 1 only, which is all a small host needs. On a larger machine a second
+            embedder with its own workers can share the queue, and keeps embedding when embedder 1 cannot be reached.
+          </Typography>
+          <Button
+            variant="outlined"
+            size="small"
+            onClick={() => {
+              setAdding(true)
+              draft.set('EMBED_AUX_WORKERS', '1')
+              if (backend === primary) draft.set('EMBED_AUX_BACKEND', options[0]?.[0] ?? backend)
+            }}
+          >
+            Add an embedder
+          </Button>
+        </CardContent>
+      </Card>
+    )
+  }
+  const stop = () => {
+    if (on) draft.set('EMBED_AUX_WORKERS', '0')
+    else {
+      draft.discard()
+      setAdding(false)
+    }
+  }
+  return (
+    <DraftCard id={SECOND_EMBEDDER_SECTION_ID} title="Embedder 2" draft={draft}>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        Shares the embed queue with embedder 1. A local (onnx) model loads only when one of these workers picks up a job
+        and unloads after the idle timeout.
+      </Typography>
+      <Stack spacing={2}>
+        <DraftSelect draft={draft} k="EMBED_AUX_BACKEND" label="Backend" minWidth={240} options={options} />
+        {backend === primary && (
+          <Typography variant="caption" color="warning.main">
+            This is embedder 1's backend, so embedder 2 has no pool of its own. Pick a different backend.
+          </Typography>
+        )}
+        {backend === 'onnx' && providers.length > 0 && (
+          <DraftSelect
+            draft={draft}
+            k="EMBED_AUX_ONNX_PROVIDER"
+            label="Local device"
+            minWidth={240}
+            options={[[ONNX_PROVIDER_INHERIT, 'Same as embedder 1'], ...providers.map((o): [string, string] => [o.value, o.label])]}
+          />
+        )}
+        {backend === 'onnx' && data.AuxAvailable === false && (
+          <Typography variant="caption" color="warning.main">
+            {data.AuxUnavailableReason || 'ONNX Runtime is not available'}: the local model cannot load until it is installed (see embedder 1).
+          </Typography>
+        )}
+        {backend !== primary && <BackendFields draft={draft} backend={backend} data={data} saved={saved} skip={['EMBED_ONNX_PROVIDER', 'MODEL_DIR']} />}
+        <WorkerFields draft={draft} countKey="EMBED_AUX_WORKERS" maxKey="embed_aux_worker_max" hardMax={32} min={0} />
+        <Box>
+          <Button size="small" color="warning" disabled={removing} onClick={stop}>
+            Remove embedder 2
+          </Button>
+          <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+            {removing ? 'Its workers stop when you save. Its settings are kept.' : 'Stops its workers; its settings are kept.'}
+          </Typography>
         </Box>
       </Stack>
     </DraftCard>

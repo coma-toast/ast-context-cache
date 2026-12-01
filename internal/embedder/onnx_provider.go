@@ -13,6 +13,9 @@ import (
 // onnxProviderSetting selects the ONNX Runtime execution provider for the local embedder.
 const onnxProviderSetting = "EMBED_ONNX_PROVIDER"
 
+// ONNXProviderSetting is the settings key (and env var) for the primary local embedder's provider.
+const ONNXProviderSetting = onnxProviderSetting
+
 // AuxONNXProviderSetting selects the execution provider for the local (aux) catch-up embedder.
 // Empty means "same as EMBED_ONNX_PROVIDER".
 const AuxONNXProviderSetting = "EMBED_AUX_ONNX_PROVIDER"

@@ -55,6 +55,9 @@ func onnxProviderValues() []string {
 	return out
 }
 
+// embedWorkersSettingKey is the primary embed pool's worker count.
+const embedWorkersSettingKey = "EMBED_WORKERS"
+
 // reloadEmbedder rebuilds the embedder from the stored settings; tests swap it to count reloads.
 var reloadEmbedder = embedder.Reload
 
@@ -183,6 +186,14 @@ func validateSetting(key, value string, view settingsView) (string, error) {
 		return parseIntSetting(value, 1, embedqueue.AbsoluteMaxWorkers, fmt.Sprintf("embed_worker_max must be 1–%d", embedqueue.AbsoluteMaxWorkers))
 	case key == "embed_aux_worker_max":
 		return parseIntSetting(value, 1, 32, "embed_aux_worker_max must be 1–32")
+	case key == embedWorkersSettingKey:
+		max := embedqueue.MaxWorkers()
+		if raw, ok := view["embed_worker_max"]; ok {
+			if n, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil {
+				max = n
+			}
+		}
+		return parseIntSetting(value, embedqueue.MinWorkers, max, fmt.Sprintf("%s must be %d–%d", key, embedqueue.MinWorkers, max))
 	case key == "EMBED_AUX_WORKERS":
 		max := embedqueue.AuxMaxWorkers()
 		if raw, ok := view["embed_aux_worker_max"]; ok {
@@ -204,6 +215,23 @@ func validateSetting(key, value string, view settingsView) (string, error) {
 			return "", errs.NewCode(errs.CodeInvalidInput, key+" must be empty (inherit) or one of "+strings.Join(onnxProviderValues(), ", "))
 		}
 		return v, nil
+	case key == embedder.ONNXProviderSetting:
+		v := strings.ToLower(strings.TrimSpace(value))
+		if !embedder.ValidONNXProviderSetting(v) {
+			return "", errs.NewCode(errs.CodeInvalidInput, key+" must be empty (auto) or one of "+strings.Join(onnxProviderValues(), ", "))
+		}
+		return v, nil
+	case key == embedder.RemoteTimeoutSetting:
+		v := strings.TrimSpace(value)
+		if !embedder.ValidRemoteTimeoutSetting(v) {
+			return "", errs.NewCode(errs.CodeInvalidInput, key+" must be empty (300s) or a duration above zero such as 90s or 5m")
+		}
+		return v, nil
+	case key == "EMBED_OPENAI_DIMENSIONS" || key == "EMBED_DOCKER_DIMENSIONS":
+		if strings.TrimSpace(value) == "" {
+			return "", nil
+		}
+		return parseIntSetting(value, 0, 1<<16, key+" must be empty (768), 0 (let the model decide) or a positive whole number")
 	case key == "EMBED_BACKEND" || key == "EMBED_AUX_BACKEND":
 		v := normalizeEmbedBackendValue(value)
 		if v != "" && !slices.Contains(embedBackends, components.EmbedBackendUI(v)) {
@@ -290,7 +318,7 @@ func applySettings(w http.ResponseWriter, r *http.Request, vals map[string]strin
 			return out, slices.Sorted(maps.Keys(net))[0], err
 		}
 	}
-	var instanceChanged, faviconChanged, embedChanged bool
+	var instanceChanged, faviconChanged, embedChanged, auxChanged bool
 	for _, key := range keys {
 		value := vals[key]
 		out.values[key] = value
@@ -314,7 +342,9 @@ func applySettings(w http.ResponseWriter, r *http.Request, vals map[string]strin
 			if err = db.SetSetting(key, value); err == nil {
 				err = applySettingSideEffects(key, value)
 			}
-			embedChanged = embedChanged || embedder.IsSettingKey(key)
+			// The remote timeout is read when an embedder is built, so a save rebuilds it too.
+			embedChanged = embedChanged || embedder.IsSettingKey(key) || key == embedder.RemoteTimeoutSetting
+			auxChanged = auxChanged || key == "EMBED_AUX_BACKEND" || key == embedder.AuxONNXProviderSetting
 			out.notify |= settingNotifyMask(key)
 		}
 		if err != nil {
@@ -324,6 +354,15 @@ func applySettings(w http.ResponseWriter, r *http.Request, vals map[string]strin
 	if embedChanged {
 		snapshotEmbedProfileFromDB(db.GetSetting("EMBED_BACKEND", ""))
 		out.reload = true
+	}
+	// The second (aux) embedder is rebuilt once, after every key of the batch is stored, so its
+	// backend and that backend's fields can be saved together.
+	auxKey := auxSettingChanged(keys, auxChanged)
+	if auxKey != "" {
+		if err := reloadAuxEmbedder(); err != nil {
+			return out, auxKey, err
+		}
+		out.notify |= realtime.IndexHealth | realtime.HealthBar
 	}
 	if instanceChanged {
 		n := updateInstanceName()
@@ -354,6 +393,47 @@ func applySettings(w http.ResponseWriter, r *http.Request, vals map[string]strin
 	return out, "", nil
 }
 
+// auxSettingChanged returns the saved key that changes the aux embedder, or "" for none: its
+// backend or device, or a connection field of its backend while that is not also the primary's.
+func auxSettingChanged(keys []string, direct bool) string {
+	for _, k := range []string{"EMBED_AUX_BACKEND", embedder.AuxONNXProviderSetting} {
+		if direct && slices.Contains(keys, k) {
+			return k
+		}
+	}
+	if embedder.AuxSharesPrimary() {
+		return ""
+	}
+	aux := embedder.AuxBackend()
+	fields := profileKeysForBackend(aux)
+	for _, k := range keys {
+		if k != "MODEL_DIR" && slices.Contains(fields, k) {
+			return k
+		}
+		// A remote aux embedder reads the request timeout when it is built.
+		if k == embedder.RemoteTimeoutSetting && aux != "onnx" {
+			return k
+		}
+	}
+	return ""
+}
+
+// reloadAuxEmbedder saves the aux backend's fields as its profile, which the aux embedder is
+// built from, and rebuilds it. Tests swap it to count reloads.
+var reloadAuxEmbedder = func() error {
+	if !embedder.AuxSharesPrimary() {
+		snapshotEmbedProfileFromDB(embedder.AuxBackend())
+	}
+	if !embedder.AuxRuntimeReady() {
+		return nil
+	}
+	if err := embedder.ReloadAuxRuntime(); err != nil {
+		return err
+	}
+	embedqueue.SetAuxEmbedder(embedder.RawAux())
+	return nil
+}
+
 // applySettingSideEffects refreshes the caches and live workers a stored key feeds.
 func applySettingSideEffects(key, value string) error {
 	switch key {
@@ -371,14 +451,11 @@ func applySettingSideEffects(key, value string) error {
 		if _, err := embedqueue.SetAuxWorkerCount(n); err != nil {
 			logger.Warn("Failed to set aux embed workers", "workers", n, "error", err)
 		}
-	case "EMBED_AUX_BACKEND", embedder.AuxONNXProviderSetting:
-		if !embedder.AuxRuntimeReady() {
-			return nil
+	case embedWorkersSettingKey:
+		n, _ := strconv.Atoi(value)
+		if _, err := embedqueue.SetWorkerCount(n); err != nil {
+			logger.Warn("Failed to set embed workers", "workers", n, "error", err)
 		}
-		if err := embedder.ReloadAuxRuntime(); err != nil {
-			return err
-		}
-		embedqueue.SetAuxEmbedder(embedder.RawAux())
 	case embedder.ProbeIntervalSettingKey:
 		embedder.RestartConnectivityProbe()
 	case hostdisk.SettingKey:
@@ -391,7 +468,7 @@ func applySettingSideEffects(key, value string) error {
 func settingNotifyMask(key string) realtime.Reason {
 	switch {
 	case embedder.IsSettingKey(key), key == "idle_unload_minutes", key == "embed_worker_max", key == "embed_aux_worker_max",
-		key == "EMBED_AUX_WORKERS", key == "EMBED_AUX_BACKEND", key == embedder.AuxONNXProviderSetting, key == embedder.ProbeIntervalSettingKey:
+		key == "EMBED_AUX_WORKERS", key == embedWorkersSettingKey, key == "EMBED_AUX_BACKEND", key == embedder.AuxONNXProviderSetting, key == embedder.ProbeIntervalSettingKey:
 		return realtime.IndexHealth | realtime.HealthBar
 	case key == "project_exclude_paths", key == hostdisk.SettingKey:
 		return realtime.IndexHealth

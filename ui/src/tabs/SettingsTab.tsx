@@ -1,75 +1,56 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Alert,
   Box,
   Button,
   Card,
   CardContent,
-  Chip,
-  FormControl,
-  IconButton,
-  InputLabel,
-  MenuItem,
-  Pagination,
-  Select,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Typography,
 } from '@mui/material'
-import CheckIcon from '@mui/icons-material/Check'
-import CloseIcon from '@mui/icons-material/Close'
 import type {
   DataDirMoveStatus,
   IndexHealth,
   MCPTier,
-  Project,
   PruneStatus,
   SettingsData,
 } from '../api/types'
 import { api } from '../api/client'
 import { useToast } from '../context/ToastContext'
-import { formatBytes, formatNum } from '../api/client'
+import { formatBytes } from '../api/client'
 import { RecoveryBanner } from '../components/RecoveryBanner'
-import { DraftSwitch, EmbeddingSection, HostDiskSection, PerformanceSection, RetentionSection, VirtualContextSection, WatcherSection } from '../components/SettingsFormSections'
+import { DraftSwitch, EmbeddingSection, HostDiskSection, PerformanceSection, RetentionSection, SecondEmbedderSection, VirtualContextSection, WatcherSection } from '../components/SettingsFormSections'
 import { SettingsSaveBar } from '../components/SettingsSaveBar'
 import { SettingsSaveContext, useSettingsDraft, type SettingsSaveApi } from '../hooks/useSettingsDraft'
 import { settingsCardSx, storageSaved } from '../lib/settingsSections'
-import { ConfirmDeleteButton, FULL_DELETE_CONFIRM, FULL_DELETE_LABEL } from '../components/ConfirmDeleteButton'
+import { groupDirty, SETTINGS_GROUPS, settingsTargetFromUrl, settingsUrlForGroup } from '../lib/settingsTabs'
 import { DirectoryPicker } from '../components/DirectoryPicker'
-import { IndexRemovalsSection, ProjectRemovalStatus, REMOVALS_SECTION_ID } from '../components/RemovalsSection'
-import { DORMANT_SECTION_ID, DormantProjectsSection } from '../components/RetentionSection'
-import { refreshRemovals, useRemovals } from '../hooks/useRemovals'
+import { IndexRemovalsSection } from '../components/RemovalsSection'
+import { DormantProjectsSection } from '../components/RetentionSection'
 import { EmbedQueueSettingsSection } from '../components/EmbedQueueSettingsSection'
 import { FeaturesSection } from '../components/FeaturesSection'
 import { HandoffSettingsSection } from '../components/HandoffSettingsSection'
 import { InstallerSection } from '../components/InstallerSection'
 import { InstanceSettingsSection } from '../components/InstanceSettingsSection'
 import { NetworkAccessSection } from '../components/NetworkAccessSection'
+import { ProjectsSection } from '../components/ProjectsSection'
 import { UpdatesSection } from '../components/UpdatesSection'
 import { restartNow } from '../lib/restart'
 
-const PROJECTS_PAGE_SIZE = 8
+const currentTarget = () => settingsTargetFromUrl(window.location.search, window.location.hash)
 
-const SECTIONS = [
-  { id: 'general', label: 'General' },
-  { id: 'updates', label: 'Updates' },
-  { id: 'storage', label: 'Storage' },
-  { id: 'host-disks', label: 'Host disks' },
-  { id: 'features', label: 'Features' },
-  { id: 'performance', label: 'Performance' },
-  { id: 'embed-queue', label: 'Embed queue' },
-  { id: 'virtual', label: 'Virtual context' },
-  { id: 'handoff', label: 'Handoff' },
-  { id: 'embedding', label: 'Embedding' },
-  { id: 'watcher', label: 'Watcher' },
-  { id: 'retention', label: 'Retention' },
-  { id: DORMANT_SECTION_ID, label: 'Dormant projects' },
-  { id: REMOVALS_SECTION_ID, label: 'Index removals' },
-  { id: 'projects', label: 'Projects' },
-  { id: 'agents', label: 'Agent integration' },
-  { id: 'network', label: 'Network access' },
-  { id: 'mcp', label: 'MCP tier' },
-]
+/**
+ * One Settings tab's cards. A tab mounts the first time it is opened and then stays mounted while
+ * hidden, so unsaved edits on it survive a switch to another tab.
+ */
+const GroupPanel = ({ id, active, visited, children }: { id: string; active: string; visited: Set<string>; children: ReactNode }) => (
+  <Box role="tabpanel" id={`settings-panel-${id}`} aria-labelledby={`settings-tab-${id}`} sx={{ display: id === active ? 'block' : 'none' }}>
+    {visited.has(id) ? children : null}
+  </Box>
+)
 
 export function SettingsTab({
   data,
@@ -84,17 +65,11 @@ export function SettingsTab({
   /** Live index health, for the embed queue depth shown beside each limit. */
   indexHealth?: IndexHealth | null
 }) {
-  const { showToast } = useToast()
-  const [linkChild, setLinkChild] = useState<Record<string, string>>({})
-  const [projectSearch, setProjectSearch] = useState('')
-  const [projectPage, setProjectPage] = useState(1)
-const [renaming, setRenaming] = useState<Record<string, string>>({})
-	const [pendingPaths, setPendingPaths] = useState<Record<string, boolean>>({})
-	const removals = useRemovals()
-	/** Projects whose index is being removed, or is queued to be: their Reset and Delete wait. */
-	const removing = useMemo(() => new Set((removals?.active ?? []).map((r) => r.project_path)), [removals])
-	const [editingExcludes, setEditingExcludes] = useState<Record<string, string>>({})
-	const [editingPinned, setEditingPinned] = useState<Record<string, string>>({})
+  const [group, setGroup] = useState(() => currentTarget().group)
+  const [visited, setVisited] = useState(() => new Set([currentTarget().group]))
+  // The card an old #settings-<card> link points at; scrolled to once its tab has rendered.
+  const scrollTo = useRef<string | undefined>(currentTarget().section)
+  const [scrollTick, setScrollTick] = useState(0)
   const [dirtySections, setDirtySections] = useState<Record<string, boolean>>({})
   const markDirty = useCallback(
     (section: string, dirty: boolean) => setDirtySections((prev) => (!!prev[section] === dirty ? prev : { ...prev, [section]: dirty })),
@@ -115,450 +90,151 @@ const [renaming, setRenaming] = useState<Record<string, string>>({})
     return () => window.removeEventListener('beforeunload', warn)
   }, [anyDirty])
 
-  if (!data) return <Typography color="text.secondary">Loading settings…</Typography>
-
-  // Disables a row's action buttons for the duration of its own request, so a
-  // second click (or a click that lands while the list is mid-refresh) can't fire
-  // against a project whose row just moved or is still being acted on.
-  const withPending = async (path: string, action: () => Promise<void>) => {
-    setPendingPaths((prev) => ({ ...prev, [path]: true }))
-    try {
-      await action()
-    } finally {
-      setPendingPaths((prev) => {
-        const { [path]: _drop, ...rest } = prev
-        return rest
-      })
+  const openGroup = useCallback((next: string) => {
+    setGroup(next)
+    setVisited((prev) => (prev.has(next) ? prev : new Set(prev).add(next)))
+  }, [])
+  // Back / forward and hash links (including ones clicked while the page is open) pick the tab.
+  useEffect(() => {
+    const sync = () => {
+      const target = currentTarget()
+      scrollTo.current = target.section
+      openGroup(target.group)
+      setScrollTick((n) => n + 1)
     }
+    window.addEventListener('popstate', sync)
+    window.addEventListener('hashchange', sync)
+    return () => {
+      window.removeEventListener('popstate', sync)
+      window.removeEventListener('hashchange', sync)
+    }
+  }, [openGroup])
+  // Keep the tab in the URL, so a reload or a shared link opens the same tab.
+  useEffect(() => {
+    const target = settingsUrlForGroup(group, window.location, true)
+    if (target !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(null, '', target)
+  }, [group])
+  // The tab parameter belongs to Settings: drop it when the dashboard moves to another page.
+  useEffect(
+    () => () => {
+      const params = new URLSearchParams(window.location.search)
+      if (params.get('tab') === 'settings') return
+      window.history.replaceState(null, '', settingsUrlForGroup(SETTINGS_GROUPS[0].id, window.location, false))
+    },
+    [],
+  )
+  const loaded = !!data
+  useEffect(() => {
+    if (!loaded || !scrollTo.current) return
+    const el = document.getElementById(`settings-${scrollTo.current}`)
+    if (!el) return
+    scrollTo.current = undefined
+    el.scrollIntoView?.({ block: 'start' })
+  }, [loaded, group, scrollTick])
+  const selectGroup = (next: string) => {
+    if (next === group) return
+    window.history.pushState(null, '', settingsUrlForGroup(next, window.location, false))
+    openGroup(next)
   }
 
-  const projects = data.Projects || []
-  const projectExcludes = (path: string) => data.ProjectIndexExcludes?.[path] ?? []
-  const closeExcludes = (path: string) =>
-    setEditingExcludes((prev) => {
-      const { [path]: _drop, ...rest } = prev
-      return rest
-    })
-  const saveExcludes = (path: string) =>
-    withPending(path, async () => {
-      const patterns = (editingExcludes[path] ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
-      try {
-        await api.setProjectExcludes(path, patterns)
-        closeExcludes(path)
-        showToast(patterns.length ? 'Excludes saved; matching indexed files are being purged' : 'Excludes cleared', 'success')
-        onRefresh()
-      } catch (e) {
-        showToast(String(e), 'error')
-      }
-    })
-  const savePinnedNote = (path: string) =>
-    withPending(path, async () => {
-      try {
-        await api.savePinnedNote(path, editingPinned[path] || '', 'user')
-        setEditingPinned((prev) => {
-          const { [path]: _drop, ...rest } = prev
-          return rest
-        })
-        showToast('Pinned note saved', 'success')
-        onRefresh()
-      } catch (e) {
-        showToast(String(e), 'error')
-      }
-    })
-  const linkable = (parent: Project) =>
-    projects.filter((p) => p.Path !== parent.Path && p.LinkedParent === '' && !parent.LinkedChildren?.includes(p.Path))
-
-  const filteredProjects = projects.filter((p) => {
-    const q = projectSearch.trim().toLowerCase()
-    if (!q) return true
-    return (p.Label || p.Name || '').toLowerCase().includes(q) || p.Path.toLowerCase().includes(q)
-  })
-  const projectPageCount = Math.max(1, Math.ceil(filteredProjects.length / PROJECTS_PAGE_SIZE))
-  const clampedProjectPage = Math.min(projectPage, projectPageCount)
-  const pagedProjects = filteredProjects.slice(
-    (clampedProjectPage - 1) * PROJECTS_PAGE_SIZE,
-    clampedProjectPage * PROJECTS_PAGE_SIZE,
-  )
+  if (!data) return <Typography color="text.secondary">Loading settings…</Typography>
 
   return (
     <SettingsSaveContext.Provider value={saveApi}>
     <Box>
-      <Stack direction="row" spacing={1} useFlexGap sx={{
-        flexWrap: 'wrap',
-        mb: 3,
-        position: 'sticky',
-        top: { xs: 56, md: 56 },
-        zIndex: 10,
-        py: 1,
-        bgcolor: 'rgba(13,17,23,0.85)',
-        backdropFilter: 'blur(10px)',
-        borderBottom: '1px solid',
-        borderColor: 'divider',
-      }}>
-        {SECTIONS.map((s) => (
-          <Chip
-            key={s.id}
-            label={dirtySections[s.id] ? `${s.label} •` : s.label}
-            title={dirtySections[s.id] ? 'Unsaved changes' : undefined}
-            color={dirtySections[s.id] ? 'warning' : 'default'}
-            component="a"
-            href={`#settings-${s.id}`}
-            clickable
-            variant="outlined"
-            size="small"
-          />
-        ))}
-      </Stack>
-
-      <UpdatesSection />
-
-      <InstanceSettingsSection data={data} />
-
-      <StorageSection data={data} />
-
-      <HostDiskSection data={data} />
+      <Tabs
+        value={group}
+        onChange={(_e, next: string) => selectGroup(next)}
+        variant="scrollable"
+        scrollButtons="auto"
+        allowScrollButtonsMobile
+        aria-label="Settings sections"
+        sx={{
+          mb: 3,
+          position: 'sticky',
+          top: { xs: 56, md: 56 },
+          zIndex: 10,
+          bgcolor: 'rgba(13,17,23,0.85)',
+          backdropFilter: 'blur(10px)',
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+        }}
+      >
+        {SETTINGS_GROUPS.map((g) => {
+          const dirty = groupDirty(g, dirtySections)
+          return (
+            <Tab
+              key={g.id}
+              value={g.id}
+              id={`settings-tab-${g.id}`}
+              aria-controls={`settings-panel-${g.id}`}
+              label={dirty ? `${g.label} •` : g.label}
+              title={dirty ? 'Unsaved changes' : undefined}
+              sx={dirty ? { color: 'warning.main', '&.Mui-selected': { color: 'warning.main' } } : undefined}
+            />
+          )
+        })}
+      </Tabs>
 
       <RecoveryBanner />
 
-      <FeaturesSection refreshKey={data} />
-
-      <PerformanceSection data={data} />
-
-      <EmbedQueueSettingsSection data={data} indexHealth={indexHealth} />
-
-      <VirtualContextSection data={data} />
-
-      <HandoffSettingsSection data={data} />
-
-      <EmbeddingSection data={data} onRefresh={onRefresh} />
-
-      <WatcherSection data={data} />
-
-      <RetentionSection data={data} />
-
-      <DormantProjectsSection refreshKey={data} />
-
-      <IndexRemovalsSection />
-
-      <Card variant="outlined" id="settings-projects" sx={{ mb: 2 }}>
-        <CardContent>
-          <Typography variant="subtitle1" gutterBottom>
-            Projects
-          </Typography>
-          {data.ProjectsLoading && <Typography color="text.secondary">Loading…</Typography>}
-          {projects.length === 0 && !data.ProjectsLoading && (
-            <Typography color="text.secondary">No indexed projects — run index_files via MCP</Typography>
-          )}
-          {projects.length > 0 && (
-            <TextField
-              size="small"
-              fullWidth
-              placeholder="Filter projects by name or path…"
-              value={projectSearch}
-              onChange={(e) => {
-                setProjectSearch(e.target.value)
-                setProjectPage(1)
-              }}
-              sx={{ mb: 2 }}
-            />
-          )}
-          <Stack spacing={2}>
-            {pagedProjects.map((p) => (
-              <Box key={p.Path} sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, minWidth: 0 }}>
-                <Stack direction={{ xs: 'column', md: 'row' }} sx={{ justifyContent: 'space-between', alignItems: { xs: 'stretch', md: 'flex-start' }, gap: 2 }}>
-                  <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography sx={{ fontWeight: 600 }}>{p.Label}</Typography>
-                    <Typography
-                      variant="caption"
-                      sx={{ fontFamily: 'monospace', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                      title={p.Path}
-                    >
-                      {p.Path}
-                    </Typography>
-                    {(p.SymbolCount > 0 || p.QueryCount > 0) && (
-                      <Typography variant="caption" color="text.secondary">
-                        {formatNum(p.SymbolCount)} symbols · {formatNum(p.FileCount)} files · {formatNum(p.QueryCount)} queries
-                      </Typography>
-                    )}
-                    {p.LinkedParent && (
-                      <Typography variant="caption" sx={{ display: 'block' }}>
-                        Linked under: {p.LinkedParent}
-                      </Typography>
-                    )}
-                    {p.LinkedChildren?.map((c) => (
-                      <Stack key={c} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                        <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>
-                          {c}
-                        </Typography>
-                        <Button size="small" onClick={async () => {
-                          try {
-                            await api.unlinkProject(p.Path, c)
-                            showToast('Unlinked', 'success')
-                            onRefresh()
-                          } catch (e) {
-                            showToast(String(e), 'error')
-                          }
-                        }}>
-                          Unlink
-                        </Button>
-                      </Stack>
-                    ))}
-                  </Box>
-                  <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', flexShrink: 0 }}>
-                    {p.Path in renaming ? (
-                      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                        <TextField
-                          size="small"
-                          autoFocus
-                          value={renaming[p.Path]}
-                          placeholder={p.Name || 'Display name'}
-                          helperText="Clear to restore auto name"
-                          onChange={(e) => setRenaming({ ...renaming, [p.Path]: e.target.value })}
-                          onKeyDown={async (e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault()
-                              const next = renaming[p.Path].trim()
-                              const { [p.Path]: _drop, ...rest } = renaming
-                              setRenaming(rest)
-                              try {
-                                await api.setProjectLabel(p.Path, next)
-                                showToast(next ? 'Name updated' : 'Name reset to auto', 'success')
-                                onRefresh()
-                              } catch (err) {
-                                showToast(String(err), 'error')
-                              }
-                            }
-                            if (e.key === 'Escape') {
-                              const { [p.Path]: _drop, ...rest } = renaming
-                              setRenaming(rest)
-                            }
-                          }}
-                        />
-                        <IconButton
-                          size="small"
-                          aria-label="Save name"
-                          color="primary"
-                          onClick={async () => {
-                            const next = renaming[p.Path].trim()
-                            const { [p.Path]: _drop, ...rest } = renaming
-                            setRenaming(rest)
-                            try {
-                              await api.setProjectLabel(p.Path, next)
-                              showToast(next ? 'Name updated' : 'Name reset to auto', 'success')
-                              onRefresh()
-                            } catch (err) {
-                              showToast(String(err), 'error')
-                            }
-                          }}
-                        >
-                          <CheckIcon fontSize="inherit" />
-                        </IconButton>
-                        <IconButton
-                          size="small"
-                          aria-label="Cancel rename"
-                          onClick={() => {
-                            const { [p.Path]: _drop, ...rest } = renaming
-                            setRenaming(rest)
-                          }}
-                        >
-                          <CloseIcon fontSize="inherit" />
-                        </IconButton>
-                      </Stack>
-                    ) : (
-                      <Button
-                        size="small"
-                        disabled={!!pendingPaths[p.Path]}
-                        onClick={() => setRenaming({ ...renaming, [p.Path]: p.Label || p.Name || '' })}
-                      >
-                        Rename
-                      </Button>
-                    )}
-                    <Button size="small" disabled={!!pendingPaths[p.Path]} onClick={() => withPending(p.Path, async () => {
-                      try {
-                        await api.pinProject(p.Path, !p.Pinned)
-                        showToast(p.Pinned ? 'Unpinned' : 'Pinned', 'success')
-                        onRefresh()
-                      } catch (e) {
-                        showToast(String(e), 'error')
-                      }
-                    })}>
-                      {p.Pinned ? 'Unpin' : 'Pin'}
-                    </Button>
-
-                    <Box sx={{ mt: 1.5 }}>
-                        <TextField
-                          label="Pinned note"
-                          value={editingPinned[p.Path] ?? p.PinnedNote ?? ''}
-                          onChange={(e) => setEditingPinned({ ...editingPinned, [p.Path]: e.target.value })}
-                          multiline
-                          rows={2}
-                          sx={{ mt: 1 }}
-                          helperText="Max 500 tokens"
-                        />
-                        <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                          <Button size="small" variant="contained" disabled={!!pendingPaths[p.Path]} onClick={() => savePinnedNote(p.Path)}>
-                            Save
-                          </Button>
-                          <Button size="small" variant="outlined" onClick={() => setEditingPinned((prev) => {
-                            const { [p.Path]: _drop, ...rest } = prev
-                            return rest
-                          })}>
-                            Cancel
-                          </Button>
-                        </Stack>
-                      </Box>
-
-                    <Button
-                      size="small"
-                      disabled={!!pendingPaths[p.Path]}
-                      onClick={() =>
-                        p.Path in editingExcludes
-                          ? closeExcludes(p.Path)
-                          : setEditingExcludes({ ...editingExcludes, [p.Path]: projectExcludes(p.Path).join('\n') })
-                      }
-                    >
-                      Excludes{projectExcludes(p.Path).length > 0 ? ` (${projectExcludes(p.Path).length})` : ''}
-                    </Button>
-                    <Button size="small" color="warning" disabled={!!pendingPaths[p.Path] || removing.has(p.Path)} onClick={() => {
-                      if (!confirm(`Reset ${p.Label}? This drops its index so it is rebuilt from disk. Its notes, memory and handoffs are kept.`)) return
-                      void withPending(p.Path, async () => {
-                        try {
-                          await api.resetProject(p.Path)
-                          showToast('Reset', 'success')
-                          onRefresh()
-                        } catch (e) {
-                          showToast(String(e), 'error')
-                        }
-                      })
-                    }}>
-                      Reset
-                    </Button>
-                    <ConfirmDeleteButton
-                      variant="text"
-                      text={FULL_DELETE_LABEL}
-                      tooltip={FULL_DELETE_LABEL}
-                      confirmHint={FULL_DELETE_CONFIRM}
-                      label={p.Label || p.Name || p.Path}
-                      disabled={!!pendingPaths[p.Path] || removing.has(p.Path)}
-                      onConfirm={() =>
-                        void withPending(p.Path, async () => {
-                          try {
-                            // The delete runs in the background; its progress shows under this row.
-                            await api.deleteWatcher(p.Path)
-                            await refreshRemovals()
-                            showToast('Delete started', 'success')
-                            onRefresh()
-                          } catch (e) {
-                            showToast(String(e), 'error')
-                          }
-                        })
-                      }
-                    />
-                  </Stack>
-                </Stack>
-                <ProjectRemovalStatus path={p.Path} />
-                {p.Path in editingExcludes && (
-                  <Box sx={{ mt: 1.5 }}>
-                    <TextField
-                      label="Exclude patterns (gitignore syntax, one per line)"
-                      multiline
-                      minRows={2}
-                      fullWidth
-                      size="small"
-                      value={editingExcludes[p.Path]}
-                      placeholder={'llama-cpp-*/\n/restore/\n*.generated.go'}
-                      helperText="Relative to the project root. The repo's .gitignore, .stignore and .astignore are honored automatically. Already-indexed files that match are purged on save."
-                      onChange={(e) => setEditingExcludes({ ...editingExcludes, [p.Path]: e.target.value })}
-                    />
-                    <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                      <Button size="small" variant="contained" disabled={!!pendingPaths[p.Path]} onClick={() => void saveExcludes(p.Path)}>
-                        Save excludes
-                      </Button>
-                      <Button size="small" onClick={() => closeExcludes(p.Path)}>
-                        Cancel
-                      </Button>
-                    </Stack>
-                  </Box>
-                )}
-                {!p.LinkedParent && linkable(p).length > 0 && (
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mt: 1 }}>
-                    <FormControl size="small" sx={{ minWidth: 200 }}>
-                      <InputLabel>Link subproject</InputLabel>
-                      <Select
-                        label="Link subproject"
-                        value={linkChild[p.Path] || ''}
-                        onChange={(e) => setLinkChild({ ...linkChild, [p.Path]: e.target.value })}
-                      >
-                        {linkable(p).map((c) => (
-                          <MenuItem key={c.Path} value={c.Path}>
-                            {c.Label}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                    <Button
-                      size="small"
-                      disabled={!linkChild[p.Path]}
-                      onClick={async () => {
-                        try {
-                          await api.linkProject(p.Path, linkChild[p.Path])
-                          showToast('Linked', 'success')
-                          setLinkChild({ ...linkChild, [p.Path]: '' })
-                          onRefresh()
-                        } catch (e) {
-                          showToast(String(e), 'error')
-                        }
-                      }}
-                    >
-                      Link
-                    </Button>
-                    <Typography variant="caption" color="text.secondary">
-                      Auto-link on index; search fans out to children
-                    </Typography>
-                  </Stack>
-                )}
-              </Box>
-            ))}
-          </Stack>
-          {projectPageCount > 1 && (
-            <Stack direction="row" sx={{ justifyContent: 'center', mt: 2 }}>
-              <Pagination
-                count={projectPageCount}
-                page={clampedProjectPage}
-                onChange={(_e, page) => setProjectPage(page)}
-                size="small"
-              />
-            </Stack>
-          )}
-        </CardContent>
-      </Card>
-
-      <InstallerSection refreshKey={data} />
-
-      <NetworkAccessSection refreshKey={data} />
-
-      {mcpTier && (
-        <Card variant="outlined" id="settings-mcp">
-          <CardContent>
-            <Typography variant="subtitle1" gutterBottom>
-              MCP tool tier
-            </Typography>
-            <Typography variant="body2">Effective tier: {mcpTier.tier}</Typography>
-            <Typography variant="body2">Code mode (execute_code): {mcpTier.code_mode ? 'enabled' : 'disabled'}</Typography>
-            <Typography variant="caption" sx={{ fontFamily: 'monospace', display: 'block' }}>
-              {mcpTier.tools_json_path} {mcpTier.tools_json_exists ? '(exists)' : '(missing)'}
-            </Typography>
-            {Object.keys(mcpTier.tool_overrides ?? {}).length > 0 && (
-              <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>
-                Per-tool overrides:{' '}
-                {Object.entries(mcpTier.tool_overrides)
-                  .map(([name, o]) => `${name} (${o.enabled ? o.tier : 'disabled'})`)
-                  .join(', ')}
+      <GroupPanel id="general" active={group} visited={visited}>
+        <InstanceSettingsSection data={data} />
+        <UpdatesSection />
+        <FeaturesSection refreshKey={data} />
+        {mcpTier && (
+          <Card variant="outlined" id="settings-mcp" sx={{ mb: 2, scrollMarginTop: { xs: 120, md: 120 } }}>
+            <CardContent>
+              <Typography variant="subtitle1" gutterBottom>
+                MCP tool tier
               </Typography>
-            )}
-          </CardContent>
-        </Card>
-      )}
+              <Typography variant="body2">Effective tier: {mcpTier.tier}</Typography>
+              <Typography variant="body2">Code mode (execute_code): {mcpTier.code_mode ? 'enabled' : 'disabled'}</Typography>
+              <Typography variant="caption" sx={{ fontFamily: 'monospace', display: 'block' }}>
+                {mcpTier.tools_json_path} {mcpTier.tools_json_exists ? '(exists)' : '(missing)'}
+              </Typography>
+              {Object.keys(mcpTier.tool_overrides ?? {}).length > 0 && (
+                <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>
+                  Per-tool overrides:{' '}
+                  {Object.entries(mcpTier.tool_overrides)
+                    .map(([name, o]) => `${name} (${o.enabled ? o.tier : 'disabled'})`)
+                    .join(', ')}
+                </Typography>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </GroupPanel>
+
+      <GroupPanel id="storage" active={group} visited={visited}>
+        <StorageSection data={data} />
+        <RetentionSection data={data} />
+        <HostDiskSection data={data} />
+      </GroupPanel>
+
+      <GroupPanel id="embedding" active={group} visited={visited}>
+        <EmbeddingSection data={data} onRefresh={onRefresh} />
+        <SecondEmbedderSection data={data} />
+        <PerformanceSection data={data} />
+        <EmbedQueueSettingsSection data={data} indexHealth={indexHealth} />
+      </GroupPanel>
+
+      <GroupPanel id="context" active={group} visited={visited}>
+        <VirtualContextSection data={data} />
+        <HandoffSettingsSection data={data} />
+      </GroupPanel>
+
+      <GroupPanel id="access" active={group} visited={visited}>
+        <InstallerSection refreshKey={data} />
+        <NetworkAccessSection refreshKey={data} />
+      </GroupPanel>
+
+      <GroupPanel id="projects" active={group} visited={visited}>
+        <ProjectsSection data={data} onRefresh={onRefresh} />
+        <DormantProjectsSection refreshKey={data} />
+        <IndexRemovalsSection />
+        <WatcherSection data={data} />
+      </GroupPanel>
     </Box>
     </SettingsSaveContext.Provider>
   )

@@ -11,10 +11,22 @@ const DefaultRemoteTimeout = 15 * time.Second
 // DefaultHTTPEmbedTimeout is the HTTP client timeout for remote embedding API calls.
 const DefaultHTTPEmbedTimeout = 300 * time.Second
 
+// RemoteTimeoutSetting is the settings key (and env var) for the remote embedding call timeout.
+const RemoteTimeoutSetting = "EMBED_REMOTE_TIMEOUT"
+
+// ValidRemoteTimeoutSetting reports whether value is empty (the default) or a positive Go duration.
+func ValidRemoteTimeoutSetting(value string) bool {
+	if strings.TrimSpace(value) == "" {
+		return true
+	}
+	_, ok := parseDurationSetting(value)
+	return ok
+}
+
 // ResolveRemoteTimeout returns EMBED_REMOTE_TIMEOUT when set (env or dashboard settings),
 // otherwise DefaultHTTPEmbedTimeout.
 func ResolveRemoteTimeout() time.Duration {
-	if d, ok := parseDurationSetting(EffectiveEnv("EMBED_REMOTE_TIMEOUT")); ok {
+	if d, ok := parseDurationSetting(EffectiveEnv(RemoteTimeoutSetting)); ok {
 		return d
 	}
 	return DefaultHTTPEmbedTimeout
