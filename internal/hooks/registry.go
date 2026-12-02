@@ -96,6 +96,25 @@ func (r *Registry) TakePending(ctx context.Context, sessionID string) (PendingHa
 	return out, ok, err
 }
 
+// TakePendingByToolUseID removes and returns the pending handoff whose ToolUseID matches,
+// leaving the rest of the queue intact. This is how SubagentStart binds each subagent to
+// the handoff created for its own Agent call when the transcript stub isn't yet readable.
+// Returns ok=false when no pending entry matches the tool_use_id.
+func (r *Registry) TakePendingByToolUseID(ctx context.Context, sessionID, toolUseID string) (PendingHandoff, bool, error) {
+	var out PendingHandoff
+	var ok bool
+	err := r.update(ctx, sessionID, func(st *sessionState) {
+		for i, p := range st.Pending {
+			if p.ToolUseID == toolUseID {
+				out, ok = p, true
+				st.Pending = slices.Delete(st.Pending, i, i+1)
+				return
+			}
+		}
+	})
+	return out, ok, err
+}
+
 // DropPending removes the pending handoff ref, if queued.
 func (r *Registry) DropPending(ctx context.Context, sessionID, ref string) error {
 	return r.update(ctx, sessionID, func(st *sessionState) {
