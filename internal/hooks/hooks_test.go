@@ -450,6 +450,67 @@ func TestSubagentStart(t *testing.T) {
 		assert.Less(t, len(out.HookSpecificOutput.AdditionalContext), (maxDigestTokens+120)*charsPerToken)
 		assert.True(t, strings.HasSuffix(out.HookSpecificOutput.AdditionalContext, "…"))
 	})
+	t.Run("completed handoff is never injected", func(t *testing.T) {
+		srv := newFakeMCP(t, func(c toolCall) (any, bool) {
+			return map[string]any{"session_id": refA + ".c1", "brief": refA + " digest", "status": "done", "contexts": nil}, false
+		})
+		h := New(srv.URL(), t.TempDir())
+		require.NoError(t, h.registry.AddPending(context.Background(), parentSID, PendingHandoff{Ref: refA}))
+		out := decodeOutput(t, run(t, h, EventSubagentStart, encode(t, fixture(t, "SubagentStart.general-purpose"))))
+		assert.Equal(t, generic, out.HookSpecificOutput.AdditionalContext)
+	})
+
+	// concurrent subagents get their own handoffs based on tool_use_id
+	t.Run("concurrent subagents get own handoffs via tool_use_id", func(t *testing.T) {
+		var mu sync.Mutex
+		var opened []string
+		srv := newFakeMCP(t, func(c toolCall) (any, bool) {
+			mu.Lock()
+			defer mu.Unlock()
+			ref := c.Args["handoff"].(string)
+			opened = append(opened, ref)
+			return map[string]any{"session_id": ref + ".c1", "brief": ref + " digest", "contexts": nil}, false
+		})
+		h := New(srv.URL(), t.TempDir())
+		ctx := context.Background()
+		// Create two pending handoffs with different tool_use_id values
+		require.NoError(t, h.registry.AddPending(ctx, parentSID, PendingHandoff{Ref: refA, ToolUseID: "tool-a"}))
+		require.NoError(t, h.registry.AddPending(ctx, parentSID, PendingHandoff{Ref: refB, ToolUseID: "tool-b"}))
+
+		// Run two subagents concurrently with different tool_use_id values
+		var wg sync.WaitGroup
+		results := make([]string, 2)
+		for i, toolUseID := range []string{"tool-a", "tool-b"} {
+			in := fixture(t, "SubagentStart.general-purpose")
+			in["tool_use_id"] = toolUseID
+			in["agent_id"] = "agent" + toolUseID
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				out := decodeOutput(t, run(t, h, EventSubagentStart, encode(t, in)))
+				results[idx] = out.HookSpecificOutput.AdditionalContext
+			}(i)
+		}
+		wg.Wait()
+
+		// Both handoffs should have been opened, one refA and one refB
+		require.Len(t, opened, 2)
+		assert.Contains(t, opened, refA)
+		assert.Contains(t, opened, refB)
+
+		// Each subagent got its own handoff based on tool_use_id matching
+		var foundA, foundB bool
+		for _, r := range results {
+			if strings.Contains(r, "this subagent is handoff "+refA) {
+				foundA = true
+			}
+			if strings.Contains(r, "this subagent is handoff "+refB) {
+				foundB = true
+			}
+		}
+		assert.True(t, foundA, "one subagent got handoff "+refA)
+		assert.True(t, foundB, "one subagent got handoff "+refB)
+	})
 }
 
 // stopInput is the general-purpose SubagentStop fixture with its transcript pointed at a real
