@@ -183,7 +183,8 @@ ast-mcp retention set ~/spaces/task default # back to the defaults
 ast-mcp retention sweep                     # dry run: what would go dormant, nothing changes
 ```
 
-- **API**: `GET /api/retention`, `POST /api/retention` (`project_path`, `retention`, `actor`), `POST /api/retention/settings`, `POST /api/retention/sweep` (`{"dry_run": true}`).
+- **API**: `GET /api/retention`, `POST /api/retention` (`project_path`, `retention`, `actor`), `POST /api/retention/settings`, `POST /api/retention/sweep` (`{"dry_run": true, "scope": "all", "background": false}`), `GET /api/retention/sweep`.
+- **Run it now**: the dashboard's **Dormancy sweep** card (Settings → Projects, at the top) previews and runs the same sweep the daily job runs. `scope` limits a sweep to `projects` (checkouts not in a space) or `spaces` (checkouts inside a space); the default is `all`. With `"background": true` the call returns 202 at once (409 while another sweep runs) and `GET /api/retention/sweep` shows the sweep in progress, then its report. A real run (`"dry_run": false`) drops nothing while dormancy is off on the instance.
 
 Every retention change, and each time a project went dormant or woke, is kept in `project_lifecycle_events` and shown in the dashboard.
 

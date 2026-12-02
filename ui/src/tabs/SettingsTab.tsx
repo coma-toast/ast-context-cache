@@ -30,6 +30,7 @@ import { groupDirty, SETTINGS_GROUPS, settingsTargetFromUrl, settingsUrlForGroup
 import { DirectoryPicker } from '../components/DirectoryPicker'
 import { IndexRemovalsSection } from '../components/RemovalsSection'
 import { DormantProjectsSection } from '../components/RetentionSection'
+import { DormancySweepSection } from '../components/SweepSection'
 import { EmbedQueueSettingsSection } from '../components/EmbedQueueSettingsSection'
 import { FeaturesSection } from '../components/FeaturesSection'
 import { HandoffSettingsSection } from '../components/HandoffSettingsSection'
@@ -230,6 +231,7 @@ export function SettingsTab({
       </GroupPanel>
 
       <GroupPanel id="projects" active={group} visited={visited}>
+        <DormancySweepSection refreshKey={data} />
         <ProjectsSection data={data} onRefresh={onRefresh} />
         <DormantProjectsSection refreshKey={data} />
         <IndexRemovalsSection />

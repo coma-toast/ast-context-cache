@@ -22,7 +22,6 @@ import {
 
 import type {
   RetentionOverview,
-  RetentionReport,
   RetentionSettingKey,
   RetentionSettings,
   RetentionSettingsUpdate,
@@ -33,7 +32,7 @@ import { api } from '../api/client'
 import { useToast } from '../context/ToastContext'
 import { useReportDirty } from '../hooks/useSettingsDraft'
 import { settingsCardSx } from '../lib/settingsSections'
-import { DormantRemovals } from './RemovalsSection'
+import { announceRetentionChanged, RETENTION_CHANGED_EVENT } from '../lib/sweep'
 
 /** Section id: the nav chip links to #settings-dormant and reports unsaved edits under it. */
 export const DORMANT_SECTION_ID = 'dormant'
@@ -54,14 +53,6 @@ const RETENTION_FIELDS: { key: RetentionKey; label: string }[] = [
   { key: 'retention_pinned', label: 'Pinned projects' },
   { key: 'retention_base_clone', label: 'Base clones' },
 ]
-
-const OUTCOME_LABELS: Record<string, string> = {
-  would_go_dormant: 'would go dormant',
-  went_dormant: 'went dormant',
-  busy: 'kept: in use',
-  kept_as_copy_source: 'kept: copy source',
-  error: 'error',
-}
 
 /** Unsaved edits to the instance settings; the roots are edited as text, one path per line. */
 interface SettingsDraftState {
@@ -171,66 +162,15 @@ const RetentionField = ({
   )
 }
 
-/** The "would go dormant" list from one sweep. */
-const SweepReport = ({ report, preview }: { report: RetentionReport; preview: boolean }) => {
-  const candidates = report.candidates ?? []
-  return (
-    <Box>
-      <Typography variant="body2" sx={{ mb: 1 }}>
-        {preview ? 'Preview' : 'Last sweep'} ran {formatDateTime(report.at)} · checked {report.checked}{' '}
-        {report.checked === 1 ? 'project' : 'projects'} · {report.would_go_dormant} would go dormant · {report.went_dormant} went
-        dormant · {report.skipped} kept
-        {preview ? '. Nothing was changed.' : report.enabled ? '.' : '. Report only: nothing was dropped.'}
-      </Typography>
-      {candidates.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
-          No project is past its retention.
-        </Typography>
-      ) : (
-        <Box sx={{ overflowX: 'auto' }}>
-          <Table size="small" aria-label="Would go dormant">
-            <TableHead>
-              <TableRow>
-                <TableCell>Project</TableCell>
-                <TableCell>Idle</TableCell>
-                <TableCell>Retention</TableCell>
-                <TableCell>Source</TableCell>
-                <TableCell>Outcome</TableCell>
-                <TableCell>Reason</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {candidates.map((c) => (
-                <TableRow key={c.project_path}>
-                  <TableCell sx={pathCellSx}>{c.project_path}</TableCell>
-                  <TableCell>{days(c.idle_days)}</TableCell>
-                  <TableCell>{retentionLabel(c.retention)}</TableCell>
-                  <TableCell>{sourceLabel(c)}</TableCell>
-                  <TableCell>{OUTCOME_LABELS[c.outcome] ?? c.outcome}</TableCell>
-                  <TableCell>{c.reason || ''}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Box>
-      )}
-      {report.truncated && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-          The list is shortened; more projects are past their retention.
-        </Typography>
-      )}
-    </Box>
-  )
-}
-
 interface DormantProjectsSectionProps {
   /** Changes whenever App reloads settings (WebSocket `settings` panel, saves), so this refetches too. */
   refreshKey?: unknown
 }
 
 /**
- * Settings card for dormant projects: the per-instance switch and default retentions, the last
- * sweep's "would go dormant" report, each indexed project's retention, and the dormant projects.
+ * Settings card for dormant projects: the per-instance switch and default retentions, each
+ * indexed project's retention, and the dormant projects. Running a sweep and its report live in
+ * the Dormancy sweep card (SweepSection).
  */
 export const DormantProjectsSection = ({ refreshKey }: DormantProjectsSectionProps) => {
   const { showToast } = useToast()
@@ -239,8 +179,6 @@ export const DormantProjectsSection = ({ refreshKey }: DormantProjectsSectionPro
   const [draft, setDraft] = useState<SettingsDraftState>({})
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const [preview, setPreview] = useState<RetentionReport | null>(null)
-  const [previewing, setPreviewing] = useState(false)
   const [filter, setFilter] = useState('')
   const [rowDrafts, setRowDrafts] = useState<Record<string, string>>({})
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
@@ -258,6 +196,12 @@ export const DormantProjectsSection = ({ refreshKey }: DormantProjectsSectionPro
   useEffect(() => {
     void load()
   }, [load, refreshKey])
+
+  useEffect(() => {
+    const onChanged = () => void load()
+    window.addEventListener(RETENTION_CHANGED_EVENT, onChanged)
+    return () => window.removeEventListener(RETENTION_CHANGED_EVENT, onChanged)
+  }, [load])
 
   const settings = overview?.settings
   const locked = useMemo(() => new Set(overview?.env_locked ?? []), [overview])
@@ -315,22 +259,11 @@ export const DormantProjectsSection = ({ refreshKey }: DormantProjectsSectionPro
       setOverview((prev) => (prev ? { ...prev, settings: res.settings as RetentionSettings, env_locked: res.env_locked } : prev))
       setDraft({})
       showToast('Dormant projects settings saved', 'success')
-      void load()
+      announceRetentionChanged()
     } catch (e) {
       setSaveError(errorText(e))
     } finally {
       setSaving(false)
-    }
-  }
-
-  const runPreview = async () => {
-    setPreviewing(true)
-    try {
-      setPreview(await api.previewRetentionSweep())
-    } catch (e) {
-      showToast(errorText(e), 'error')
-    } finally {
-      setPreviewing(false)
     }
   }
 
@@ -356,7 +289,6 @@ export const DormantProjectsSection = ({ refreshKey }: DormantProjectsSectionPro
   }
 
   const projects = overview.projects ?? []
-  const report = preview ?? overview.report
   const dormant = overview.dormant ?? []
   const events = (overview.events ?? []).slice(0, MAX_EVENTS)
 
@@ -368,7 +300,8 @@ export const DormantProjectsSection = ({ refreshKey }: DormantProjectsSectionPro
         </Typography>
         <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1.5 }}>
           A project with no activity (a file change or a tool call) for its retention goes dormant. Going dormant drops only its
-          index; its notes, memory and handoffs stay. The next tool call wakes it with a background re-index.
+          index; its notes, memory and handoffs stay. The next tool call wakes it with a background re-index. To preview or run
+          the sweep now, use the Dormancy sweep card at the top.
         </Typography>
         {loadError && (
           <Alert severity="warning" sx={{ mb: 1.5 }}>
@@ -451,29 +384,6 @@ export const DormantProjectsSection = ({ refreshKey }: DormantProjectsSectionPro
             {saving ? 'Saving…' : 'Save'}
           </Button>
         </Stack>
-
-        <Stack direction="row" spacing={1} sx={{ mt: 3, mb: 1, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }} useFlexGap>
-          <Typography variant="subtitle2">Would go dormant</Typography>
-          <Stack direction="row" spacing={1}>
-            {preview && (
-              <Button size="small" onClick={() => setPreview(null)}>
-                Show last sweep
-              </Button>
-            )}
-            <Button size="small" variant="outlined" disabled={previewing} onClick={() => void runPreview()}>
-              {previewing ? 'Previewing…' : 'Preview sweep now'}
-            </Button>
-          </Stack>
-        </Stack>
-        {report ? (
-          <SweepReport report={report} preview={!!preview} />
-        ) : (
-          <Typography variant="body2" color="text.secondary">
-            No sweep has run yet.
-          </Typography>
-        )}
-
-        <DormantRemovals />
 
         <Typography variant="subtitle2" sx={{ mt: 3, mb: 1 }}>
           Indexed projects

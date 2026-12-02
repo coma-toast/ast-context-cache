@@ -224,19 +224,48 @@ func handleRetentionSettings(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleRetentionSweep runs a dormancy sweep now. dry_run (the default) previews
-// and changes nothing; with dry_run false it is the same sweep the daily job
-// runs, so it still only reports unless dormancy is enabled on this instance.
+// sweepStatus is what the dashboard's sweep card reads: the instance switch, the
+// sweep in progress (if any) and the last stored report.
+func sweepStatus() map[string]interface{} {
+	out := map[string]interface{}{"enabled": retention.LoadSettings().Enabled}
+	if cur, ok := retention.Current(); ok {
+		out["running"] = cur
+	}
+	if report, ok := retention.LastReport(); ok {
+		out["report"] = report
+	}
+	return out
+}
+
+func sweepFinished(report retention.Report) {
+	if report.WentDormant > 0 {
+		invalidateProjectsCache()
+	}
+}
+
+// handleRetentionSweep reports on the dormancy sweep (GET) or runs one now (POST).
+// dry_run (the default) previews and changes nothing; with dry_run false it is the
+// same sweep the daily job runs, so it still only reports unless dormancy is
+// enabled on this instance. scope limits it to standalone projects ("projects") or
+// to checkouts inside spaces ("spaces"); the default is "all". With background
+// true the sweep runs on its own and the call returns 202 at once, or 409 while
+// another sweep is running; GET then shows it as running and, later, its report.
 //
-//	POST {"dry_run": true}
+//	POST {"dry_run": true, "scope": "all", "background": false}
 func handleRetentionSweep(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+	if r.Method == http.MethodGet {
+		json.NewEncoder(w).Encode(sweepStatus())
+		return
+	}
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
 	req := struct {
-		DryRun *bool `json:"dry_run"`
+		DryRun     *bool  `json:"dry_run"`
+		Scope      string `json:"scope"`
+		Background bool   `json:"background"`
 	}{}
 	if r.ContentLength != 0 {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -244,10 +273,23 @@ func handleRetentionSweep(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	dryRun := req.DryRun == nil || *req.DryRun
-	report := retention.Sweep(retentionNow(), retention.SweepOptions{DryRun: dryRun})
-	if report.WentDormant > 0 {
-		invalidateProjectsCache()
+	scope, ok := retention.ParseScope(req.Scope)
+	if !ok {
+		retentionError(w, http.StatusBadRequest, "scope must be all, projects or spaces")
+		return
 	}
+	opts := retention.SweepOptions{DryRun: req.DryRun == nil || *req.DryRun, Scope: scope}
+	if req.Background {
+		if !retention.StartBackground(retentionNow(), opts, sweepFinished) {
+			retentionError(w, http.StatusConflict, "a dormancy sweep is already running")
+			return
+		}
+		logger.Info("Dormancy sweep started from the dashboard", "dry_run", opts.DryRun, "scope", scope)
+		w.WriteHeader(http.StatusAccepted)
+		json.NewEncoder(w).Encode(sweepStatus())
+		return
+	}
+	report := retention.Sweep(retentionNow(), opts)
+	sweepFinished(report)
 	json.NewEncoder(w).Encode(report)
 }

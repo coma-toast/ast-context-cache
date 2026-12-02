@@ -45,6 +45,8 @@ import type {
   RetentionOverview,
   RetentionProject,
   RetentionReport,
+  RetentionSweepScope,
+  RetentionSweepStatus,
   RetentionSettings,
   RetentionSettingsUpdate,
   SetFlagResponse,
@@ -382,8 +384,13 @@ export const api = {
   /** Saves only the fields given; rejects with the server's message on a 400. */
   saveRetentionSettings: (update: RetentionSettingsUpdate) =>
     post<{ status: string; settings: RetentionSettings; env_locked: string[] }>('/api/retention/settings', update),
+  /** The dormancy switch, the sweep in progress (if any) and the last stored report. */
+  retentionSweepStatus: () => get<RetentionSweepStatus>('/api/retention/sweep'),
   /** Previews a dormancy sweep; nothing goes dormant. */
-  previewRetentionSweep: () => post<RetentionReport>('/api/retention/sweep', { dry_run: true }),
+  previewRetentionSweep: (scope: RetentionSweepScope = 'all') => post<RetentionReport>('/api/retention/sweep', { dry_run: true, scope }),
+  /** Starts the real sweep in the background; rejects while another sweep is running. */
+  runRetentionSweep: (scope: RetentionSweepScope = 'all') =>
+    post<RetentionSweepStatus>('/api/retention/sweep', { dry_run: false, scope, background: true }),
   stopWatcher: (project_path: string) => post<{ status?: string }>('/api/stop-watcher', { project_path }),
   indexProject: (project_path: string) =>
     post<{ status?: string; symbols?: number }>('/api/index-project', { project_path }),

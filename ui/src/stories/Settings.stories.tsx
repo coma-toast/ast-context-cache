@@ -9,6 +9,7 @@ import { ProjectsSection } from '../components/ProjectsSection'
 import { NetworkAccessSection } from '../components/NetworkAccessSection'
 import { IndexRemovalsSection } from '../components/RemovalsSection'
 import { DormantProjectsSection } from '../components/RetentionSection'
+import { DormancySweepSection } from '../components/SweepSection'
 import { fixtureIndexHealth, fixtureMcpTier, fixtureSettings } from '../storybook/fixtures'
 
 const meta: Meta = {
@@ -72,7 +73,19 @@ export const IndexRemovals: Story = {
   ),
 }
 
-/** Dormant projects card: report-only, pinned default locked by its environment variable, last sweep shown. */
+/**
+ * Dormancy sweep card: Projects and Spaces ticked, dormancy on, a sweep going dormant on project 2 of 3,
+ * and the last real sweep grouped by space. "Preview sweep" swaps in a preview; "Run sweep now" asks first.
+ */
+export const DormancySweep: Story = {
+  render: () => (
+    <StoryFrame>
+      <DormancySweepSection />
+    </StoryFrame>
+  ),
+}
+
+/** Dormant projects card: report-only, pinned default locked by its environment variable. */
 export const DormantProjects: Story = {
   render: () => (
     <StoryFrame>

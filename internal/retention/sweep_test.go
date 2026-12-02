@@ -385,3 +385,75 @@ func TestSweepListsEachProjectThatWentDormantAsARemoval(t *testing.T) {
 	assert.ElementsMatch(t, []string{one, two}, paths)
 	assert.Equal(t, 3, indexRows(t, busy))
 }
+
+// A scoped sweep looks only at standalone projects or only at checkouts inside
+// spaces; the other kind is neither counted nor touched.
+func TestSweepScopeLimitsToProjectsOrSpaces(t *testing.T) {
+	w := newWorld(t)
+	enable(t)
+	inSpace := idleProject(t, w, "idle", 20)
+	solo := watcher.NormalizeProjectPath(filepath.Join(w.root, "work", "solo"))
+	require.NoError(t, os.MkdirAll(solo, 0o755))
+	seedIndex(t, solo, daysAgo(20))
+
+	preview := Sweep(testNow, SweepOptions{DryRun: true})
+	assert.Equal(t, ScopeAll, preview.Scope)
+	assert.Equal(t, map[string]string{inSpace: OutcomeWouldGoDormant, solo: OutcomeWouldGoDormant}, outcomes(preview))
+
+	spaces := Sweep(testNow, SweepOptions{Scope: ScopeSpaces})
+	assert.Equal(t, ScopeSpaces, spaces.Scope)
+	assert.Equal(t, 1, spaces.Checked, "only the checkout inside a space")
+	assert.Equal(t, map[string]string{inSpace: OutcomeWentDormant}, outcomes(spaces))
+	assert.True(t, db.IsProjectDormant(inSpace))
+	assert.False(t, db.IsProjectDormant(solo))
+	assert.Equal(t, 3, indexRows(t, solo), "a standalone project is untouched by a spaces sweep")
+	stored, ok := LastReport()
+	require.True(t, ok)
+	assert.Equal(t, ScopeSpaces, stored.Scope)
+
+	projects := Sweep(testNow, SweepOptions{Scope: ScopeProjects})
+	assert.Equal(t, 2, projects.Checked, "the standalone project and the base clone")
+	assert.Equal(t, map[string]string{solo: OutcomeWentDormant}, outcomes(projects))
+	assert.True(t, db.IsProjectDormant(solo))
+
+	for in, want := range map[string]string{"": ScopeAll, " Spaces ": ScopeSpaces, "projects": ScopeProjects, "all": ScopeAll} {
+		got, ok := ParseScope(in)
+		assert.True(t, ok, in)
+		assert.Equal(t, want, got, in)
+	}
+	_, ok = ParseScope("everything")
+	assert.False(t, ok)
+}
+
+// A background sweep returns at once, shows as running until it finishes, hands
+// its report to the callback, and refuses a second start meanwhile.
+func TestStartBackgroundRunsOneSweepAtATime(t *testing.T) {
+	w := newWorld(t)
+	enable(t)
+	idle := idleProject(t, w, "idle", 20)
+	entered, release := make(chan struct{}), make(chan struct{})
+	busyReason = func(string, time.Time) string {
+		close(entered)
+		<-release
+		return ""
+	}
+	_, running := Current()
+	require.False(t, running)
+
+	done := make(chan Report, 1)
+	require.True(t, StartBackground(testNow, SweepOptions{Scope: ScopeSpaces}, func(r Report) { done <- r }))
+	<-entered
+	cur, running := Current()
+	require.True(t, running)
+	assert.Equal(t, ScopeSpaces, cur.Scope)
+	assert.False(t, cur.DryRun)
+	assert.False(t, StartBackground(testNow, SweepOptions{}, nil), "a second sweep is refused while one runs")
+
+	close(release)
+	report := <-done
+	assert.Equal(t, map[string]string{idle: OutcomeWentDormant}, outcomes(report))
+	require.Eventually(t, func() bool { _, r := Current(); return !r && !background.Load() }, 5*time.Second, 5*time.Millisecond)
+	assert.True(t, StartBackground(testNow, SweepOptions{DryRun: true}, func(r Report) { done <- r }), "free again once it finished")
+	<-done
+	require.Eventually(t, func() bool { return !background.Load() }, 5*time.Second, 5*time.Millisecond)
+}

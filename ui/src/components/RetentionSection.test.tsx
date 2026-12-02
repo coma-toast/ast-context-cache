@@ -1,20 +1,18 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { RetentionOverview, RetentionProject, RetentionReport } from '../api/types'
+import type { RetentionOverview, RetentionProject } from '../api/types'
 import { buttonByText, clickAndSettle, mountHarness, typeInto, type Harness } from '../test/settingsHarness'
 
 const retention = vi.fn()
 const setRetention = vi.fn()
 const saveRetentionSettings = vi.fn()
-const previewRetentionSweep = vi.fn()
 
 vi.mock('../api/client', () => ({
   api: {
     retention: () => retention(),
     setRetention: (path: string, value: string) => setRetention(path, value),
     saveRetentionSettings: (update: unknown) => saveRetentionSettings(update),
-    previewRetentionSweep: () => previewRetentionSweep(),
   },
 }))
 
@@ -32,20 +30,6 @@ const project = (path: string, extra: Partial<RetentionProject> = {}): Retention
   ...extra,
 })
 
-const report: RetentionReport = {
-  at: '2026-11-29T03:00:00Z',
-  enabled: false,
-  dry_run: false,
-  checked: 3,
-  would_go_dormant: 1,
-  went_dormant: 0,
-  skipped: 1,
-  candidates: [
-    { project_path: '/spaces/ai-old/api', retention: '30', source: 'default', dormant: false, idle_days: 45, outcome: 'would_go_dormant' },
-    { project_path: '/git/api', retention: '30', source: 'default', dormant: false, idle_days: 40, outcome: 'kept_as_copy_source', reason: 'a space copies from it' },
-  ],
-}
-
 const overview = (extra: Partial<RetentionOverview> = {}): RetentionOverview => ({
   settings: { enabled: false, retention_default: '30', retention_pinned: '90', retention_base_clone: 'never', base_clone_roots: [] },
   env_locked: [],
@@ -59,7 +43,7 @@ let h: Harness
 
 beforeEach(() => {
   h = mountHarness()
-  for (const fn of [retention, setRetention, saveRetentionSettings, previewRetentionSweep]) fn.mockReset()
+  for (const fn of [retention, setRetention, saveRetentionSettings]) fn.mockReset()
 })
 
 afterEach(() => h.unmount())
@@ -77,34 +61,12 @@ describe('DormantProjectsSection', () => {
   it('says it only reports while the switch is off', async () => {
     await render(overview())
     expect(text()).toContain('Report only: the daily sweep lists what would go dormant and drops nothing.')
-    expect(text()).toContain('No sweep has run yet.')
     expect((input('enabled') as HTMLInputElement).checked).toBe(false)
   })
 
   it('hides the report-only text when dormancy is on', async () => {
     await render(overview({ settings: { ...overview().settings, enabled: true } }))
     expect(text()).not.toContain('Report only: the daily sweep')
-  })
-
-  it('lists the candidates of the last sweep with plain outcomes', async () => {
-    await render(overview({ report }))
-    expect(text()).toContain('checked 3 projects')
-    expect(text()).toContain('/spaces/ai-old/api')
-    expect(text()).toContain('45 days')
-    expect(text()).toContain('would go dormant')
-    expect(text()).toContain('kept: copy source')
-    expect(text()).toContain('a space copies from it')
-    expect(text()).not.toContain('No sweep has run yet.')
-  })
-
-  it('shows a preview sweep labelled as a preview', async () => {
-    previewRetentionSweep.mockResolvedValue({ ...report, dry_run: true, checked: 7 })
-    await render(overview())
-    await clickAndSettle(buttonByText(h.container, 'Preview sweep now'))
-    expect(previewRetentionSweep).toHaveBeenCalledTimes(1)
-    expect(text()).toContain('Preview ran')
-    expect(text()).toContain('checked 7 projects')
-    expect(text()).toContain('Nothing was changed.')
   })
 
   it('disables a setting an environment variable sets', async () => {
