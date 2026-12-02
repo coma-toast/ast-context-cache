@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"os"
 	"sort"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coma-toast/ast-context-cache/internal/db"
@@ -30,6 +32,37 @@ const SweepInterval = 24 * time.Hour
 // maxReportCandidates bounds the report kept in settings and sent to the dashboard.
 const maxReportCandidates = 1000
 
+// Which projects a sweep looks at. A space checkout is a project that sits
+// directly inside a space folder; every other project is a standalone one.
+const (
+	ScopeAll      = "all"
+	ScopeProjects = "projects"
+	ScopeSpaces   = "spaces"
+)
+
+// ParseScope turns a request value into a scope; empty means every project.
+func ParseScope(s string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", ScopeAll:
+		return ScopeAll, true
+	case ScopeProjects:
+		return ScopeProjects, true
+	case ScopeSpaces:
+		return ScopeSpaces, true
+	}
+	return "", false
+}
+
+func inScope(scope string, st Status) bool {
+	switch scope {
+	case ScopeProjects:
+		return st.Space == ""
+	case ScopeSpaces:
+		return st.Space != ""
+	}
+	return true
+}
+
 // Candidate is one project whose retention has elapsed, and what happened to it.
 type Candidate struct {
 	Status
@@ -45,7 +78,9 @@ type Report struct {
 	// a sweep someone asked for as a preview; it drops nothing even when enabled.
 	Enabled bool `json:"enabled"`
 	DryRun  bool `json:"dry_run"`
-	// Checked is how many indexed projects were looked at.
+	// Scope is which projects the sweep looked at: all, projects or spaces.
+	Scope string `json:"scope"`
+	// Checked is how many indexed projects in scope were looked at.
 	Checked      int         `json:"checked"`
 	WouldGo      int         `json:"would_go_dormant"`
 	WentDormant  int         `json:"went_dormant"`
@@ -60,6 +95,68 @@ type SweepOptions struct {
 	// DryRun previews: nothing is dropped, recorded or stored, whatever the
 	// instance switch says.
 	DryRun bool
+	// Scope limits the sweep to standalone projects or to space checkouts; empty
+	// means all. The copy-source rule still counts every project.
+	Scope string
+}
+
+// Running describes the sweep that is in progress.
+type Running struct {
+	StartedAt time.Time `json:"started_at"`
+	DryRun    bool      `json:"dry_run"`
+	Scope     string    `json:"scope"`
+}
+
+var (
+	runMu      sync.Mutex
+	running    *Running
+	background atomic.Bool
+)
+
+// Current returns the sweep in progress, or false when none is running.
+func Current() (Running, bool) {
+	runMu.Lock()
+	defer runMu.Unlock()
+	if running == nil {
+		return Running{}, false
+	}
+	return *running, true
+}
+
+func setRunning(r *Running) {
+	runMu.Lock()
+	running = r
+	runMu.Unlock()
+}
+
+// StartBackground runs one sweep on its own goroutine and returns at once. It
+// returns false, starting nothing, while another sweep is running. done, when
+// given, gets the finished report.
+func StartBackground(now time.Time, opts SweepOptions, done func(Report)) bool {
+	if !background.CompareAndSwap(false, true) {
+		return false
+	}
+	if _, busy := Current(); busy {
+		background.Store(false)
+		return false
+	}
+	// Shown as running from this moment, before the goroutine takes the sweep lock.
+	scope, _ := ParseScope(opts.Scope)
+	setRunning(&Running{StartedAt: time.Now(), DryRun: opts.DryRun, Scope: scope})
+	go func() {
+		defer background.Store(false)
+		defer func() {
+			if rec := recover(); rec != nil {
+				setRunning(nil)
+				logger.Error("Dormancy sweep panicked", "panic", rec)
+			}
+		}()
+		report := Sweep(now, opts)
+		if done != nil {
+			done(report)
+		}
+	}()
+	return true
 }
 
 var (
@@ -116,11 +213,17 @@ func dirExists(path string) bool {
 func Sweep(now time.Time, opts SweepOptions) Report {
 	sweepMu.Lock()
 	defer sweepMu.Unlock()
+	scope, ok := ParseScope(opts.Scope)
+	if !ok {
+		scope = ScopeAll
+	}
+	setRunning(&Running{StartedAt: time.Now(), DryRun: opts.DryRun, Scope: scope})
+	defer setRunning(nil)
 
 	db.FlushProjectActivity()
 	settings := LoadSettings()
 	apply := settings.Enabled && !opts.DryRun
-	report := Report{At: now, Enabled: settings.Enabled, DryRun: opts.DryRun, Candidates: []Candidate{}}
+	report := Report{At: now, Enabled: settings.Enabled, DryRun: opts.DryRun, Scope: scope, Candidates: []Candidate{}}
 
 	var projects []string
 	for _, p := range purge.IndexedProjects() {
@@ -131,7 +234,6 @@ func Sweep(now time.Time, opts SweepOptions) Report {
 		}
 		projects = append(projects, p)
 	}
-	report.Checked = len(projects)
 
 	r := NewResolver(now)
 	if !opts.DryRun {
@@ -156,10 +258,16 @@ func Sweep(now time.Time, opts SweepOptions) Report {
 	for _, p := range projects {
 		st := r.Status(p)
 		statuses[p] = st
+		if !inScope(scope, st) {
+			continue
+		}
+		report.Checked++
 		if st.Due(now) {
 			due = append(due, p)
 		}
 	}
+	// Every project counts here, in scope or not: a repository's copy source is
+	// picked among all its checkouts.
 	kept := copySources(projects, statuses, now)
 
 	// Queue every project that is about to go dormant before the first one starts,
@@ -231,7 +339,7 @@ func Sweep(now time.Time, opts SweepOptions) Report {
 		}
 		storeReport(report)
 	}
-	logger.Info("Dormancy sweep finished", "enabled", settings.Enabled, "dry_run", opts.DryRun, "checked", report.Checked,
+	logger.Info("Dormancy sweep finished", "enabled", settings.Enabled, "dry_run", opts.DryRun, "scope", scope, "checked", report.Checked,
 		"would_go_dormant", report.WouldGo, "went_dormant", report.WentDormant, "skipped", report.Skipped)
 	if report.WentDormant > 0 {
 		realtime.Notify(realtime.IndexCommitted | realtime.IndexHealth | realtime.WatchersChanged)

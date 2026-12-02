@@ -229,8 +229,88 @@ func TestRetentionSweepEndpoint(t *testing.T) {
 	require.Len(t, dormant, 1)
 	assert.Equal(t, project, dormant[0].(map[string]any)["project_path"])
 
-	code, _ := callJSON(t, handleRetentionSweep, http.MethodGet, "/api/retention/sweep", "")
+	code, _ := callJSON(t, handleRetentionSweep, http.MethodPut, "/api/retention/sweep", "")
 	assert.Equal(t, http.StatusMethodNotAllowed, code)
+}
+
+// GET reports the switch, the running sweep and the last report; scope narrows a
+// sweep; background starts one and returns before it finishes.
+func TestRetentionSweepStatusScopeAndBackground(t *testing.T) {
+	_, project := retentionAPI(t, 20)
+	post := func(body string) (int, map[string]any) {
+		return callJSON(t, handleRetentionSweep, http.MethodPost, "/api/retention/sweep", body)
+	}
+	status := func() map[string]any {
+		code, out := callJSON(t, handleRetentionSweep, http.MethodGet, "/api/retention/sweep", "")
+		require.Equal(t, http.StatusOK, code)
+		return out
+	}
+
+	out := status()
+	assert.Equal(t, false, out["enabled"])
+	assert.NotContains(t, out, "running")
+	assert.NotContains(t, out, "report")
+
+	code, out := post(`{"scope":"everything"}`)
+	assert.Equal(t, http.StatusBadRequest, code)
+	assert.Contains(t, out["error"], "scope")
+
+	// The test project is a standalone one: a spaces sweep does not see it.
+	code, out = post(`{"dry_run":true,"scope":"spaces"}`)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, "spaces", out["scope"])
+	assert.Equal(t, float64(0), out["checked"])
+	assert.Empty(t, out["candidates"])
+	code, out = post(`{"dry_run":true,"scope":"projects"}`)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, float64(1), out["would_go_dormant"])
+
+	// A real background run with the switch on: 202 now, the report on GET later.
+	require.NoError(t, db.SetSetting(retention.SettingEnabled, "true"))
+	code, out = post(`{"dry_run":false,"scope":"projects","background":true}`)
+	require.Equal(t, http.StatusAccepted, code, out)
+	assert.Equal(t, true, out["enabled"])
+	require.Eventually(t, func() bool {
+		s := status()
+		_, running := s["running"]
+		report, ok := s["report"].(map[string]any)
+		return !running && ok && report["went_dormant"] == float64(1)
+	}, 10*time.Second, 10*time.Millisecond)
+	symbols, saved := projectRows(t, project)
+	assert.Equal(t, 0, symbols)
+	assert.Equal(t, 2, saved)
+	assert.Equal(t, "projects", status()["report"].(map[string]any)["scope"])
+}
+
+// While a sweep runs, GET shows it and a second background start gets 409.
+func TestRetentionSweepBackgroundConflict(t *testing.T) {
+	retentionAPI(t, 20)
+	require.NoError(t, db.SetSetting(retention.SettingEnabled, "true"))
+	entered, release := make(chan struct{}), make(chan struct{})
+	retention.RegisterBusyProbe(func(string) string {
+		select {
+		case <-release:
+		default:
+			close(entered)
+			<-release
+		}
+		return ""
+	})
+	code, _ := callJSON(t, handleRetentionSweep, http.MethodPost, "/api/retention/sweep", `{"dry_run":false,"background":true}`)
+	require.Equal(t, http.StatusAccepted, code)
+	<-entered
+	_, out := callJSON(t, handleRetentionSweep, http.MethodGet, "/api/retention/sweep", "")
+	require.Contains(t, out, "running")
+	assert.Equal(t, false, out["running"].(map[string]any)["dry_run"])
+	code, out = callJSON(t, handleRetentionSweep, http.MethodPost, "/api/retention/sweep", `{"dry_run":false,"background":true}`)
+	assert.Equal(t, http.StatusConflict, code)
+	assert.Contains(t, out["error"], "already running")
+	close(release)
+	require.Eventually(t, func() bool {
+		_, s := callJSON(t, handleRetentionSweep, http.MethodGet, "/api/retention/sweep", "")
+		_, running := s["running"]
+		return !running
+	}, 10*time.Second, 10*time.Millisecond)
 }
 
 // Spaces Refresh and Prune drop the index of a project whose folder is gone and

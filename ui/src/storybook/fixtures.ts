@@ -19,6 +19,8 @@ import type {
   NetworkState,
   RemovalsStatus,
   RetentionOverview,
+  RetentionReport,
+  RetentionSweepStatus,
   SettingsData,
   Stats,
   UpdateCheckResult,
@@ -1235,6 +1237,45 @@ export const fixtureRetention: RetentionOverview = {
     candidates: [
       { project_path: '/home/demo/spaces/ai-stale/web', retention: '30', source: 'default', dormant: false, idle_days: 41, outcome: 'would_go_dormant' },
       { project_path: '/home/demo/git/web', retention: '30', source: 'default', dormant: false, idle_days: 35, outcome: 'kept_as_copy_source', reason: 'a space copies from it' },
+    ],
+  },
+}
+
+/** What "Preview sweep" shows: one standalone project and two checkouts of one space would go dormant, one is kept. */
+export const fixtureSweepPreview: RetentionReport = {
+  at: '2026-12-02T09:30:00Z',
+  enabled: true,
+  dry_run: true,
+  scope: 'all',
+  checked: 61,
+  would_go_dormant: 3,
+  went_dormant: 0,
+  skipped: 1,
+  candidates: [
+    { project_path: '/home/demo/work/billing', retention: '14', source: 'default', dormant: false, idle_days: 22, outcome: 'would_go_dormant' },
+    { project_path: '/home/demo/spaces/ai-stale/api', space: '/home/demo/spaces/ai-stale', retention: '14', source: 'default', dormant: false, idle_days: 41, outcome: 'would_go_dormant' },
+    { project_path: '/home/demo/spaces/ai-stale/web', space: '/home/demo/spaces/ai-stale', retention: '14', source: 'default', dormant: false, idle_days: 41, outcome: 'would_go_dormant' },
+    { project_path: '/home/demo/spaces/ai-busy/api', space: '/home/demo/spaces/ai-busy', retention: '14', source: 'default', dormant: false, idle_days: 19, outcome: 'busy', reason: 'embedding in progress' },
+  ],
+}
+
+/** Dormancy sweep card: dormancy on, and a last real sweep that made projects in two spaces dormant. */
+export const fixtureSweepStatus: RetentionSweepStatus = {
+  enabled: true,
+  report: {
+    at: '2026-12-01T03:00:00Z',
+    enabled: true,
+    dry_run: false,
+    scope: 'all',
+    checked: 64,
+    would_go_dormant: 0,
+    went_dormant: 3,
+    skipped: 1,
+    candidates: [
+      { project_path: '/home/demo/work/scratch', retention: '14', source: 'default', dormant: true, dormant_since: '2026-12-01T03:00:00Z', idle_days: 30, outcome: 'went_dormant' },
+      { project_path: '/home/demo/spaces/ai-old/api', space: '/home/demo/spaces/ai-old', retention: '14', source: 'default', dormant: true, dormant_since: '2026-12-01T03:00:00Z', idle_days: 33, outcome: 'went_dormant' },
+      { project_path: '/home/demo/spaces/ai-auth/api', space: '/home/demo/spaces/ai-auth', retention: '14', source: 'space', source_path: '/home/demo/spaces/ai-auth', dormant: true, dormant_since: '2026-12-01T03:00:00Z', idle_days: 16, outcome: 'went_dormant' },
+      { project_path: '/home/demo/git/web', retention: '30', source: 'default', dormant: false, idle_days: 35, outcome: 'kept_as_copy_source', reason: 'most recently active checkout of a repository with no indexed base clone' },
     ],
   },
 }

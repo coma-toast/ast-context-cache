@@ -1549,11 +1549,15 @@ export interface RetentionCandidate extends RetentionStatus {
   reason?: string
 }
 
-/** The result of one dormancy sweep (the daily one, or a preview). */
+/** Which projects a sweep looks at: all, standalone projects, or checkouts inside spaces. */
+export type RetentionSweepScope = 'all' | 'projects' | 'spaces'
+
+/** The result of one dormancy sweep (the daily one, one run by hand, or a preview). */
 export interface RetentionReport {
   at: string
   enabled: boolean
   dry_run: boolean
+  scope?: RetentionSweepScope
   checked: number
   would_go_dormant: number
   went_dormant: number
@@ -1571,6 +1575,13 @@ export interface RetentionEvent {
   actor?: string
   via?: string
   at: string
+}
+
+/** GET /api/retention/sweep: the instance switch, the sweep in progress and the last stored report. */
+export interface RetentionSweepStatus {
+  enabled: boolean
+  running?: { started_at: string; dry_run: boolean; scope: RetentionSweepScope }
+  report?: RetentionReport
 }
 
 export interface RetentionOverview {
