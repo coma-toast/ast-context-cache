@@ -105,7 +105,34 @@ func renderCodeResult(tool string, args map[string]any, projectPath, sid string,
 	}
 	r := newCodeResult(tool, projectPath, parsed, view)
 	text := r.render(cc.output, len(r.results), "")
-	if cc.offload && flags.Enabled(flags.KeyResultOffload) {
+	if cc.output != outputJSON && flags.Enabled(flags.KeySymbolCodec) && sid != "" {
+		rawText := text
+		encText, deltaLeg, codecStats, ok := encodeCodecOutput(sid, projectPath, r.results, rawText)
+		if ok {
+			statsMap, _ := meta[metaStatsKey].(map[string]any)
+			if statsMap == nil {
+				statsMap = map[string]any{}
+			}
+			statsMap["codec_entries"] = codecStats.EntriesTotal
+			statsMap["codec_delta_entries"] = codecStats.DeltaEntries
+			statsMap["codec_tokens_saved"] = codecStats.TokensSaved
+			meta[metaStatsKey] = statsMap
+
+			if cc.offload && flags.Enabled(flags.KeyResultOffload) && tokens.Count(encText) > resultOffloadThreshold() {
+				offloaded := r.offload(rawText, cc.output, args, projectPath, sid)
+				if stubLine, headBody, hasNL := strings.Cut(offloaded, "\n"); hasNL && strings.HasPrefix(stubLine, "[ctx_") {
+					encHead := encodeCodecHead(sid, headBody)
+					text = stubLine + "\n" + deltaLeg + encHead
+				} else {
+					text = encText
+				}
+			} else {
+				text = encText
+			}
+		} else if cc.offload && flags.Enabled(flags.KeyResultOffload) {
+			text = r.offload(text, cc.output, args, projectPath, sid)
+		}
+	} else if cc.offload && flags.Enabled(flags.KeyResultOffload) {
 		text = r.offload(text, cc.output, args, projectPath, sid)
 	}
 	if len(meta) == 0 {

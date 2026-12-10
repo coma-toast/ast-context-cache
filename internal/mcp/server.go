@@ -280,9 +280,18 @@ func handleToolCall(w http.ResponseWriter, rpcReq JSONRPCRequest) {
 		}
 	}
 
+	sid := sessionArg(toolArgs)
+	decodeCodecArgs(sid, projectPath, toolArgs)
+	if toolArgs != nil {
+		if pp, ok := toolArgs["project_path"].(string); ok && pp != "" && pp != projectPath {
+			if abs, err := filepath.Abs(pp); err == nil {
+				projectPath = watcher.NormalizeProjectPath(abs)
+			}
+		}
+	}
+
 	// Records the call as activity, ensures the watcher, and wakes a dormant project.
 	wakeNotice := touchProject(toolName, projectPath)
-	sid := sessionArg(toolArgs)
 	touchHandoffSession(sid)
 
 	var result interface{}

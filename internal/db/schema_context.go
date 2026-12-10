@@ -285,6 +285,36 @@ const (
 			notified_at TEXT
 		);
 	`
+	createCodecSessionsTable = `
+		CREATE TABLE IF NOT EXISTS codec_sessions (
+			session_id TEXT PRIMARY KEY,
+			project_path TEXT NOT NULL DEFAULT '',
+			alphabet TEXT NOT NULL DEFAULT 'hybrid',
+			emitted_count INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		);
+		CREATE INDEX IF NOT EXISTS idx_codec_sessions_project ON codec_sessions(project_path);
+	`
+	createCodecEntriesTable = `
+		CREATE TABLE IF NOT EXISTS codec_entries (
+			session_id TEXT NOT NULL,
+			entry_id INTEGER NOT NULL,
+			symbol TEXT NOT NULL,
+			value TEXT NOT NULL,
+			kind TEXT NOT NULL,
+			arity INTEGER NOT NULL DEFAULT 0,
+			orig_tokens INTEGER NOT NULL DEFAULT 0,
+			sym_tokens INTEGER NOT NULL DEFAULT 0,
+			seen_count INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			PRIMARY KEY (session_id, entry_id),
+			UNIQUE (session_id, symbol),
+			UNIQUE (session_id, value),
+			FOREIGN KEY (session_id) REFERENCES codec_sessions(session_id) ON DELETE CASCADE
+		);
+		CREATE INDEX IF NOT EXISTS idx_codec_entries_session ON codec_entries(session_id, entry_id);
+	`
 )
 
 func initContextSchema(conn *sql.DB) {
@@ -322,4 +352,7 @@ func initContextSchema(conn *sql.DB) {
 	conn.Exec(createHandoffClaimsTable)
 	conn.Exec(createHandoffClaimQueueTable)
 	conn.Exec(createHandoffClaimGrantsTable)
+
+	conn.Exec(createCodecSessionsTable)
+	conn.Exec(createCodecEntriesTable)
 }

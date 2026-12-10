@@ -81,6 +81,7 @@ type cursorOutput struct {
 
 type healthBody struct {
 	SearchNudge *bool `json:"search_nudge"`
+	SymbolCodec *bool `json:"symbol_codec"`
 }
 
 // searchNudge blocks a session's first Grep, Glob, or whole-file Read of a code file when no
@@ -211,24 +212,37 @@ func transcriptUsedAST(path string) bool {
 
 // nudgeEnabled asks the server for feature_search_nudge through its unauthenticated /health.
 func (h *Handler) nudgeEnabled(ctx context.Context) bool {
+	body, ok := h.healthFlags(ctx)
+	return ok && body.SearchNudge != nil && *body.SearchNudge
+}
+
+func (h *Handler) symbolCodecEnabled(ctx context.Context) bool {
+	if on, ok := envBool("AST_FEATURE_SYMBOL_CODEC"); ok {
+		return on
+	}
+	body, ok := h.healthFlags(ctx)
+	return ok && body.SymbolCodec != nil && *body.SymbolCodec
+}
+
+func (h *Handler) healthFlags(ctx context.Context) (healthBody, bool) {
 	if h.healthURL == "" {
-		return false
+		return healthBody{}, false
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.healthURL, nil)
 	if err != nil {
-		return false
+		return healthBody{}, false
 	}
 	resp, err := h.client.http.Do(req)
 	if err != nil {
-		logger.Debug("Search nudge health check failed", "error", err)
-		return false
+		logger.Debug("Health check failed", "error", err)
+		return healthBody{}, false
 	}
 	defer resp.Body.Close()
 	var body healthBody
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&body) != nil {
-		return false
+		return healthBody{}, false
 	}
-	return body.SearchNudge != nil && *body.SearchNudge
+	return body, true
 }
 
 func (h *Handler) markNudged(marker string) error {
