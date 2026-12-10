@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/coma-toast/ast-context-cache/internal/codec"
 	ctxpkg "github.com/coma-toast/ast-context-cache/internal/context"
 	"github.com/coma-toast/ast-context-cache/internal/contextnotes"
 	"github.com/coma-toast/ast-context-cache/internal/dashboard"
@@ -227,6 +228,7 @@ func main() {
 		mcpMux.HandleFunc("/health", handleMCPHealth)
 		mcpMux.HandleFunc("/embed", handleEmbedHTTP)
 		mcpMux.HandleFunc("/embed/health", handleEmbedHealthHTTP)
+		codec.RegisterHTTP(mcpMux, func() bool { return flags.Enabled(flags.KeySymbolCodec) })
 		mcpMux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/mcp") {
 				return
@@ -564,6 +566,8 @@ func buildHealthPayload() map[string]interface{} {
 		"abnormal_previous_run": embedqueue.AbnormalPreviousRun(),
 		// search_nudge lets "ast-mcp hook search-nudge" and the OpenCode plugin read the flag cheaply.
 		"search_nudge": flags.Enabled(flags.KeySearchNudge),
+		// symbol_codec lets host hooks inspect whether symbol-space compression is active.
+		"symbol_codec": flags.Enabled(flags.KeySymbolCodec),
 	}
 	addORTHealth(payload, embedder.ONNXRuntimeStatus(), embedder.AuxBackend())
 	payload["aux"] = auxHealth()

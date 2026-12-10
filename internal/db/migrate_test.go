@@ -370,3 +370,61 @@ func TestContextStepsV6BackfillsKBFTS(t *testing.T) {
 	require.NoError(t, ContextDB.QueryRow(`SELECT COUNT(*) FROM structured_memory_kb_fts`).Scan(&kbCount))
 	assert.Equal(t, 2, kbCount)
 }
+
+func TestContextStepsV8AddsCodecEntriesArity(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("DB_PATH", "")
+	require.NoError(t, os.MkdirAll(cacheDir(), 0o755))
+
+	ctxConn, err := sql.Open("sqlite3", contextDBPath())
+	require.NoError(t, err)
+	// Seed a v7 context.db (missing codec_entries.arity).
+	initContextSchema(ctxConn)
+	_, err = ctxConn.Exec(`
+		DROP TABLE IF EXISTS codec_entries;
+		DROP TABLE IF EXISTS codec_sessions;
+		CREATE TABLE codec_sessions (
+			session_id TEXT PRIMARY KEY,
+			project_path TEXT NOT NULL DEFAULT '',
+			alphabet TEXT NOT NULL DEFAULT 'hybrid',
+			emitted_count INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		);
+		CREATE TABLE codec_entries (
+			session_id TEXT NOT NULL,
+			entry_id INTEGER NOT NULL,
+			symbol TEXT NOT NULL,
+			value TEXT NOT NULL,
+			kind TEXT NOT NULL,
+			orig_tokens INTEGER NOT NULL DEFAULT 0,
+			sym_tokens INTEGER NOT NULL DEFAULT 0,
+			seen_count INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			PRIMARY KEY (session_id, entry_id),
+			UNIQUE (session_id, symbol),
+			UNIQUE (session_id, value),
+			FOREIGN KEY (session_id) REFERENCES codec_sessions(session_id) ON DELETE CASCADE
+		);
+		INSERT INTO codec_sessions (session_id, project_path, alphabet, emitted_count) VALUES ('s-v7', '/repo', 'hybrid', 1);
+		INSERT INTO codec_entries (session_id, entry_id, symbol, value, kind, orig_tokens, sym_tokens, seen_count)
+		VALUES ('s-v7', 1, '§cn', 'internal/contextnotes', 'path', 4, 2, 3);
+		PRAGMA user_version = 7;
+	`)
+	require.NoError(t, err)
+	require.NoError(t, ctxConn.Close())
+
+	t.Cleanup(Close)
+	require.NoError(t, Init())
+	assert.Equal(t, len(contextSteps), plainUserVersion(t, contextDBPath()))
+
+	var arity int
+	require.NoError(t, ContextDB.QueryRow(`SELECT arity FROM codec_entries WHERE session_id = 's-v7' AND entry_id = 1`).Scan(&arity))
+	assert.Equal(t, 0, arity)
+
+	_, err = ContextDB.Exec(
+		`INSERT INTO codec_entries (session_id, entry_id, symbol, value, kind, arity, orig_tokens, sym_tokens, seen_count)
+		 VALUES ('s-v7', 2, '网', 'func $1(w http.ResponseWriter, r *http.Request)', 'template', 1, 12, 1, 5)`,
+	)
+	require.NoError(t, err)
+}

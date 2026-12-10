@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/coma-toast/ast-context-cache/internal/codec"
 	astcontext "github.com/coma-toast/ast-context-cache/internal/context"
 	"github.com/coma-toast/ast-context-cache/internal/db"
 	"github.com/coma-toast/ast-context-cache/internal/errs"
@@ -248,6 +249,12 @@ func (c *handoffCall) runOpenHandoff(ctx context.Context, svc handoff.Service) (
 		resp, err := svc.Open(ctx, req)
 		if err != nil {
 			return nil, err
+		}
+		if flags.Enabled(flags.KeySymbolCodec) && !resp.Resumed && resp.SessionID != "" {
+			codecSID := codec.DefaultStore.ResolveSessionKey(string(resp.SessionID))
+			if leg := codec.DefaultStore.SeedCallerLegend(string(resp.SessionID), codecSID, resp.Mode == handoff.ModeFork); leg != "" {
+				resp.CodecLegend = strings.TrimSpace(leg)
+			}
 		}
 		c.recordDelivery(!resp.Resumed, resp.TokensAvailable, resp.TokensDelivered, resp.TokensUsed)
 		return resp, nil

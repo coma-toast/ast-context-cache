@@ -70,6 +70,9 @@ const (
 		FROM structured_memory
 		WHERE ref NOT IN (SELECT ref FROM structured_memory_kb_fts)`
 	pragmaStructuredMemoryTableInfoQuery = `PRAGMA table_info(structured_memory)`
+	// SYM-2: add arity column to codec_entries for persisted parameterized template patterns.
+	addCodecEntriesArityColumn       = `ALTER TABLE codec_entries ADD COLUMN arity INTEGER NOT NULL DEFAULT 0`
+	pragmaCodecEntriesTableInfoQuery = `PRAGMA table_info(codec_entries)`
 )
 
 var indexSteps []schemaStep
@@ -81,6 +84,39 @@ var contextSteps = []schemaStep{
 	{version: 4, name: "structured_memory_invalidation", run: execSteps(addStructuredMemoryInvalidatedReasonColumn, addStructuredMemoryWorldValidAtColumn, addStructuredMemoryWorldInvalidAtColumn, addStructuredMemoryExpiresAtColumn, createStructuredMemoryExpiresIndex)},
 	{version: 5, name: "structured_memory_quarantine", run: execSteps(addStructuredMemoryQuarantinedColumn)},
 	{version: 6, name: "structured_memory_kb", run: migrateStructuredMemoryKB},
+	{version: 7, name: "symbol_codec", run: execSteps(createCodecSessionsTable, createCodecEntriesTable)},
+	{version: 8, name: "symbol_codec_templates", run: migrateCodecEntriesArity},
+}
+
+func migrateCodecEntriesArity(tx *sql.Tx) error {
+	rows, err := tx.Query(pragmaCodecEntriesTableInfoQuery)
+	if err != nil {
+		return err
+	}
+	hasArity := false
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, colType string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		if name == "arity" {
+			hasArity = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	if !hasArity {
+		if _, err := tx.Exec(addCodecEntriesArityColumn); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func migrateStructuredMemoryKB(tx *sql.Tx) error {

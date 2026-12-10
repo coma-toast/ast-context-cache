@@ -180,6 +180,8 @@ func (h *Handler) handle(ctx context.Context, event string, stdin io.Reader) (*O
 		return nil, h.subagentStop(ctx, in)
 	case EventPreToolUseAgent:
 		return h.preToolUseAgent(ctx, in)
+	case EventPreToolUseCodecExpand:
+		return h.preToolUseCodecExpand(ctx, in)
 	}
 	return nil, errs.New("unknown hook event", "event", event)
 }
@@ -271,6 +273,9 @@ func (h *Handler) sessionStart(ctx context.Context, in *Input) (*Output, error) 
 		if err == nil && len(list.Handoffs) > 0 {
 			text += "\n" + formatHandoffList(in.SessionID, list.Handoffs)
 		}
+	}
+	if h.symbolCodecEnabled(ctx) {
+		text += "\nSymbol codec active: responses may include [codec: ...] delta legends; emit compressed symbols directly in tool calls and replies (hooks/proxy expand them)."
 	}
 	// Cap the briefing at maxDigestTokens (1,200 tokens ~ 4,800 runes)
 	text = truncateRunes(text, maxDigestTokens*charsPerToken)

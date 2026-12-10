@@ -17,6 +17,7 @@ const (
 	KeyModeV2             = "feature_mode_v2"
 	KeyResultOffload      = "feature_result_offload"
 	KeyMemoryV2           = "feature_memory_v2"
+	KeySymbolCodec        = "feature_symbol_codec"
 	handoffChildKeyPrefix = KeyHandoff + "_"
 )
 
@@ -116,5 +117,11 @@ var registry = []Flag{
 		Env:         "AST_FEATURE_MEMORY_V2",
 		Description: "Structured memory v2 features: recency decay ranking, TTL expiry, debug demotion output, and compact lines default.",
 		Default:     true,
+	},
+	{
+		Key:         KeySymbolCodec,
+		Env:         "AST_FEATURE_SYMBOL_CODEC",
+		Description: "Append-only symbol-space token codec (hybrid_full: §-mnemonic paths + 1-token non-ASCII macros) for code-tool outputs, symbol-native MCP inputs, and streaming decode endpoints.",
+		Default:     false,
 	},
 }

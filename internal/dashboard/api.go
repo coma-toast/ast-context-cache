@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/coma-toast/ast-context-cache/internal/cache"
+	"github.com/coma-toast/ast-context-cache/internal/codec"
 	"github.com/coma-toast/ast-context-cache/internal/contextnotes"
 	"github.com/coma-toast/ast-context-cache/internal/dashboard/components"
 	"github.com/coma-toast/ast-context-cache/internal/db"
@@ -20,6 +21,7 @@ import (
 	"github.com/coma-toast/ast-context-cache/internal/embedder"
 	"github.com/coma-toast/ast-context-cache/internal/embedqueue"
 	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/ast-context-cache/internal/flags"
 	"github.com/coma-toast/ast-context-cache/internal/handoff"
 	"github.com/coma-toast/ast-context-cache/internal/httpguard"
 	"github.com/coma-toast/ast-context-cache/internal/ignorepatterns"
@@ -144,6 +146,7 @@ func NewHandler(listen string) http.Handler {
 	mux.HandleFunc("/api/prune/status", handlePruneStatus)
 	mux.HandleFunc("/api/removals", handleRemovals)
 	mux.HandleFunc("/api/browse-dir", handleBrowseDir)
+	codec.RegisterHTTP(mux, func() bool { return flags.Enabled(flags.KeySymbolCodec) })
 	// Remote access login (only enforced for non-loopback clients when a token is set).
 	mux.HandleFunc(httpguard.LoginPath, httpguard.HandleLogin)
 

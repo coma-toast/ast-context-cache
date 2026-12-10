@@ -49,6 +49,10 @@ func newFakeMCP(t *testing.T, reply func(c toolCall) (any, bool)) *fakeMCP {
 	t.Helper()
 	f := &fakeMCP{reply: reply}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" {
+			http.NotFound(w, r)
+			return
+		}
 		var req struct {
 			ID     int    `json:"id"`
 			Method string `json:"method"`
@@ -269,6 +273,10 @@ func TestSessionStartRealDB(t *testing.T) {
 	// Create a test MCP server that returns the pinned note from the DB
 	// when get_pinned_note is called.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" {
+			http.NotFound(w, r)
+			return
+		}
 		var req struct {
 			ID     int    `json:"id"`
 			Method string `json:"method"`
