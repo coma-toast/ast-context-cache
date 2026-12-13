@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -301,4 +302,33 @@ func TestToolSchemasContainRequiredFields(t *testing.T) {
 	list := byName["list_context"]
 	listProps := list.InputSchema["properties"].(map[string]any)
 	assert.Contains(t, listProps, "expand", "list_context missing expand")
+}
+
+// Gemini / Vertex function declarations reject any array schema missing an "items" field
+// (HTTP 400 INVALID_ARGUMENT). Verify every registered tool schema satisfies this invariant.
+func TestAllArrayToolSchemasDeclareItems(t *testing.T) {
+	var check func(path string, node any)
+	check = func(path string, node any) {
+		switch v := node.(type) {
+		case map[string]any:
+			if typ, ok := v["type"].(string); ok && typ == "array" {
+				assert.Contains(t, v, "items", "array schema at %s must declare items", path)
+			}
+			for k, child := range v {
+				check(path+"."+k, child)
+			}
+		case []any:
+			for i, child := range v {
+				check(path+"["+strconv.Itoa(i)+"]", child)
+			}
+		}
+	}
+
+	for _, tl := range GetTools() {
+		raw, err := json.Marshal(tl.InputSchema)
+		require.NoError(t, err, tl.Name)
+		var decoded any
+		require.NoError(t, json.Unmarshal(raw, &decoded), tl.Name)
+		check(tl.Name, decoded)
+	}
 }
