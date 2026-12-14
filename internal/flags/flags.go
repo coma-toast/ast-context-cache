@@ -270,10 +270,16 @@ func resolve(f Flag) FlagState {
 	return st
 }
 
-// dragonflyEnvKey returns the DRAGONFLY_FEATURE_* equivalent for an AST_FEATURE_* env name.
+// dragonflyEnvKey returns the alternate env name for f.Env (AST_* <-> DRAGONFLY_*).
 func dragonflyEnvKey(legacy string) string {
 	if strings.HasPrefix(legacy, "AST_FEATURE_") {
 		return "DRAGONFLY_FEATURE_" + strings.TrimPrefix(legacy, "AST_FEATURE_")
+	}
+	if legacy == "DRAGONFLY_FEATURE_ENGINE" {
+		return "AST_FEATURE_DRAGONFLY_ENGINE"
+	}
+	if strings.HasPrefix(legacy, "DRAGONFLY_FEATURE_") {
+		return "AST_FEATURE_" + strings.TrimPrefix(legacy, "DRAGONFLY_FEATURE_")
 	}
 	return ""
 }

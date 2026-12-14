@@ -17,6 +17,7 @@ const (
 	KeyModeV2             = "feature_mode_v2"
 	KeyResultOffload      = "feature_result_offload"
 	KeyMemoryV2           = "feature_memory_v2"
+	KeyDragonflyEngine    = "feature_dragonfly_engine"
 	handoffChildKeyPrefix = KeyHandoff + "_"
 )
 
@@ -116,5 +117,12 @@ var registry = []Flag{
 		Env:         "AST_FEATURE_MEMORY_V2",
 		Description: "Structured memory v2 features: recency decay ranking, TTL expiry, debug demotion output, and compact lines default.",
 		Default:     true,
+	},
+	{
+		Key:         KeyDragonflyEngine,
+		Env:         "DRAGONFLY_FEATURE_ENGINE",
+		Description: "Optional Dragonfly Engine (oMLX) bridge: enables get_draft_context, live N-gram prewarm pushes, and the Engine dashboard card. Dragonfly works standalone when off.",
+		Default:     false,
+		Tools:       []string{"get_draft_context"},
 	},
 }
