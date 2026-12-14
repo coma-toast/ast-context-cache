@@ -2,8 +2,11 @@ package instance
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/coma-toast/ast-context-cache/internal/db"
 )
 
 func withEnv(t *testing.T, key, value string) {
@@ -134,12 +137,60 @@ func TestFallbackScopesDifferPerDataDir(t *testing.T) {
 }
 
 func TestTabTitle(t *testing.T) {
-	if got := TabTitle(""); got != "AST Context Cache" {
-		t.Errorf("empty TabTitle = %q", got)
+	if got := TabTitle(""); got != "Dragonfly" {
+		t.Errorf("empty TabTitle = %q, want %q", got, "Dragonfly")
 	}
-	if got := TabTitle("jd"); got != "jd · AST Context Cache" {
-		t.Errorf("named TabTitle = %q", got)
+	if got := TabTitle("jd"); got != "jd · Dragonfly" {
+		t.Errorf("named TabTitle = %q, want %q", got, "jd · Dragonfly")
 	}
+}
+
+func TestDragonflyEnvAndDataDirFallback(t *testing.T) {
+	t.Run("DRAGONFLY_INSTANCE_NAME precedes AST_INSTANCE_NAME", func(t *testing.T) {
+		withEnv(t, "AST_INSTANCE_NAME", "legacy-ast")
+		withEnv(t, "DRAGONFLY_INSTANCE_NAME", "new-dragonfly")
+		Init("")
+		if v, src := External(); v != "new-dragonfly" || src != SourceEnv {
+			t.Errorf("External() = %q/%s, want new-dragonfly/env", v, src)
+		}
+		withEnv(t, "DRAGONFLY_INSTANCE_NAME", "")
+		if v, src := External(); v != "legacy-ast" || src != SourceEnv {
+			t.Errorf("fallback External() = %q/%s, want legacy-ast/env", v, src)
+		}
+	})
+
+	t.Run("fresh install defaults to ~/.dragonfly", func(t *testing.T) {
+		home := t.TempDir()
+		withEnv(t, "HOME", home)
+		withEnv(t, "DB_PATH", "")
+		if got, want := db.GetDataDir(), filepath.Join(home, ".dragonfly"); got != want {
+			t.Errorf("fresh GetDataDir() = %q, want %q", got, want)
+		}
+		if got, want := db.LocationOverridePath(), filepath.Join(home, ".dragonfly.location"); got != want {
+			t.Errorf("fresh LocationOverridePath() = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("existing ~/.astcache is preserved automatically", func(t *testing.T) {
+		home := t.TempDir()
+		legacyDir := filepath.Join(home, ".astcache")
+		if err := os.MkdirAll(legacyDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		withEnv(t, "HOME", home)
+		withEnv(t, "DB_PATH", "")
+		if got := db.GetDataDir(); got != legacyDir {
+			t.Errorf("legacy GetDataDir() = %q, want %q", got, legacyDir)
+		}
+		// If ~/.dragonfly also exists, ~/.dragonfly takes precedence.
+		newDir := filepath.Join(home, ".dragonfly")
+		if err := os.MkdirAll(newDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if got := db.GetDataDir(); got != newDir {
+			t.Errorf("both-present GetDataDir() = %q, want %q", got, newDir)
+		}
+	})
 }
 
 func TestUpdateAndCurrent(t *testing.T) {
