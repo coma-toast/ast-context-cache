@@ -53,21 +53,12 @@ func runCLIWithProg(prog string, args []string, stdout, stderr io.Writer) (int, 
 		return runIndex(args[1:], stdout, stderr), true
 	case "optimize":
 		setupCLILogging(stderr)
-		return runOptimizeStub(args[1:], stdout, stderr), true
+		return runOptimize(args[1:], stdout, stderr), true
 	case "prune-projects":
 		setupCLILogging(stderr)
 		return runPruneProjects(args[1:], stdout, stderr), true
 	}
 	return exitOK, false
-}
-
-func runOptimizeStub(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
-		fmt.Fprintln(stdout, "Usage: dragonfly optimize <analyze|apply|prewarm|conventions> [flags]")
-		return exitOK
-	}
-	fmt.Fprintln(stderr, "dragonfly optimize: native optimizer wiring completes in JD-379")
-	return exitError
 }
 
 // setupCLILogging logs warnings and errors to w unless DRAGONFLY_LOG_LEVEL or AST_LOG_LEVEL asks for more.

@@ -66,7 +66,7 @@ func TestApplyDirtyGuardAndRollback(t *testing.T) {
 			CanonicalName: "config",
 			Edits: []ByteEdit{
 				{File: "a.go", StartByte: 21, EndByte: 24, OldText: "cfg", NewText: "config"},
-				{File: "a.go", StartByte: 41, EndByte: 44, OldText: "cfg", NewText: "config"},
+				{File: "a.go", StartByte: 43, EndByte: 46, OldText: "cfg", NewText: "config"},
 			},
 			SimDelta: SimDelta{SavedDecodeSteps: 5},
 		},
@@ -76,7 +76,7 @@ func TestApplyDirtyGuardAndRollback(t *testing.T) {
 			CanonicalName: "broken",
 			Edits: []ByteEdit{
 				{File: "b.go", StartByte: 21, EndByte: 27, OldText: "tmpVal", NewText: "broken"},
-				{File: "b.go", StartByte: 44, EndByte: 50, OldText: "tmpVal", NewText: "broken"},
+				{File: "b.go", StartByte: 46, EndByte: 52, OldText: "tmpVal", NewText: "broken"},
 			},
 			SimDelta: SimDelta{SavedDecodeSteps: 2},
 		},

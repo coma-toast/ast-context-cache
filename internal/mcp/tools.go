@@ -459,6 +459,8 @@ func GetTools() []Tool {
 		handoffTool(),
 		openHandoffTool(),
 		scratchpadTool(),
+		optimizeRepoTool(),
+		getDraftContextTool(),
 		{
 			Name:        "forget_memory",
 			Description: "Invalidate structured memory (soft-delete via valid_until). Modes: refs, subject+predicate, or all=true. With refs, each mem_* ref's scope is read from the stored entry (no scope/session_id needed) and only the named refs are touched; the response lists invalidated, not_found, already_invalid, and scope_mismatch refs, and sets error if no ref was invalidated or already invalid. all=true is limited by scope, session_id or project_path; with none of them it requires confirm=true.",
