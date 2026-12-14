@@ -270,19 +270,35 @@ func resolve(f Flag) FlagState {
 	return st
 }
 
-// envValue returns the env override for f. An unparseable value is ignored (and does not lock
-// the flag) rather than silently forcing it off.
+// dragonflyEnvKey returns the DRAGONFLY_FEATURE_* equivalent for an AST_FEATURE_* env name.
+func dragonflyEnvKey(legacy string) string {
+	if strings.HasPrefix(legacy, "AST_FEATURE_") {
+		return "DRAGONFLY_FEATURE_" + strings.TrimPrefix(legacy, "AST_FEATURE_")
+	}
+	return ""
+}
+
+// envValue returns the env override for f, preferring DRAGONFLY_FEATURE_* over AST_FEATURE_*.
+// An unparseable value is ignored (and does not lock the flag) rather than silently forcing it off.
 func envValue(f Flag) (on, ok bool) {
-	v := strings.TrimSpace(os.Getenv(f.Env))
-	if v == "" {
-		return false, false
+	candidates := make([]string, 0, 2)
+	if dfEnv := dragonflyEnvKey(f.Env); dfEnv != "" {
+		candidates = append(candidates, dfEnv)
 	}
-	on, err := strconv.ParseBool(v)
-	if err != nil {
-		logger.Warn("Ignoring invalid feature flag environment value", "key", f.Key, "env", f.Env, "value", v, "error", err)
-		return false, false
+	candidates = append(candidates, f.Env)
+	for _, envName := range candidates {
+		v := strings.TrimSpace(os.Getenv(envName))
+		if v == "" {
+			continue
+		}
+		on, err := strconv.ParseBool(v)
+		if err != nil {
+			logger.Warn("Ignoring invalid feature flag environment value", "key", f.Key, "env", envName, "value", v, "error", err)
+			return false, false
+		}
+		return on, true
 	}
-	return on, true
+	return false, false
 }
 
 func diff(old, next *snapshot) []change {

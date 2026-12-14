@@ -15,7 +15,7 @@ func TestSplitFreshInit(t *testing.T) {
 	}
 	defer Close()
 	for _, name := range []string{"index.db", "usage.db", "context.db"} {
-		p := filepath.Join(tmp, ".astcache", name)
+		p := filepath.Join(tmp, ".dragonfly", name)
 		if _, err := os.Stat(p); err != nil {
 			t.Fatalf("missing %s: %v", name, err)
 		}

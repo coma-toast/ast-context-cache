@@ -45,14 +45,17 @@ func Init(flagNameValue string) {
 	flagName = strings.TrimSpace(flagNameValue)
 }
 
-// External returns the name set by the -name flag (source flag) or
-// AST_INSTANCE_NAME (source env), flag first, or empty strings when neither is set.
+// External returns the name set by the -name flag (source flag),
+// DRAGONFLY_INSTANCE_NAME, or AST_INSTANCE_NAME (source env), in that order,
+// or empty strings when none is set.
 func External() (value, source string) {
 	if flagName != "" {
 		return flagName, SourceFlag
 	}
-	if v := strings.TrimSpace(os.Getenv("AST_INSTANCE_NAME")); v != "" {
-		return v, SourceEnv
+	for _, envKey := range []string{"DRAGONFLY_INSTANCE_NAME", "AST_INSTANCE_NAME"} {
+		if v := strings.TrimSpace(os.Getenv(envKey)); v != "" {
+			return v, SourceEnv
+		}
 	}
 	return "", ""
 }
@@ -153,13 +156,13 @@ func CookieName(scope string) string {
 	return "astcache_session_" + scope
 }
 
-// TabTitle returns the browser tab title for a name: "<name> · AST Context
-// Cache" when set, "AST Context Cache" otherwise.
+// TabTitle returns the browser tab title for a name: "<name> · Dragonfly"
+// when set, "Dragonfly" otherwise.
 func TabTitle(name string) string {
 	if strings.TrimSpace(name) == "" {
-		return "AST Context Cache"
+		return "Dragonfly"
 	}
-	return strings.TrimSpace(name) + " · AST Context Cache"
+	return strings.TrimSpace(name) + " · Dragonfly"
 }
 
 // ValidateName checks that a value is a valid instance_name setting value.

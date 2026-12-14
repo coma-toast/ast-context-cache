@@ -17,13 +17,23 @@ const (
 
 // locationOverridePath is a fixed sibling of the default data directory (never itself
 // relocated) that stores a user-chosen data directory set via the Settings UI "Move data
-// directory" action. The DB_PATH env var still takes precedence when set.
+// directory" action. It defaults to ~/.dragonfly.location and falls back to an existing
+// ~/.astcache.location when ~/.dragonfly.location does not yet exist. The DB_PATH env var
+// still takes precedence when set.
 func locationOverridePath() string {
 	home := os.Getenv("HOME")
 	if home == "" {
-		return ".astcache.location"
+		return ".dragonfly.location"
 	}
-	return filepath.Join(home, ".astcache.location")
+	primary := filepath.Join(home, ".dragonfly.location")
+	if _, err := os.Stat(primary); err == nil {
+		return primary
+	}
+	legacy := filepath.Join(home, ".astcache.location")
+	if _, err := os.Stat(legacy); err == nil {
+		return legacy
+	}
+	return primary
 }
 
 // LocationOverridePath is the public accessor for locationOverridePath.
@@ -42,9 +52,17 @@ func dataDirOverride() string {
 func defaultCacheDir() string {
 	home := os.Getenv("HOME")
 	if home == "" {
-		return ".astcache"
+		return ".dragonfly"
 	}
-	return filepath.Join(home, ".astcache")
+	primary := filepath.Join(home, ".dragonfly")
+	if _, err := os.Stat(primary); err == nil {
+		return primary
+	}
+	legacy := filepath.Join(home, ".astcache")
+	if _, err := os.Stat(legacy); err == nil {
+		return legacy
+	}
+	return primary
 }
 
 // cacheDir resolves the data directory for path-building purposes: DB_PATH env var >
@@ -79,7 +97,7 @@ func ResolveDataDir() (string, error) {
 	if !info.IsDir() {
 		return "", errs.NewCode(errs.CodeInvalidInput, fmt.Sprintf("data directory %s is not a directory", d), "path", d)
 	}
-	probe := filepath.Join(d, ".astcache-write-test")
+	probe := filepath.Join(d, ".dragonfly-write-test")
 	if err := os.WriteFile(probe, []byte("ok"), 0o644); err != nil {
 		return "", errs.WrapMessage("data directory is not writable", err, "path", d)
 	}

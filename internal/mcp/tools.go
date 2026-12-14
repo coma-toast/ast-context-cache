@@ -14,14 +14,25 @@ type ToolConfig struct {
 	Description string `json:"description"`
 }
 
-// ToolsConfigPath is the per-tool overrides file: $AST_MCP_TOOLS_CONFIG, else
-// ~/.astcache/tools.json. The dashboard reports the same path the server loads.
+// ToolsConfigPath is the per-tool overrides file: $DRAGONFLY_MCP_TOOLS_CONFIG,
+// else $AST_MCP_TOOLS_CONFIG, else ~/.dragonfly/tools.json (falling back to an
+// existing ~/.astcache/tools.json). The dashboard reports the same path the server loads.
 func ToolsConfigPath() string {
-	if p := os.Getenv("AST_MCP_TOOLS_CONFIG"); p != "" {
-		return p
+	for _, envKey := range []string{"DRAGONFLY_MCP_TOOLS_CONFIG", "AST_MCP_TOOLS_CONFIG"} {
+		if p := os.Getenv(envKey); p != "" {
+			return p
+		}
 	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".astcache", "tools.json")
+	primary := filepath.Join(home, ".dragonfly", "tools.json")
+	if _, err := os.Stat(primary); err == nil {
+		return primary
+	}
+	legacy := filepath.Join(home, ".astcache", "tools.json")
+	if _, err := os.Stat(legacy); err == nil {
+		return legacy
+	}
+	return primary
 }
 
 func LoadToolConfigs() map[string]*ToolConfig {
