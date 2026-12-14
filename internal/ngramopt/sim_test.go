@@ -1,6 +1,8 @@
 package ngramopt
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -80,31 +82,34 @@ func TestSimNgramTableAndAnalyticsRanker(t *testing.T) {
 	// Build a fixture with repeated synonym drift across files:
 	// hot.go (hot in trail) uses `cfg` repeatedly; cold.go uses `conf` once;
 	// neutral.go has identical single-token occurrences with zero gain.
-	hotSrc := []byte("package p\nfunc f1(cfg int) int { return cfg + cfg }\nfunc f2(cfg int) int { return cfg + 1 }\n")
-	coldSrc := []byte("package p\nfunc g1(conf int) int { return conf }\n")
+	tmpDir := t.TempDir()
+	hotSrc := []byte("package p\nfunc f1(config int) int { return config + config }\nfunc f2(config int) int { return config + 1 }\n")
+	coldSrc := []byte("package p\nfunc g1(cfg int) int { return cfg + cfg }\nfunc g2(conf int) int { return conf + 1 }\n")
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "hot.go"), hotSrc, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "cold.go"), coldSrc, 0o644))
 
 	res := ExtractResult{
-		RepoRoot: "/tmp/sim",
+		RepoRoot: tmpDir,
 		Config: RepoOptConfig{
 			Canonical: map[string]string{"cfg": "config", "conf": "config"},
 			Synonyms:  map[string][]string{"config": {"cfg", "conf"}},
 		},
 		Files: []FileScanEntry{
-			{RelPath: "hot.go", Language: "go", Content: hotSrc},
-			{RelPath: "cold.go", Language: "go", Content: coldSrc},
+			{RelPath: "hot.go", AbsPath: filepath.Join(tmpDir, "hot.go"), Language: "go"},
+			{RelPath: "cold.go", AbsPath: filepath.Join(tmpDir, "cold.go"), Language: "go"},
 		},
 		LocalSymbols: []SymbolOccurrence{
-			{File: "hot.go", Language: "go", ScopeID: "fn:hot:1", Name: "cfg", Kind: "param", StartByte: 18, EndByte: 21, Line: 2},
-			{File: "hot.go", Language: "go", ScopeID: "fn:hot:1", Name: "cfg", Kind: "local", StartByte: 40, EndByte: 43, Line: 2},
-			{File: "hot.go", Language: "go", ScopeID: "fn:hot:1", Name: "cfg", Kind: "local", StartByte: 46, EndByte: 49, Line: 2},
-			{File: "hot.go", Language: "go", ScopeID: "fn:hot:2", Name: "cfg", Kind: "param", StartByte: 60, EndByte: 63, Line: 3},
-			{File: "hot.go", Language: "go", ScopeID: "fn:hot:2", Name: "cfg", Kind: "local", StartByte: 82, EndByte: 85, Line: 3},
-			{File: "cold.go", Language: "go", ScopeID: "fn:cold:1", Name: "conf", Kind: "param", StartByte: 18, EndByte: 22, Line: 2},
+			{File: "hot.go", Language: "go", ScopeID: "fn:hot:1", Name: "config", Kind: "param", StartByte: 18, EndByte: 24, Line: 2},
+			{File: "cold.go", Language: "go", ScopeID: "fn:cold:1", Name: "cfg", Kind: "param", StartByte: 18, EndByte: 21, Line: 2},
+			{File: "cold.go", Language: "go", ScopeID: "fn:cold:1", Name: "cfg", Kind: "local", StartByte: 40, EndByte: 43, Line: 2},
+			{File: "cold.go", Language: "go", ScopeID: "fn:cold:1", Name: "cfg", Kind: "local", StartByte: 46, EndByte: 49, Line: 2},
+			{File: "cold.go", Language: "go", ScopeID: "fn:cold:2", Name: "conf", Kind: "param", StartByte: 60, EndByte: 64, Line: 3},
+			{File: "cold.go", Language: "go", ScopeID: "fn:cold:2", Name: "conf", Kind: "local", StartByte: 83, EndByte: 87, Line: 3},
 		},
 		ScopeNames: map[string][]string{
-			"fn:hot:1":  {"cfg"},
-			"fn:hot:2":  {"cfg"},
-			"fn:cold:1": {"conf"},
+			"fn:hot:1":  {"config"},
+			"fn:cold:1": {"cfg"},
+			"fn:cold:2": {"conf"},
 		},
 	}
 
@@ -113,8 +118,13 @@ func TestSimNgramTableAndAnalyticsRanker(t *testing.T) {
 		EngineStats: &engineclient.StatsResponse{
 			Connected: true,
 			Mode:      "dynamic",
-			ByOrder: map[string]engineclient.OrderStats{
-				"4": {Entries: 10, Hits: 2, ProposedTokens: 20, AcceptedTokens: 4, AcceptanceRate: 0.2},
+			Repos: []map[string]any{
+				{
+					"repo_id": "sim",
+					"by_order": map[string]any{
+						"4": map[string]any{"entries": 10.0, "hits": 2.0, "proposed_tokens": 20.0, "accepted_tokens": 4.0, "acceptance_rate": 0.2},
+					},
+				},
 			},
 		},
 	}
