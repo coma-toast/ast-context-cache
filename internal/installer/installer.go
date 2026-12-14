@@ -104,6 +104,8 @@ type Service interface {
 type Config struct {
 	// Home is the user's home directory; defaults to $HOME.
 	Home string
+	// ServerName selects the MCP server key ("ast-context-cache" or "dragonfly").
+	ServerName string
 	// MCPURL is the URL every registration points at; defaults to MCPURL(DefaultMCPPort).
 	MCPURL string
 	// Executable is the absolute ast-mcp path written into hook commands; defaults to os.Executable.
@@ -192,6 +194,13 @@ type realService struct {
 	plans map[string]*Plan
 }
 
+func (s *realService) mcpServerName() string {
+	if s != nil && s.cfg.ServerName == "dragonfly" {
+		return "dragonfly"
+	}
+	return serverName
+}
+
 // New returns the installer service. With the usage database open it also runs the one-time
 // legacy install-record check (IN-13).
 func New(cfg Config) (Service, error) {
@@ -226,11 +235,18 @@ func New(cfg Config) (Service, error) {
 		goos := cfg.GOOS
 		cfg.ClaudeDesktopRunning = func() bool { return claudeDesktopRunning(goos) }
 	}
+	dataDir := filepath.Join(cfg.Home, ".dragonfly")
+	if _, err := os.Stat(dataDir); err != nil {
+		legacy := filepath.Join(cfg.Home, ".astcache")
+		if _, err := os.Stat(legacy); err == nil {
+			dataDir = legacy
+		}
+	}
 	s := &realService{
 		cfg:        cfg,
 		home:       cfg.Home,
-		astcache:   filepath.Join(cfg.Home, ".astcache"),
-		backupRoot: filepath.Join(cfg.Home, ".astcache", "backups"),
+		astcache:   dataDir,
+		backupRoot: filepath.Join(dataDir, "backups"),
 		plans:      map[string]*Plan{},
 	}
 	s.migrateLegacy()

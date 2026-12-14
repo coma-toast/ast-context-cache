@@ -136,7 +136,7 @@ func snapshotTree(t *testing.T, root string) map[string]string {
 			return err
 		}
 		rel, _ := filepath.Rel(root, p)
-		if d.IsDir() && rel == ".astcache" {
+		if d.IsDir() && (rel == ".astcache" || rel == ".dragonfly") {
 			return filepath.SkipDir
 		}
 		if d.IsDir() || d.Name() == ".keep" {

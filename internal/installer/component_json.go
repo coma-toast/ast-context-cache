@@ -52,7 +52,7 @@ func (u jsonEntryUnit) status(e *env) ComponentStatus {
 	if err != nil {
 		return e.cs(absentStatus(row), u.file, u.parseReason(e, err))
 	}
-	cur, ok, err := doc.standard(u.block, serverName)
+	cur, ok, err := doc.standard(u.block, e.s.mcpServerName())
 	if err != nil || !ok {
 		st, reason := absentStatus(row), ""
 		if st == StatusMissing && u.live != nil {
@@ -97,7 +97,7 @@ func (u jsonEntryUnit) planInstall(e *env, data []byte, doc *jsonDoc) ([]FileCha
 		return nil, nil, err
 	}
 	dh := desiredEntryHash(desired)
-	cur, present, err := doc.standard(u.block, serverName)
+	cur, present, err := doc.standard(u.block, e.s.mcpServerName())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -106,7 +106,7 @@ func (u jsonEntryUnit) planInstall(e *env, data []byte, doc *jsonDoc) ([]FileCha
 		c.upserts = []stateRow{e.stateRow(u.file, dh, 0)}
 		return []FileChange{c}, nil, nil
 	}
-	createdParent, err := doc.set([]string{u.block, serverName}, u.entry)
+	createdParent, err := doc.set([]string{u.block, e.s.mcpServerName()}, u.entry)
 	if err != nil {
 		return nil, nil, errs.Wrap(err, "path", u.file)
 	}
@@ -132,7 +132,7 @@ func (u jsonEntryUnit) planInstall(e *env, data []byte, doc *jsonDoc) ([]FileCha
 
 func (u jsonEntryUnit) planUninstall(e *env, data []byte, doc *jsonDoc) ([]FileChange, []string, error) {
 	row := e.row(u.file)
-	removed, err := doc.remove(u.block, serverName)
+	removed, err := doc.remove(u.block, e.s.mcpServerName())
 	if err != nil {
 		return nil, nil, errs.Wrap(err, "path", u.file)
 	}

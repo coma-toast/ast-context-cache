@@ -26,6 +26,7 @@ type installerOpts struct {
 	components      listFlag
 	mcpURL          string
 	mcpPort         int
+	serverName      string
 	dryRun          bool
 	yes             bool
 	jsonOut         bool
@@ -97,7 +98,7 @@ func runInstaller(cmd string, args []string, stdout, stderr io.Writer) int {
 	}
 	defer db.Close()
 	flags.Reload()
-	svc, err := installer.New(installer.Config{MCPURL: opts.resolveURL(), ClaudeDesktopRunning: claudeDesktopRunning})
+	svc, err := installer.New(installer.Config{MCPURL: opts.resolveURL(), ServerName: opts.serverName, ClaudeDesktopRunning: claudeDesktopRunning})
 	if err != nil {
 		fmt.Fprintln(stderr, "error:", err)
 		return exitError
@@ -124,7 +125,8 @@ func parseInstallerFlags(cmd string, args []string, stderr io.Writer) (*installe
 	case "install", "uninstall", "verify":
 		fs.Var(&opts.targets, "target", "target host (repeatable or comma list): "+targetNames()+", or all")
 		fs.StringVar(&opts.mcpURL, "mcp-url", "", "MCP URL to register, verbatim (overrides --mcp-port)")
-		fs.IntVar(&opts.mcpPort, "mcp-port", 0, "MCP port for http://127.0.0.1:<port>/mcp (default $AST_MCP_PORT, then 7821)")
+		fs.IntVar(&opts.mcpPort, "mcp-port", 0, "MCP port for http://127.0.0.1:<port>/mcp (default $DRAGONFLY_MCP_PORT / $AST_MCP_PORT, then 7821)")
+		fs.StringVar(&opts.serverName, "server-name", "", "MCP server key: ast-context-cache or dragonfly")
 	}
 	switch cmd {
 	case "install", "uninstall":
@@ -154,7 +156,12 @@ func (o *installerOpts) resolveURL() string {
 	}
 	port := o.mcpPort
 	if port <= 0 {
-		port, _ = strconv.Atoi(strings.TrimSpace(os.Getenv("AST_MCP_PORT")))
+		for _, envKey := range []string{"DRAGONFLY_MCP_PORT", "AST_MCP_PORT"} {
+			if p, _ := strconv.Atoi(strings.TrimSpace(os.Getenv(envKey))); p > 0 {
+				port = p
+				break
+			}
+		}
 	}
 	if port <= 0 {
 		port = installer.DefaultMCPPort

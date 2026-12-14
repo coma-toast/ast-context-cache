@@ -53,7 +53,7 @@ func TestCLIInstallONNXRuntime(t *testing.T) {
 	code, out, errOut := runCLITest(t, "install", "--target", "cursor", "--component", "mcp", "--yes")
 	require.Equal(t, exitOK, code, errOut)
 	require.Len(t, *calls, 1)
-	assert.Equal(t, filepath.Join(home, ".astcache"), (*calls)[0])
+	assert.Equal(t, filepath.Join(home, ".dragonfly"), (*calls)[0])
 	assert.Contains(t, out, "Installed ONNX Runtime "+ortinstall.Version)
 	assert.Contains(t, errOut, "Installing ONNX Runtime")
 
@@ -67,7 +67,7 @@ func TestCLIInstallONNXRuntime(t *testing.T) {
 func TestCLIInstallSkipsInstalledONNXRuntime(t *testing.T) {
 	home := cliHome(t)
 	calls := stubORT(t, nil)
-	dir := ortinstall.InstallDir(filepath.Join(home, ".astcache"), ortinstall.Version)
+	dir := ortinstall.InstallDir(filepath.Join(home, ".dragonfly"), ortinstall.Version)
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ortinstall.LibName(runtime.GOOS)), nil, 0o644))
 	code, out, errOut := runCLITest(t, "install", "--target", "cursor", "--component", "mcp", "--yes")
