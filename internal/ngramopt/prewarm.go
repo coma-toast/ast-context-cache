@@ -102,7 +102,7 @@ func PrewarmRepo(ctx context.Context, client *engineclient.Client, repoRoot, rep
 			for i := 0; i <= len(ids)-order-1; i++ {
 				ctxIDs := ids[i : i+order]
 				candIDs := ids[i+order : min(len(ids), i+order+3)]
-				k := keyFromIDs(ctxIDs)
+				k := fmt.Sprintf("%x", keyFromIDs(ctxIDs))
 				if prev, ok := existing[k]; ok {
 					occ, _ := prev["occ"].(float64)
 					prev["occ"] = occ + 1

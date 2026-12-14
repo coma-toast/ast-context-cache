@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 
 	"github.com/coma-toast/ast-context-cache/internal/engineclient"
 )
@@ -83,7 +82,7 @@ type simEntry struct {
 type SimNgramTable struct {
 	minOrder int
 	maxOrder int
-	entries  map[string]*simEntry
+	entries  map[uint64]*simEntry
 }
 
 // NewSimNgramTable constructs a simulated N-gram table for orders [minOrder, maxOrder].
@@ -97,19 +96,23 @@ func NewSimNgramTable(minOrder, maxOrder int) *SimNgramTable {
 	return &SimNgramTable{
 		minOrder: minOrder,
 		maxOrder: maxOrder,
-		entries:  make(map[string]*simEntry),
+		entries:  make(map[uint64]*simEntry),
 	}
 }
 
-func keyFromIDs(ids []int) string {
-	var sb strings.Builder
-	for i, id := range ids {
-		if i > 0 {
-			sb.WriteByte(',')
-		}
-		fmt.Fprintf(&sb, "%d", id)
+func hashIDs(ids []int) uint64 {
+	const offset64 = 14695981039346656037
+	const prime64 = 1099511628211
+	h := uint64(offset64)
+	for _, id := range ids {
+		h ^= uint64(id)
+		h *= prime64
 	}
-	return sb.String()
+	return h ^ (uint64(len(ids)) * prime64)
+}
+
+func keyFromIDs(ids []int) uint64 {
+	return hashIDs(ids)
 }
 
 // Ingest populates the N-gram table from a token sequence.

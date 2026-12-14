@@ -32,12 +32,19 @@ func runOptimize(args []string, stdout, stderr io.Writer) int {
 	model := fs.String("model", "", "Dragonfly Engine model name")
 	engineURL := fs.String("engine-url", os.Getenv("DRAGONFLY_ENGINE_URL"), "Dragonfly Engine URL")
 	engineKey := fs.String("engine-key", os.Getenv("DRAGONFLY_ENGINE_API_KEY"), "Dragonfly Engine API key")
-	if err := fs.Parse(args[1:]); err != nil {
+	repo := "."
+	var flagArgs []string
+	for i := 1; i < len(args); i++ {
+		if !strings.HasPrefix(args[i], "-") && repo == "." && (i == 1 || !strings.HasPrefix(args[i-1], "-")) {
+			repo = args[i]
+			continue
+		}
+		flagArgs = append(flagArgs, args[i])
+	}
+	if err := fs.Parse(flagArgs); err != nil {
 		return exitError
 	}
-
-	repo := "."
-	if fs.NArg() > 0 {
+	if fs.NArg() > 0 && repo == "." {
 		repo = fs.Arg(0)
 	}
 	absRepo, err := filepath.Abs(repo)
