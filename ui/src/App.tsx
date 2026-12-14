@@ -205,7 +205,7 @@ function DashboardInner() {
   const instanceName = settings?.InstanceNameEffective || health?.InstanceName || ''
 
   useEffect(() => {
-    document.title = instanceName ? `${instanceName} · AST Context Cache` : 'AST Context Cache'
+    document.title = instanceName ? `${instanceName} · Dragonfly` : 'Dragonfly'
   }, [instanceName])
 
   const faviconURL = settings?.InstanceFaviconURL
@@ -315,7 +315,7 @@ function DashboardInner() {
   const drawer = (
     <Box sx={{ width: '100%', p: 2, boxSizing: 'border-box', height: '100%' }}>
       <Typography variant="h6" sx={{ fontWeight: 700 }} gutterBottom>
-        AST Context Cache
+        Dragonfly
       </Typography>
       {instanceName && (
         <Typography variant="subtitle2" color="primary.main" sx={{ fontWeight: 600, mt: -1, mb: 0.5 }}>

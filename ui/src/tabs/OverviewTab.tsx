@@ -21,6 +21,7 @@ import { FeatureCoverageCard } from '../components/FeatureCoverageCard'
 import { HandoffTreesCard } from '../components/HandoffTreesCard'
 import { RingGauge } from '../components/charts/RingGauge'
 import { RecoveryBanner } from '../components/RecoveryBanner'
+import { DragonflyEngineCard } from '../components/DragonflyEngineCard'
 import { useToast } from '../context/ToastContext'
 import type { ContextSessionStory, ContextSessionsResponse, FeatureCoverage, HandoffTreesResponse, HostUsageResponse, Stats, WeeklyDigest } from '../api/types'
 import { formatStat } from '../components/HealthBar'
@@ -70,6 +71,7 @@ export function OverviewTab({
   return (
     <>
       <RecoveryBanner />
+      <DragonflyEngineCard />
       <Box sx={{ mb: 3 }}>
       <SectionHeader title="Activity" hint="Big number is today · bar compares today with the 30-day daily average" />
       <Grid container spacing={2} sx={{ mb: 2 }}>
