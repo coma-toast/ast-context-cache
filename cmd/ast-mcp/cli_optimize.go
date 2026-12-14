@@ -67,6 +67,32 @@ func runOptimize(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "extract failed:", err)
 		return exitError
 	}
+	if sub == "prewarm" {
+		var texts []string
+		for i, f := range res.Files {
+			if i >= 30 {
+				break
+			}
+			if raw, rerr := os.ReadFile(f.AbsPath); rerr == nil {
+				texts = append(texts, string(raw))
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		pw, perr := ngramopt.PrewarmRepo(ctx, client, absRepo, *repoID, *model, "", texts, "")
+		if perr != nil {
+			fmt.Fprintln(stderr, perr)
+			return exitError
+		}
+		if *asJSON {
+			_ = json.NewEncoder(stdout).Encode(pw)
+			return exitOK
+		}
+		fmt.Fprintf(stdout, "Prewarmed (%s): +%d added, %d updated, %d total entries (preserved hits: %d)\n",
+			pw.Mode, pw.Added, pw.Updated, pw.TotalEntries, pw.PreservedHits)
+		return exitOK
+	}
+
 	tok, _ := ngramopt.NewTokenizer(ngramopt.TokenizerConfig{EngineClient: client, Model: *model})
 	analytics := &ngramopt.AnalyticsContext{}
 	if client != nil && client.Enabled() {
@@ -113,31 +139,6 @@ func runOptimize(args []string, stdout, stderr io.Writer) int {
 			return exitOK
 		}
 		fmt.Fprintf(stdout, "Applied %d clusters; net simulated saved steps: %d\n", len(applyRep.Results), applyRep.NetSavedSteps)
-		return exitOK
-
-	case "prewarm":
-		var texts []string
-		for i, f := range res.Files {
-			if i >= 30 {
-				break
-			}
-			if raw, rerr := os.ReadFile(f.AbsPath); rerr == nil {
-				texts = append(texts, string(raw))
-			}
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		pw, perr := ngramopt.PrewarmRepo(ctx, client, absRepo, *repoID, *model, "", texts, "")
-		if perr != nil {
-			fmt.Fprintln(stderr, perr)
-			return exitError
-		}
-		if *asJSON {
-			_ = json.NewEncoder(stdout).Encode(pw)
-			return exitOK
-		}
-		fmt.Fprintf(stdout, "Prewarmed (%s): +%d added, %d updated, %d total entries (preserved hits: %d)\n",
-			pw.Mode, pw.Added, pw.Updated, pw.TotalEntries, pw.PreservedHits)
 		return exitOK
 
 	case "conventions":
