@@ -78,7 +78,7 @@ func TestHandleDashboardMCPTierJSONToolsConfigPath(t *testing.T) {
 	}{
 		{name: "env path exists", env: custom, write: true, wantPath: custom, wantExists: true},
 		{name: "env path missing", env: custom + ".missing", wantPath: custom + ".missing"},
-		{name: "default path", env: "", wantPath: filepath.Join(t.TempDir(), ".astcache", "tools.json")},
+		{name: "default path", env: "", wantPath: filepath.Join(t.TempDir(), ".dragonfly", "tools.json")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

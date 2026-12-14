@@ -59,12 +59,12 @@ func TestEngineStatsAndDraftContextStandaloneAndConnected(t *testing.T) {
 				"enabled": true,
 				"mode":    "dynamic",
 				"totals": map[string]any{
-					"entries":             42,
-					"hits":                18,
-					"accepted_tokens":     64,
-					"proposed_tokens":     80,
-					"saved_decode_steps":  22,
-					"hit_rate":            0.8,
+					"entries":            42,
+					"hits":               18,
+					"accepted_tokens":    64,
+					"proposed_tokens":    80,
+					"saved_decode_steps": 22,
+					"hit_rate":           0.8,
 				},
 				"loaded_vocabs": map[string]string{"qwen4": "vk_abc"},
 			})
@@ -75,11 +75,11 @@ func TestEngineStatsAndDraftContextStandaloneAndConnected(t *testing.T) {
 			prewarmPayloads = append(prewarmPayloads, body)
 			mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"ok":               true,
-				"added":            2,
-				"updated":          1,
-				"total_entries":    44,
-				"preserved_hits":   18,
+				"ok":             true,
+				"added":          2,
+				"updated":        1,
+				"total_entries":  44,
+				"preserved_hits": 18,
 			})
 		default:
 			http.NotFound(w, r)
@@ -99,7 +99,7 @@ func TestEngineStatsAndDraftContextStandaloneAndConnected(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(projDir, "main.go"), []byte("package main\n\nfunc buildSessionContext() string {\n\treturn \"ok\"\n}\n"), 0o644))
 
 	_, err := db.IndexDB.Exec(
-		`INSERT INTO symbols (project_path, file, name, kind, signature, start_line, end_line) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO symbols (project_path, file, name, kind, skeleton, start_line, end_line) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		projDir, "main.go", "buildSessionContext", "function", "func buildSessionContext() string", 3, 5,
 	)
 	require.NoError(t, err)
@@ -124,7 +124,7 @@ func TestEngineStatsAndDraftContextStandaloneAndConnected(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec2.Body.Bytes(), &statsResp))
 	assert.True(t, statsResp.Enabled)
 	assert.True(t, statsResp.Connected)
-	assert.Equal(t, "dynamic", statsResp.Mode)
+	assert.Equal(t, "connected", statsResp.Mode)
 	assert.Equal(t, "vk_abc", statsResp.LoadedVocabs["qwen4"])
 
 	// Query /api/engine/draft-context.

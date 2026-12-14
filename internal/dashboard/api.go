@@ -126,6 +126,8 @@ func NewHandler(listen string) http.Handler {
 	mux.HandleFunc("/api/doc-packs/install", handleDocPacksInstall)
 	mux.HandleFunc("/api/context-stats", handleContextStats)
 	mux.HandleFunc("/api/kv-repair-stats", handleKvRepairStats)
+	mux.HandleFunc("/api/engine/stats", handleEngineStats)
+	mux.HandleFunc("/api/engine/draft-context", handleEngineDraftContext)
 	mux.HandleFunc("/api/flush-context", handleFlushContextAPI)
 	mux.HandleFunc("/api/wal-checkpoint", handleWALCheckpoint)
 	mux.HandleFunc("/api/wal-status", handleWALStatus)
@@ -1000,6 +1002,8 @@ func settingsWithDefaults() map[string]string {
 		netlisten.KeyTrustedHosts:        "",
 		transcripts.SettingKey:           "false",
 		"instance_name":                  "",
+		"dragonfly_engine_url":           "",
+		"dragonfly_engine_api_key":       "",
 	}
 	for _, ls := range handoff.LimitSettings() {
 		defaults[ls.Key] = strconv.Itoa(ls.Default)

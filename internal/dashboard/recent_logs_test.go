@@ -173,7 +173,7 @@ func TestServerLogPathDefault(t *testing.T) {
 	t.Setenv("AST_MCP_LOG_PATH", "")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	want := filepath.Join(home, ".astcache", "ast-mcp.log")
+	want := filepath.Join(home, ".dragonfly", "ast-mcp.log")
 	os.MkdirAll(filepath.Dir(want), 0o755)
 	os.WriteFile(want, []byte("test\n"), 0o644)
 	if got := serverLogPath(); got != want {
@@ -248,7 +248,7 @@ func TestBuildRecentLogsMissingFile(t *testing.T) {
 func TestDefaultLogPathMatchesDB(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	want := filepath.Join(home, ".astcache", "ast-mcp.log")
+	want := filepath.Join(home, ".dragonfly", "ast-mcp.log")
 	if got := db.DefaultLogPath(); got != want {
 		t.Fatalf("got %q want %q", got, want)
 	}
