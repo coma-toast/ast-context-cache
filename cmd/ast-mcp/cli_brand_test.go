@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -37,11 +38,11 @@ func TestDragonflyCLIBrandAndAliases(t *testing.T) {
 		t.Setenv("DRAGONFLY_MCP_PORT", "7922")
 
 		var out, errBuf bytes.Buffer
-		code, handled := runCLIWithProg("dragonfly", []string{"install", "--target", "cursor", "--dry-run", "--json", "--server-name", "dragonfly"}, &out, &errBuf)
+		code, handled := runCLIWithProg("dragonfly", []string{"install", "--target", "cursor", "--component", "mcp", "--yes", "--json", "--server-name", "dragonfly"}, &out, &errBuf)
 		assert.True(t, handled)
-		assert.Contains(t, []int{exitOK, exitConfirm}, code)
-		assert.Contains(t, out.String(), "http://127.0.0.1:7922/mcp")
-		assert.Contains(t, out.String(), `"dragonfly"`)
-		_ = home
+		assert.Equal(t, exitOK, code, errBuf.String())
+		written := readTestFile(t, filepath.Join(home, ".cursor", "mcp.json"))
+		assert.Contains(t, written, "http://127.0.0.1:7922/mcp")
+		assert.Contains(t, written, `"dragonfly"`)
 	})
 }
