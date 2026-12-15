@@ -12,13 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/ast-context-cache/internal/flags"
 	"github.com/coma-toast/ast-context-cache/internal/indexer"
 	"github.com/coma-toast/ast-context-cache/internal/memory"
 	"github.com/coma-toast/ast-context-cache/internal/ngramopt"
 )
-
-const settingAutoNgramConventions = "auto_ngram_conventions"
 
 var (
 	conventionsHookOnce sync.Once
@@ -56,7 +54,7 @@ func scheduleConventionsRefresh(projectPath string) {
 	if strings.TrimSpace(projectPath) == "" {
 		return
 	}
-	if db.GetSetting(settingAutoNgramConventions, "true") != "true" {
+	if !flags.Enabled(flags.KeyNgramOptimizer) || !flags.Enabled(flags.KeyAutoNgramConventions) {
 		return
 	}
 	conventionsMu.Lock()
@@ -221,12 +219,60 @@ func validateOptProjectDir(raw string) (string, error) {
 	return clean, nil
 }
 
+type optimizeStatusResponse struct {
+	Enabled                bool `json:"enabled"`
+	AutoConventionsEnabled bool `json:"auto_conventions_enabled"`
+	EngineEnabled          bool `json:"engine_enabled"`
+	EngineConnected        bool `json:"engine_connected"`
+}
+
+func requireOptimizerEnabled(w http.ResponseWriter) bool {
+	if flags.Enabled(flags.KeyNgramOptimizer) {
+		return true
+	}
+	w.WriteHeader(http.StatusForbidden)
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"code":  "feature_disabled",
+		"error": "feature_disabled: N-gram optimizer is disabled by " + flags.KeyNgramOptimizer,
+	})
+	return false
+}
+
+func handleOptimizeStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	engEnabled := flags.Enabled(flags.KeyDragonflyEngine)
+	engConnected := false
+	if engEnabled {
+		client := engineClientFromSettings()
+		if client != nil && client.Enabled() {
+			ctx, cancel := context.WithTimeout(r.Context(), 500*time.Millisecond)
+			if st, err := client.GetStats(ctx, ""); err == nil && st.Connected {
+				engConnected = true
+			}
+			cancel()
+		}
+	}
+	_ = json.NewEncoder(w).Encode(optimizeStatusResponse{
+		Enabled:                flags.Enabled(flags.KeyNgramOptimizer),
+		AutoConventionsEnabled: flags.Enabled(flags.KeyAutoNgramConventions),
+		EngineEnabled:          engEnabled,
+		EngineConnected:        engConnected,
+	})
+}
+
 func handleOptimizeAnalyze(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if !requireOptimizerEnabled(w) {
+		return
+	}
 	var req optimizeAnalyzeRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
@@ -250,7 +296,7 @@ func handleOptimizeAnalyze(w http.ResponseWriter, r *http.Request) {
 		OptReport:              report,
 		Diff:                   diffPrev,
 		Conventions:            conv,
-		AutoConventionsEnabled: db.GetSetting(settingAutoNgramConventions, "true") == "true",
+		AutoConventionsEnabled: flags.Enabled(flags.KeyAutoNgramConventions),
 	})
 }
 
@@ -260,6 +306,9 @@ func handleOptimizeConvert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if !requireOptimizerEnabled(w) {
+		return
+	}
 	var req optimizeConvertRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
@@ -315,6 +364,9 @@ func handleOptimizeConventions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if !requireOptimizerEnabled(w) {
+		return
+	}
 	var req optimizeConventionsRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		w.WriteHeader(http.StatusBadRequest)

@@ -1868,6 +1868,13 @@ export interface OptConventionsResponse {
   error?: string
 }
 
+export interface OptStatusResponse {
+  enabled: boolean
+  auto_conventions_enabled: boolean
+  engine_enabled: boolean
+  engine_connected: boolean
+}
+
 /** Where a project's retention comes from. */
 export type RetentionSource = 'default' | 'pinned' | 'base_clone' | 'space' | 'explicit'
 

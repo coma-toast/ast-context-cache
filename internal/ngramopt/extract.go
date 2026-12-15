@@ -163,21 +163,26 @@ func extractFile(f FileScanEntry, src []byte) FileParseSummary {
 		}
 		summary.ScopeNames[scopeID] = names
 	}
-	summary.Idioms = append(summary.Idioms, extractTokenOnlyIdioms(f, src, collectExcludedIdiomSpans(root))...)
+	summary.Idioms = append(summary.Idioms, extractTokenOnlyIdioms(f, src, collectExcludedIdiomSpans(f.Language, root))...)
 	return summary
 }
 
-func collectExcludedIdiomSpans(root *sitter.Node) []byteSpan {
+func collectExcludedIdiomSpans(lang string, root *sitter.Node) []byteSpan {
 	if root == nil {
 		return nil
 	}
 	var spans []byteSpan
 	walkAST(root, func(c *sitter.Node) bool {
-		switch c.Type() {
+		ct := c.Type()
+		switch ct {
 		case "string", "template_string", "regex",
 			"interpreted_string_literal", "raw_string_literal", "rune_literal",
 			"string_literal", "char_literal",
 			"comment", "line_comment", "block_comment":
+			spans = append(spans, byteSpan{start: int(c.StartByte()), end: int(c.EndByte())})
+			return false
+		}
+		if lang == "go" && (ct == "var_declaration" || ct == "const_declaration" || ct == "struct_type") {
 			spans = append(spans, byteSpan{start: int(c.StartByte()), end: int(c.EndByte())})
 			return false
 		}
@@ -390,9 +395,24 @@ func extractTSJS(f FileScanEntry, src []byte, root *sitter.Node, summary *FilePa
 				})
 			}
 		}
+		body := n.ChildByFieldName("body")
+		shorthandUsed := map[string]bool{}
+		if body != nil {
+			walkAST(body, func(c *sitter.Node) bool {
+				ct := c.Type()
+				if ct == "shorthand_property_identifier" || ct == "shorthand_property_identifier_pattern" {
+					shorthandUsed[c.Content(src)] = true
+				}
+				return true
+			})
+		}
 		scopeID := f.RelPath + ":" + fnName + ":" + itoa(int(n.StartByte()))
 		locals := map[string]bool{}
 		for _, p := range paramInfos {
+			if shorthandUsed[p.name] {
+				addScopeName(scopeID, p.name)
+				continue
+			}
 			locals[p.name] = true
 			addScopeName(scopeID, p.name)
 			if p.node != nil {
@@ -402,7 +422,6 @@ func extractTSJS(f FileScanEntry, src []byte, root *sitter.Node, summary *FilePa
 				})
 			}
 		}
-		body := n.ChildByFieldName("body")
 		if body == nil {
 			return false
 		}
@@ -413,8 +432,10 @@ func extractTSJS(f FileScanEntry, src []byte, root *sitter.Node, summary *FilePa
 			if c.Type() == "variable_declarator" {
 				if nameNode := c.ChildByFieldName("name"); nameNode != nil && nameNode.Type() == "identifier" {
 					id := nameNode.Content(src)
-					locals[id] = true
 					addScopeName(scopeID, id)
+					if !shorthandUsed[id] {
+						locals[id] = true
+					}
 				}
 			}
 			return true

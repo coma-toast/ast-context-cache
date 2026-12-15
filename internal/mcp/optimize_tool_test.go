@@ -35,8 +35,19 @@ func TestOptimizeRepoAndGetDraftContextMCPTools(t *testing.T) {
 			hasDraft = true
 		}
 	}
-	assert.True(t, hasOpt, "optimize_repo should be registered in GetTools")
+	assert.True(t, hasOpt, "optimize_repo should be registered in GetTools standalone without Engine")
 	assert.False(t, hasDraft, "get_draft_context must be gated off when feature_dragonfly_engine is false")
+
+	// Turning feature_ngram_optimizer off hides optimize_repo while Engine flag remains independent.
+	require.NoError(t, flags.Set(flags.KeyNgramOptimizer, false))
+	hasOptDisabled := false
+	for _, tool := range FilterTools(cfg) {
+		if tool.Name == "optimize_repo" {
+			hasOptDisabled = true
+		}
+	}
+	assert.False(t, hasOptDisabled, "optimize_repo must be hidden when feature_ngram_optimizer is false")
+	require.NoError(t, flags.Set(flags.KeyNgramOptimizer, true))
 
 	require.NoError(t, db.SetSetting(flags.KeyDragonflyEngine, "true"))
 	flags.Reload()

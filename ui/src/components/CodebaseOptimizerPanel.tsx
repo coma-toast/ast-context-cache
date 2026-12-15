@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert,
   Box,
@@ -30,6 +30,7 @@ import type {
   OptCandidateCluster,
   OptClusterKind,
   OptConvertResponse,
+  OptStatusResponse,
 } from '../api/types'
 
 function kindChip(kind: OptClusterKind): { label: string; color: 'primary' | 'secondary' | 'info' | 'default' } {
@@ -54,8 +55,38 @@ export function CodebaseOptimizerPanel({ projectPath }: { projectPath?: string }
   const [prewarmAfter, setPrewarmAfter] = useState(false)
   const [allowDirty, setAllowDirty] = useState(false)
 
-  const [busy, setBusy] = useState<'analyze' | 'conventions' | 'preview' | 'convert' | null>(null)
+  const [busy, setBusy] = useState<'analyze' | 'conventions' | 'preview' | 'convert' | 'enable' | null>(null)
+  const [optStatus, setOptStatus] = useState<OptStatusResponse | null>(null)
   const [analysis, setAnalysis] = useState<OptAnalyzeResponse | null>(null)
+
+  const refreshStatus = useCallback(async () => {
+    try {
+      const st = await api.optimizeStatus()
+      setOptStatus(st)
+    } catch {
+      // Leave status null so tests/offline UI still operate cleanly.
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshStatus()
+  }, [refreshStatus])
+
+  const handleEnableOptimizer = useCallback(async () => {
+    setBusy('enable')
+    setStatusMsg(null)
+    try {
+      await api.setFlag('feature_ngram_optimizer', true)
+      await refreshStatus()
+    } catch (e) {
+      setStatusMsg({
+        severity: 'error',
+        text: e instanceof Error ? e.message : 'Failed to enable N-gram optimizer',
+      })
+    } finally {
+      setBusy(null)
+    }
+  }, [refreshStatus])
   const [convertResult, setConvertResult] = useState<OptConvertResponse | null>(null)
   const [selectedIDs, setSelectedIDs] = useState<Record<string, boolean>>({})
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -241,16 +272,37 @@ export function CodebaseOptimizerPanel({ projectPath }: { projectPath?: string }
                 Indexing learns read-only coding conventions automatically into Dragonfly memory. Use Convert below to explicitly standardize an existing codebase with test-gated rollback.
               </Typography>
             </Box>
-            {analysis && (
-              <Chip
-                size="small"
-                color={analysis.auto_conventions_enabled ? 'success' : 'default'}
-                label={analysis.auto_conventions_enabled ? 'Auto Conventions: On' : 'Auto Conventions: Off'}
-              />
-            )}
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              {optStatus && !optStatus.engine_enabled && (
+                <Chip size="small" color="info" label="Standalone (offline tokenizer)" />
+              )}
+              {(analysis || optStatus) && (
+                <Chip
+                  size="small"
+                  color={(analysis?.auto_conventions_enabled ?? optStatus?.auto_conventions_enabled) ? 'success' : 'default'}
+                  label={(analysis?.auto_conventions_enabled ?? optStatus?.auto_conventions_enabled) ? 'Auto Conventions: On' : 'Auto Conventions: Off'}
+                />
+              )}
+            </Stack>
           </Stack>
 
-          {!projectPath ? (
+          {optStatus && !optStatus.enabled ? (
+            <Alert
+              severity="info"
+              action={
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => void handleEnableOptimizer()}
+                  disabled={busy !== null}
+                >
+                  Enable N-Gram Optimizer
+                </Button>
+              }
+            >
+              The N-gram codebase optimizer is turned off by <code>feature_ngram_optimizer</code>. Works standalone without Dragonfly Engine once enabled.
+            </Alert>
+          ) : !projectPath ? (
             <Alert severity="info">
               Select a specific project in the header filter to analyze, generate conventions, or convert a codebase.
             </Alert>

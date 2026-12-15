@@ -409,11 +409,11 @@ func detectSignatureDrift(res ExtractResult, cfg RepoOptConfig, tok Tokenizer, u
 
 		// Group candidate declarations by (language, fn.Name) so multi-file/overload matches stay consistent.
 		type renameTarget struct {
-			lang      string
-			oldName   string
-			newName   string
-			exported  bool
-			decls     []FunctionSig
+			lang     string
+			oldName  string
+			newName  string
+			exported bool
+			decls    []FunctionSig
 		}
 		byTargetKey := map[string]*renameTarget{}
 		for _, c := range cands {

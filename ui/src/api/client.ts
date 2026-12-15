@@ -482,6 +482,7 @@ export const api = {
       repo_id: repoId ?? '',
       model: model ?? '',
     }),
+  optimizeStatus: () => get<import('./types').OptStatusResponse>('/api/optimize/status'),
   optimizeAnalyze: (projectPath: string, opts?: { scope?: string; includeExported?: boolean }) =>
     post<import('./types').OptAnalyzeResponse>('/api/optimize/analyze', {
       project_path: projectPath,

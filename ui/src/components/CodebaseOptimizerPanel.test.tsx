@@ -73,7 +73,54 @@ const sampleAnalyzeResponse = {
 }
 
 describe('CodebaseOptimizerPanel', () => {
+  it('shows disabled banner with one-click enable when feature_ngram_optimizer is off', async () => {
+    const statusSpy = vi
+      .spyOn(api, 'optimizeStatus')
+      .mockResolvedValueOnce({
+        enabled: false,
+        auto_conventions_enabled: true,
+        engine_enabled: false,
+        engine_connected: false,
+      })
+      .mockResolvedValueOnce({
+        enabled: true,
+        auto_conventions_enabled: true,
+        engine_enabled: false,
+        engine_connected: false,
+      })
+    const flagSpy = vi.spyOn(api, 'setFlag').mockResolvedValue({ status: 'ok', flags: [] })
+
+    await act(async () => {
+      root.render(
+        <ThemeProvider theme={dashboardTheme}>
+          <CodebaseOptimizerPanel projectPath="/Users/jason/demo" />
+        </ThemeProvider>,
+      )
+    })
+
+    expect(container.textContent).toContain('feature_ngram_optimizer')
+    const btn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Enable N-Gram Optimizer'),
+    )
+    expect(btn).toBeTruthy()
+
+    await act(async () => {
+      btn?.click()
+    })
+
+    expect(flagSpy).toHaveBeenCalledWith('feature_ngram_optimizer', true)
+    expect(statusSpy).toHaveBeenCalledTimes(2)
+    expect(container.textContent).toContain('Standalone (offline tokenizer)')
+  })
+
   it('prompts to select a project when projectPath is empty', async () => {
+    vi.spyOn(api, 'optimizeStatus').mockResolvedValue({
+      enabled: true,
+      auto_conventions_enabled: true,
+      engine_enabled: false,
+      engine_connected: false,
+    })
+
     await act(async () => {
       root.render(
         <ThemeProvider theme={dashboardTheme}>
@@ -83,10 +130,17 @@ describe('CodebaseOptimizerPanel', () => {
     })
 
     expect(container.textContent).toContain('N-Gram Codebase Optimizer & Converter')
+    expect(container.textContent).toContain('Standalone (offline tokenizer)')
     expect(container.textContent).toContain('Select a specific project')
   })
 
   it('analyzes a codebase, saves conventions, and runs test-gated convert after confirmation', async () => {
+    vi.spyOn(api, 'optimizeStatus').mockResolvedValue({
+      enabled: true,
+      auto_conventions_enabled: true,
+      engine_enabled: false,
+      engine_connected: false,
+    })
     const analyzeSpy = vi.spyOn(api, 'optimizeAnalyze').mockResolvedValue(sampleAnalyzeResponse)
     const convSpy = vi.spyOn(api, 'optimizeConventions').mockResolvedValue({
       conventions: {

@@ -135,6 +135,7 @@ func NewHandler(listen string) http.Handler {
 	mux.HandleFunc("/api/engine/reset", handleEngineReset)
 	mux.HandleFunc("/api/engine/prewarm", handleEnginePrewarm)
 	mux.HandleFunc("/api/engine/draft-context", handleEngineDraftContext)
+	mux.HandleFunc("/api/optimize/status", handleOptimizeStatus)
 	mux.HandleFunc("/api/optimize/analyze", handleOptimizeAnalyze)
 	mux.HandleFunc("/api/optimize/convert", handleOptimizeConvert)
 	mux.HandleFunc("/api/optimize/conventions", handleOptimizeConventions)
@@ -1021,7 +1022,6 @@ func settingsWithDefaults() map[string]string {
 		"instance_name":                  "",
 		"dragonfly_engine_url":           "",
 		"dragonfly_engine_api_key":       "",
-		"auto_ngram_conventions":         "true",
 	}
 	for _, ls := range handoff.LimitSettings() {
 		defaults[ls.Key] = strconv.Itoa(ls.Default)

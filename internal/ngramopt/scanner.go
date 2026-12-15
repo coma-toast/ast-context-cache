@@ -34,7 +34,7 @@ var (
 	}
 )
 
-const parseCacheVersion = 3
+const parseCacheVersion = 4
 
 type parseCacheFile struct {
 	Version int                         `json:"version"`

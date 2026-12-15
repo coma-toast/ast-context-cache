@@ -292,3 +292,59 @@ func TestBoilerplateSkipsRawStringsAndLargeRepoScopedSeedScoring(t *testing.T) {
 	assert.NotEmpty(t, rep.Clusters)
 	assert.Greater(t, rep.TotalSavedSteps, 0)
 }
+
+func TestSkipsTSShorthandPropertiesAndGoAlignedVarDecls(t *testing.T) {
+	repo := t.TempDir()
+
+	// TS arrow function returning shorthand property { tree_id } must NOT rename `tree_id` param,
+	// while non-shorthand param `treeId` outside shorthand can still be handled cleanly.
+	tsSrc := `export const makeTree = (tree_id: string, ok: boolean) => ({
+  tree_id,
+  ok,
+})
+export const makeOther = (treeId: string) => ({
+  id: treeId,
+})
+`
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "tree.ts"), []byte(tsSrc), 0o644))
+
+	// Go aligned `var (...)` block must not produce boilerplate_idiom alignment diffs.
+	goSrc := `package aligned
+
+import "sync"
+
+var (
+	mu    sync.Mutex
+	phase = 1
+)
+
+func setPhase() {
+	mu.Lock()
+	phase = 2
+	mu.Unlock()
+}
+
+var (
+	diskTTL = 5
+	state   = 1
+)
+`
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "state.go"), []byte(goSrc), 0o644))
+
+	res, err := ExtractRepo(repo, ScanOptions{CacheDir: t.TempDir()})
+	require.NoError(t, err)
+	tok, err := NewTokenizer(TokenizerConfig{Mode: "offline"})
+	require.NoError(t, err)
+	clusters := DetectClusters(*res, res.Config, tok, nil)
+
+	for _, c := range clusters {
+		for _, ed := range c.Edits {
+			if ed.File == "tree.ts" {
+				assert.NotEqual(t, "tree_id", ed.OldText, "param used in TS shorthand object property must not be renamed")
+			}
+			if ed.File == "state.go" && c.Kind == ClusterBoilerplateIdiom {
+				t.Fatalf("unexpected boilerplate_idiom edit inside Go var_declaration block: %+v", ed)
+			}
+		}
+	}
+}

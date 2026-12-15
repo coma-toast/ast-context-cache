@@ -2,24 +2,26 @@ package flags
 
 // Flag keys double as their settings-table keys.
 const (
-	KeyHandoff            = "feature_handoff"
-	KeyHandoffScratchpad  = "feature_handoff_scratchpad"
-	KeyHandoffClaims      = "feature_handoff_claims"
-	KeyHandoffLiveTrail   = "feature_handoff_live_trail"
-	KeyHandoffHooks       = "feature_handoff_hooks"
-	KeySearchNudge        = "feature_search_nudge"
-	KeyContextEdit        = "feature_context_edit"
-	KeyContextFn          = "feature_context_fn"
-	KeySharedQueryCache   = "feature_shared_query_cache"
-	KeyStableResponses    = "feature_stable_responses"
-	KeyTextFormat         = "feature_text_format"
-	KeyRelevanceFloor     = "feature_relevance_floor"
-	KeyModeV2             = "feature_mode_v2"
-	KeyResultOffload      = "feature_result_offload"
-	KeyMemoryV2           = "feature_memory_v2"
-	KeyDragonflyEngine    = "feature_dragonfly_engine"
-	KeySymbolCodec        = "feature_symbol_codec"
-	handoffChildKeyPrefix = KeyHandoff + "_"
+	KeyHandoff              = "feature_handoff"
+	KeyHandoffScratchpad    = "feature_handoff_scratchpad"
+	KeyHandoffClaims        = "feature_handoff_claims"
+	KeyHandoffLiveTrail     = "feature_handoff_live_trail"
+	KeyHandoffHooks         = "feature_handoff_hooks"
+	KeySearchNudge          = "feature_search_nudge"
+	KeyContextEdit          = "feature_context_edit"
+	KeyContextFn            = "feature_context_fn"
+	KeySharedQueryCache     = "feature_shared_query_cache"
+	KeyStableResponses      = "feature_stable_responses"
+	KeyTextFormat           = "feature_text_format"
+	KeyRelevanceFloor       = "feature_relevance_floor"
+	KeyModeV2               = "feature_mode_v2"
+	KeyResultOffload        = "feature_result_offload"
+	KeyMemoryV2             = "feature_memory_v2"
+	KeyDragonflyEngine      = "feature_dragonfly_engine"
+	KeyNgramOptimizer       = "feature_ngram_optimizer"
+	KeyAutoNgramConventions = "feature_auto_ngram_conventions"
+	KeySymbolCodec          = "feature_symbol_codec"
+	handoffChildKeyPrefix   = KeyHandoff + "_"
 )
 
 // registry is the FF-6 flag table. Order is the order State and All report.
@@ -125,6 +127,19 @@ var registry = []Flag{
 		Description: "Optional Dragonfly Engine (oMLX) bridge: enables get_draft_context, live N-gram prewarm pushes, and the Engine dashboard card. Dragonfly works standalone when off.",
 		Default:     false,
 		Tools:       []string{"get_draft_context"},
+	},
+	{
+		Key:         KeyNgramOptimizer,
+		Env:         "DRAGONFLY_FEATURE_NGRAM_OPTIMIZER",
+		Description: "Standalone N-gram codebase optimizer & converter: enables optimize_repo MCP tool, Dashboard Optimizer panel, and /api/optimize/* APIs without requiring Dragonfly Engine.",
+		Default:     true,
+		Tools:       []string{"optimize_repo"},
+	},
+	{
+		Key:         KeyAutoNgramConventions,
+		Env:         "DRAGONFLY_FEATURE_AUTO_NGRAM_CONVENTIONS",
+		Description: "Automatically extract read-only N-gram coding conventions into project memory after indexing commits (never modifies source files).",
+		Default:     true,
 	},
 	{
 		Key:         KeySymbolCodec,
