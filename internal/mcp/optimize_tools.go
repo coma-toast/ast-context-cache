@@ -16,12 +16,13 @@ import (
 func optimizeRepoTool() Tool {
 	return Tool{
 		Name:        "optimize_repo",
-		Description: "Analyze a repository for N-gram cache fragmentation (local synonym drift, boilerplate idioms) and return ranked, simulated refactoring clusters with explicit tokenizer_mode.",
+		Description: "Analyze a repository for N-gram cache fragmentation (local synonym drift, naming/casing drift, function verb prefixes, boilerplate idioms) and return ranked, simulated refactoring clusters with explicit tokenizer_mode.",
 		InputSchema: map[string]interface{}{
 			"type": "object",
 			"properties": map[string]interface{}{
-				"project_path": map[string]string{"type": "string", "description": "Absolute path to the repository root"},
-				"scope":        map[string]string{"type": "string", "description": "Optional relative path prefix to scope analysis"},
+				"project_path":     map[string]string{"type": "string", "description": "Absolute path to the repository root"},
+				"scope":            map[string]string{"type": "string", "description": "Optional relative path prefix to scope analysis"},
+				"include_exported": map[string]interface{}{"type": "boolean", "description": "Opt in to include exported/public function signature unification (default false)"},
 			},
 			"required": []string{"project_path"},
 		},
@@ -64,11 +65,17 @@ func engineClientFromMCP() *engineclient.Client {
 	})
 }
 
-func handleOptimizeRepo(projectPath, scope string) string {
-	res, err := ngramopt.ExtractRepo(projectPath, ngramopt.ScanOptions{Scope: scope})
+func handleOptimizeRepo(projectPath, scope string, includeExported bool) string {
+	res, err := ngramopt.ExtractRepo(projectPath, ngramopt.ScanOptions{
+		Scope:           scope,
+		IncludeExported: includeExported,
+	})
 	if err != nil {
 		b, _ := json.Marshal(map[string]string{"error": err.Error()})
 		return string(b)
+	}
+	if includeExported {
+		res.Config.AllowPublicRenames = true
 	}
 	client := engineClientFromMCP()
 	tok, _ := ngramopt.NewTokenizer(ngramopt.TokenizerConfig{EngineClient: client})

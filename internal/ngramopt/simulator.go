@@ -14,6 +14,7 @@ type ClusterKind string
 
 const (
 	ClusterSynonymLocal     ClusterKind = "synonym_local"
+	ClusterNamingDrift      ClusterKind = "naming_drift"
 	ClusterSignatureDrift   ClusterKind = "signature_drift"
 	ClusterBoilerplateIdiom ClusterKind = "boilerplate_idiom"
 )
@@ -45,14 +46,15 @@ type SimDelta struct {
 
 // CandidateCluster is a ranked, actionable refactor cluster.
 type CandidateCluster struct {
-	ID            string        `json:"id"`
-	Kind          ClusterKind   `json:"kind"`
-	CanonicalName string        `json:"canonical_name"`
-	Variants      []VariantStat `json:"variants"`
-	Edits         []ByteEdit    `json:"edits"`
-	Score         float64       `json:"score"`
-	SimDelta      SimDelta      `json:"sim_delta"`
-	Reason        string        `json:"reason"`
+	ID               string        `json:"id"`
+	Kind             ClusterKind   `json:"kind"`
+	CanonicalName    string        `json:"canonical_name"`
+	Variants         []VariantStat `json:"variants"`
+	Edits            []ByteEdit    `json:"edits"`
+	Score            float64       `json:"score"`
+	SimDelta         SimDelta      `json:"sim_delta"`
+	Reason           string        `json:"reason"`
+	IncludesExported bool          `json:"includes_exported,omitempty"`
 }
 
 // AnalyticsContext carries optional trail hotness and live Engine N-gram telemetry.

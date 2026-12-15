@@ -14,6 +14,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recha
 import type { ToolStat } from '../api/types'
 import { formatNum } from '../api/client'
 import { DragonflyEngineAnalytics } from '../components/DragonflyEngineAnalytics'
+import { CodebaseOptimizerPanel } from '../components/CodebaseOptimizerPanel'
 
 export function AnalyticsTab({
   tools,
@@ -36,6 +37,7 @@ export function AnalyticsTab({
   return (
     <Box>
       <DragonflyEngineAnalytics projectPath={projectPath} />
+      <CodebaseOptimizerPanel projectPath={projectPath} />
       <Typography variant="overline" color="text.secondary">
         Tool performance
       </Typography>

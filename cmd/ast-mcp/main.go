@@ -204,6 +204,8 @@ func main() {
 			} else {
 				dashboard.SetInstaller(svc)
 			}
+			dashboard.RegisterEnginePrewarmHook()
+			dashboard.RegisterConventionsHook()
 			dbReady <- nil
 
 			db.BeforeForceCheckpoint = func() {

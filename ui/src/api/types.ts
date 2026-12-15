@@ -1504,3 +1504,160 @@ export interface EnginePrewarmResponse {
   duration_ms: number
   error?: string
 }
+
+export type OptClusterKind =
+  | 'synonym_local'
+  | 'naming_drift'
+  | 'signature_drift'
+  | 'boilerplate_idiom'
+
+export interface OptVariantStat {
+  name: string
+  count: number
+}
+
+export interface OptByteEdit {
+  file: string
+  start_byte: number
+  end_byte: number
+  old_text: string
+  new_text: string
+  line: number
+}
+
+export interface OptSimDelta {
+  before_steps: number
+  after_steps: number
+  saved_decode_steps: number
+  before_hit_rate: number
+  after_hit_rate: number
+}
+
+export interface OptCandidateCluster {
+  id: string
+  kind: OptClusterKind
+  canonical_name: string
+  variants: OptVariantStat[]
+  edits: OptByteEdit[]
+  score: number
+  sim_delta: OptSimDelta
+  reason: string
+  includes_exported?: boolean
+}
+
+export interface OptAdvisoryItem {
+  file: string
+  name: string
+  reason: string
+  line: number
+}
+
+export interface OptReport {
+  repo_root: string
+  tokenizer_mode: string
+  clusters?: OptCandidateCluster[]
+  advisories?: OptAdvisoryItem[]
+  suppressed_count: number
+  total_saved_steps: number
+}
+
+export interface OptFileDiff {
+  file: string
+  edits: number
+  diff: string
+  added: number
+  removed: number
+}
+
+export interface OptDiffPreview {
+  repo_root: string
+  cluster_count: number
+  edit_count: number
+  added: number
+  removed: number
+  total_saved_steps: number
+  files?: OptFileDiff[]
+  unified_diff: string
+}
+
+export interface OptConventionsOutput {
+  toml_snippet: string
+  agents_snippet: string
+  compact_summary?: string
+  conventions_path?: string
+  agents_path?: string
+  wrote_conventions?: boolean
+  wrote_agents?: boolean
+}
+
+export interface OptClusterApplyResult {
+  cluster_id: string
+  canonical_name: string
+  status: 'kept' | 'reverted' | 'dry_run' | 'skipped'
+  saved_decode_steps: number
+  error?: string
+}
+
+export interface OptApplyReport {
+  repo_root: string
+  results?: OptClusterApplyResult[]
+  net_saved_steps: number
+  dry_run: boolean
+}
+
+export interface OptAnalyzeResponse {
+  opt_report: OptReport
+  diff: OptDiffPreview
+  conventions: OptConventionsOutput
+  auto_conventions_enabled: boolean
+}
+
+export interface OptConvertRequest {
+  project_path: string
+  scope?: string
+  cluster_ids?: string[]
+  test_cmd?: string
+  allow_dirty?: boolean
+  write?: boolean
+  include_exported?: boolean
+  write_conventions?: boolean
+  write_agents?: boolean
+  prewarm?: boolean
+  repo_id?: string
+  model?: string
+}
+
+export interface OptConvertResponse {
+  opt_report: OptReport
+  diff: OptDiffPreview
+  apply_report?: OptApplyReport
+  conventions: OptConventionsOutput
+  prewarm?: {
+    mode: string
+    added: number
+    updated: number
+    total_entries: number
+    preserved_hits: number
+    snapshot_path?: string
+  }
+  applied: boolean
+  memory_ref?: string
+  error?: string
+}
+
+export interface OptConventionsRequest {
+  project_path: string
+  scope?: string
+  include_exported?: boolean
+  write_toml?: boolean
+  write_agents?: boolean
+  store_memory?: boolean
+}
+
+export interface OptConventionsResponse {
+  conventions: OptConventionsOutput
+  memory_ref?: string
+  total_saved_steps: number
+  cluster_count: number
+  error?: string
+}

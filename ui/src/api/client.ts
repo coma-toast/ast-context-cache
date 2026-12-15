@@ -448,6 +448,16 @@ export const api = {
       repo_id: repoId ?? '',
       model: model ?? '',
     }),
+  optimizeAnalyze: (projectPath: string, opts?: { scope?: string; includeExported?: boolean }) =>
+    post<import('./types').OptAnalyzeResponse>('/api/optimize/analyze', {
+      project_path: projectPath,
+      scope: opts?.scope ?? '',
+      include_exported: opts?.includeExported ?? false,
+    }),
+  optimizeConvert: (req: import('./types').OptConvertRequest) =>
+    post<import('./types').OptConvertResponse>('/api/optimize/convert', req),
+  optimizeConventions: (req: import('./types').OptConventionsRequest) =>
+    post<import('./types').OptConventionsResponse>('/api/optimize/conventions', req),
 }
 
 export function formatUptime(ns: number): string {

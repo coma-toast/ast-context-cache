@@ -47,6 +47,41 @@ func isGitDirty(repoRoot string) (bool, error) {
 	return strings.TrimSpace(string(out)) != "", nil
 }
 
+type appliedEditShift struct {
+	start int
+	end   int
+	delta int
+}
+
+func adjustEditsForPriorBatches(edits []ByteEdit, prior [][]appliedEditShift) ([]ByteEdit, error) {
+	if len(prior) == 0 {
+		return edits, nil
+	}
+	out := make([]ByteEdit, len(edits))
+	for i, ed := range edits {
+		s, e := ed.StartByte, ed.EndByte
+		for _, batch := range prior {
+			var shiftS, shiftE int
+			for _, pe := range batch {
+				if pe.end <= s {
+					shiftS += pe.delta
+				} else if pe.start < e {
+					return nil, fmt.Errorf("edit overlap in %s at [%d:%d]", ed.File, s, e)
+				}
+				if pe.end <= e {
+					shiftE += pe.delta
+				}
+			}
+			s += shiftS
+			e += shiftE
+		}
+		ed.StartByte = s
+		ed.EndByte = e
+		out[i] = ed
+	}
+	return out, nil
+}
+
 // ApplyClusters applies each CandidateCluster sequentially, runs opts.TestCmd,
 // and reverts to the in-memory pre-cluster snapshot on test failure or SIGINT/SIGTERM.
 func ApplyClusters(repoRoot string, clusters []CandidateCluster, opts ApplyOptions) (ApplyReport, error) {
@@ -61,6 +96,8 @@ func ApplyClusters(repoRoot string, clusters []CandidateCluster, opts ApplyOptio
 	if timeout <= 0 {
 		timeout = 60 * time.Second
 	}
+
+	appliedBatchesByFile := map[string][][]appliedEditShift{}
 
 	for _, c := range clusters {
 		if len(c.Edits) == 0 {
@@ -112,8 +149,13 @@ func ApplyClusters(repoRoot string, clusters []CandidateCluster, opts ApplyOptio
 			}
 		}()
 
+		batchShiftsByFile := map[string][]appliedEditShift{}
 		applyErr := func() error {
 			for rel, eds := range byFile {
+				shifted, serr := adjustEditsForPriorBatches(eds, appliedBatchesByFile[rel])
+				if serr != nil {
+					return serr
+				}
 				abs := filepath.Join(repoRoot, rel)
 				info, err := os.Stat(abs)
 				if err != nil {
@@ -126,13 +168,22 @@ func ApplyClusters(repoRoot string, clusters []CandidateCluster, opts ApplyOptio
 				snapshots[abs] = orig
 				modes[abs] = info.Mode().Perm()
 
-				next, err := ApplyEditsToBytes(orig, eds)
+				next, err := ApplyEditsToBytes(orig, shifted)
 				if err != nil {
 					return err
 				}
 				if err := os.WriteFile(abs, next, modes[abs]); err != nil {
 					return err
 				}
+				shifts := make([]appliedEditShift, len(shifted))
+				for i, ed := range shifted {
+					shifts[i] = appliedEditShift{
+						start: ed.StartByte,
+						end:   ed.EndByte,
+						delta: len(ed.NewText) - (ed.EndByte - ed.StartByte),
+					}
+				}
+				batchShiftsByFile[rel] = shifts
 			}
 			return nil
 		}()
@@ -175,6 +226,9 @@ func ApplyClusters(repoRoot string, clusters []CandidateCluster, opts ApplyOptio
 			continue
 		}
 
+		for rel, shifts := range batchShiftsByFile {
+			appliedBatchesByFile[rel] = append(appliedBatchesByFile[rel], shifts)
+		}
 		rep.NetSavedSteps += c.SimDelta.SavedDecodeSteps
 		rep.Results = append(rep.Results, ClusterApplyResult{
 			ClusterID:        c.ID,

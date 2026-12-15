@@ -72,6 +72,7 @@ func DetectClusters(res ExtractResult, cfg RepoOptConfig, tok Tokenizer, _ *Anal
 	}
 
 	// Group local symbol occurrences by their synonym family.
+	used := map[string][]byteSpan{}
 	scopeSets := make(map[string]map[string]bool, len(res.ScopeNames))
 	for scopeID, names := range res.ScopeNames {
 		m := make(map[string]bool, len(names))
@@ -134,9 +135,11 @@ func DetectClusters(res ExtractResult, cfg RepoOptConfig, tok Tokenizer, _ *Anal
 				Line:      occ.Line,
 			})
 		}
+		edits = dedupeNonOverlappingEdits(edits)
 		if len(edits) == 0 {
 			continue
 		}
+		markUsedSpans(used, edits)
 		clusters = append(clusters, CandidateCluster{
 			ID:            fmt.Sprintf("syn_%s", canonical),
 			Kind:          ClusterSynonymLocal,
@@ -147,31 +150,9 @@ func DetectClusters(res ExtractResult, cfg RepoOptConfig, tok Tokenizer, _ *Anal
 		})
 	}
 
-	// Detect boilerplate idioms by kind.
-	idiomByKind := map[string]map[string]int{}
-	for _, idm := range res.Idioms {
-		if idiomByKind[idm.Kind] == nil {
-			idiomByKind[idm.Kind] = map[string]int{}
-		}
-		idiomByKind[idm.Kind][idm.Normalized]++
-	}
-	for kind, counts := range idiomByKind {
-		if len(counts) <= 1 {
-			continue
-		}
-		var variants []VariantStat
-		for norm, cnt := range counts {
-			variants = append(variants, VariantStat{Name: norm, Count: cnt})
-		}
-		canonical := SelectCanonical(variants, cfg, tok)
-		clusters = append(clusters, CandidateCluster{
-			ID:            fmt.Sprintf("idiom_%s", kind),
-			Kind:          ClusterBoilerplateIdiom,
-			CanonicalName: canonical,
-			Variants:      variants,
-			Reason:        fmt.Sprintf("Standardize %s idiom variants toward %q", kind, canonical),
-		})
-	}
+	clusters = append(clusters, detectNamingDrift(res, cfg, tok, scopeSets, used)...)
+	clusters = append(clusters, detectSignatureDrift(res, cfg, tok, used)...)
+	clusters = append(clusters, detectBoilerplateIdioms(res, cfg, tok, used)...)
 
 	return clusters
 }

@@ -1,0 +1,256 @@
+package ngramopt
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestExpandedDetectorsNamingSignatureIdiomAndCallSites(t *testing.T) {
+	repo := t.TempDir()
+	cacheDir := t.TempDir()
+
+	// Multiple local naming drift variants (userID vs userId), signature verb drift
+	// (fetchOrder, loadSession, getProfile), and boilerplate formatting drift.
+	src := `package svc
+
+import "errors"
+
+func ExportedHandler(userID string) string {
+	return getProfile(userID)
+}
+
+func getProfile(userID string) string {
+	if userID == "" {
+		return ""
+	}
+	return userID
+}
+
+func fetchOrder(userID string) (string, error) {
+	if userID == "" {
+		return "", errors.New("empty")
+	}
+	return userID, nil
+}
+
+func loadSession(userId string) (string, error) {
+	if userId == "" {
+		return "", errors.New("empty")
+	}
+	return userId, nil
+}
+
+func runAll() (string, error) {
+	a, err := fetchOrder("u1")
+	if err != nil {
+		return "", err
+	}
+	b, err := loadSession("u2")
+	if err!=nil{
+		return "", err
+	}
+	return a + b, nil
+}
+`
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "svc.go"), []byte(src), 0o644))
+
+	res, err := ExtractRepo(repo, ScanOptions{CacheDir: cacheDir})
+	require.NoError(t, err)
+
+	tok, err := NewTokenizer(TokenizerConfig{Mode: "offline"})
+	require.NoError(t, err)
+	clusters := DetectClusters(*res, res.Config, tok, nil)
+
+	byKind := map[ClusterKind]CandidateCluster{}
+	for _, c := range clusters {
+		if _, ok := byKind[c.Kind]; !ok {
+			byKind[c.Kind] = c
+		}
+	}
+	naming, ok := byKind[ClusterNamingDrift]
+	require.True(t, ok, "expected naming_drift cluster")
+	assert.Equal(t, "userID", naming.CanonicalName)
+	assert.NotEmpty(t, naming.Edits)
+
+	sig, ok := byKind[ClusterSignatureDrift]
+	require.True(t, ok, "expected signature_drift cluster")
+	assert.NotEmpty(t, sig.Edits)
+	assert.False(t, sig.IncludesExported)
+
+	// Exported handler name must remain untouched unless IncludeExported=true.
+	for _, c := range clusters {
+		for _, ed := range c.Edits {
+			assert.NotEqual(t, "ExportedHandler", ed.OldText)
+		}
+	}
+
+	idiom, ok := byKind[ClusterBoilerplateIdiom]
+	require.True(t, ok, "expected boilerplate_idiom cluster")
+	assert.NotEmpty(t, idiom.Edits)
+
+	// ScoreAndRank should keep positive clusters and PreviewDiff should generate valid hunks.
+	report := ScoreAndRank(clusters, *res, tok, nil)
+	assert.NotEmpty(t, report.Clusters)
+
+	diffPrev, err := PreviewDiff(repo, report.Clusters)
+	require.NoError(t, err)
+	assert.Contains(t, diffPrev.UnifiedDiff, "--- a/svc.go")
+	assert.Contains(t, diffPrev.UnifiedDiff, "+++ b/svc.go")
+	assert.Greater(t, diffPrev.Added, 0)
+	assert.Greater(t, diffPrev.Removed, 0)
+}
+
+func TestConvertRepoMultiClusterShiftAndRollback(t *testing.T) {
+	goMod := "module example.com/demo\n\ngo 1.22\n"
+	mainGo := `package demo
+
+import "errors"
+
+func GetAccount(accountID string) string {
+	return getProfile(accountID)
+}
+
+func getProfile(userID string) string {
+	return userID
+}
+
+func fetchOrder(userID string) (string, error) {
+	cfg := userID + "_ord"
+	if cfg == "" {
+		return "", errors.New("empty")
+	}
+	return cfg, nil
+}
+
+func loadInvoice(userId string) (string, error) {
+	config := userId + "_inv"
+	if config == "" {
+		return "", errors.New("empty")
+	}
+	return config, nil
+}
+
+func combineAll() (string, error) {
+	a, err := fetchOrder("a")
+	if err != nil {
+		return "", err
+	}
+	b, err := loadInvoice("b")
+	if err!=nil{
+		return "", err
+	}
+	return a + b, nil
+}
+`
+	testGo := `package demo
+
+import "testing"
+
+func TestDemo(t *testing.T) {
+	if got := GetAccount("x"); got != "x" {
+		t.Fatalf("got %q", got)
+	}
+	got, err := combineAll()
+	if err != nil || got != "a_ordb_inv" {
+		t.Fatalf("combineAll = %q, %v", got, err)
+	}
+}
+`
+	repo := initFixtureGitRepo(t, map[string]string{
+		"go.mod":       goMod,
+		"demo.go":      mainGo,
+		"demo_test.go": testGo,
+		".ngram-opt.toml": `test_cmd = "go test ./..."
+`,
+	})
+
+	// 1. Dry-run preview keeps working tree clean and returns preview diff.
+	dryRep, err := ConvertRepo(context.Background(), repo, ConvertOptions{
+		Write:            false,
+		WriteConventions: false,
+	})
+	require.NoError(t, err)
+	assert.False(t, dryRep.Applied)
+	assert.NotEmpty(t, dryRep.OptReport.Clusters)
+	assert.NotEmpty(t, dryRep.Diff.UnifiedDiff)
+
+	// 2. Write + go test ./... applies multi-cluster edits in the SAME file (demo.go) with offset shift handling.
+	writeRep, err := ConvertRepo(context.Background(), repo, ConvertOptions{
+		Write:            true,
+		WriteConventions: true,
+		WriteAgents:      true,
+		Prewarm:          true,
+		SnapshotDir:      t.TempDir(),
+	})
+	require.NoError(t, err)
+	assert.True(t, writeRep.Applied)
+	require.NotNil(t, writeRep.ApplyReport)
+	require.NotNil(t, writeRep.Prewarm)
+
+	kept := 0
+	for _, r := range writeRep.ApplyReport.Results {
+		if r.Status == "kept" {
+			kept++
+		}
+	}
+	assert.GreaterOrEqual(t, kept, 2, "expected multiple non-overlapping clusters in demo.go to apply and pass tests cleanly")
+
+	afterBytes, err := os.ReadFile(filepath.Join(repo, "demo.go"))
+	require.NoError(t, err)
+	afterStr := string(afterBytes)
+	assert.Contains(t, afterStr, "GetAccount") // exported preserved when IncludeExported=false
+	assert.NotContains(t, afterStr, "err!=nil{")
+
+	// 3. Re-running WriteConventions must remain idempotent and preserve manual .ngram-opt.toml keys.
+	_, err = WriteConventions(repo, writeRep.OptReport, true, true)
+	require.NoError(t, err)
+	tomlBytes, err := os.ReadFile(filepath.Join(repo, ".ngram-opt.toml"))
+	require.NoError(t, err)
+	assert.Contains(t, string(tomlBytes), `test_cmd = "go test ./..."`)
+	assert.Equal(t, 1, strings.Count(string(tomlBytes), tomlBlockBegin))
+
+	agentsBytes, err := os.ReadFile(filepath.Join(repo, "AGENTS.md"))
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(string(agentsBytes), agentsBlockBegin))
+}
+
+func TestIncludeExportedFlagEnablesPublicSignatureClusters(t *testing.T) {
+	repo := t.TempDir()
+	src := `package svc
+
+func FetchUser(id string) string { return id }
+func GetAccount(id string) string { return id }
+func Run() string { return FetchUser("a") + GetAccount("b") }
+`
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "api.go"), []byte(src), 0o644))
+
+	tok, err := NewTokenizer(TokenizerConfig{Mode: "offline"})
+	require.NoError(t, err)
+
+	// Default: no exported function renames.
+	resDefault, err := ExtractRepo(repo, ScanOptions{CacheDir: t.TempDir(), IncludeExported: false})
+	require.NoError(t, err)
+	clustersDefault := DetectClusters(*resDefault, resDefault.Config, tok, nil)
+	for _, c := range clustersDefault {
+		assert.False(t, c.IncludesExported)
+	}
+
+	// Explicit IncludeExported: detects exported verb drift + call site.
+	resOptIn, err := ExtractRepo(repo, ScanOptions{CacheDir: t.TempDir(), IncludeExported: true})
+	require.NoError(t, err)
+	clustersOptIn := DetectClusters(*resOptIn, resOptIn.Config, tok, nil)
+	foundExportedSig := false
+	for _, c := range clustersOptIn {
+		if c.Kind == ClusterSignatureDrift && c.IncludesExported {
+			foundExportedSig = true
+			assert.Len(t, c.Edits, 2) // FetchUser decl + FetchUser call in Run
+		}
+	}
+	assert.True(t, foundExportedSig, "expected exported signature_drift cluster with declaration + call-site edits")
+}

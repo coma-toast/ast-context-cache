@@ -28,6 +28,9 @@ func ExtractRepo(repoRoot string, opts ScanOptions) (*ExtractResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	if opts.IncludeExported {
+		cfg.AllowPublicRenames = true
+	}
 	files, skips, err := DiscoverFiles(repoRoot, cfg, opts)
 	if err != nil {
 		return nil, err
@@ -35,7 +38,7 @@ func ExtractRepo(repoRoot string, opts ScanOptions) (*ExtractResult, error) {
 
 	cachePath := parseCachePath(repoRoot, opts.CacheDir)
 	cache := loadParseCache(cachePath)
-	nextCache := parseCacheFile{Version: 1, Entries: make(map[string]FileParseSummary, len(files))}
+	nextCache := parseCacheFile{Version: parseCacheVersion, Entries: make(map[string]FileParseSummary, len(files))}
 
 	res := &ExtractResult{
 		RepoRoot:   repoRoot,
@@ -75,6 +78,7 @@ func appendSummary(res *ExtractResult, s FileParseSummary) {
 		res.ScopeNames[k] = append(res.ScopeNames[k], names...)
 	}
 	res.Functions = append(res.Functions, s.Functions...)
+	res.IdentRefs = append(res.IdentRefs, s.IdentRefs...)
 	res.Idioms = append(res.Idioms, s.Idioms...)
 	res.Advisories = append(res.Advisories, s.Advisories...)
 }
@@ -150,6 +154,7 @@ func extractFile(f FileScanEntry, src []byte) FileParseSummary {
 	case "rust":
 		extractRust(f, src, root, &summary, addScopeName)
 	}
+	summary.IdentRefs = collectIdentRefs(f, src, root)
 
 	for scopeID, set := range scopeSet {
 		names := make([]string, 0, len(set))
@@ -167,25 +172,30 @@ func extractTokenOnlyIdioms(f FileScanEntry, src []byte) []BoilerplateIdiom {
 	lines := strings.Split(string(src), "\n")
 	offset := 0
 	for idx, raw := range lines {
-		trimmed := strings.TrimSpace(raw)
+		wsLen := len(raw) - len(strings.TrimLeft(raw, " \t"))
+		leadingWS := raw[:wsLen]
+		rawLine := strings.TrimRight(raw[wsLen:], "\r")
+		trimmed := strings.TrimSpace(rawLine)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "//") {
 			offset += len(raw) + 1
 			continue
 		}
-		if len(trimmed) >= 16 && (strings.Contains(trimmed, "err != nil") ||
-			strings.Contains(trimmed, "return ") ||
-			strings.Contains(trimmed, "logger.") ||
-			strings.Contains(trimmed, "log.") ||
-			strings.Contains(trimmed, "console.") ||
-			strings.Contains(trimmed, "=") ||
-			f.ParserMode == "token_only") {
+		if (len(trimmed) >= 10 && (strings.Contains(trimmed, "err != nil") || strings.Contains(trimmed, "err!=nil"))) ||
+			(len(trimmed) >= 16 && (strings.Contains(trimmed, "return ") ||
+				strings.Contains(trimmed, "logger.") ||
+				strings.Contains(trimmed, "log.") ||
+				strings.Contains(trimmed, "console.") ||
+				strings.Contains(trimmed, "=") ||
+				f.ParserMode == "token_only")) {
 			idioms = append(idioms, BoilerplateIdiom{
 				File:       f.RelPath,
 				Language:   f.Language,
 				Kind:       "line_idiom",
 				Normalized: normalizeIdiomLine(trimmed),
-				StartByte:  offset,
-				EndByte:    offset + len(raw),
+				RawLine:    rawLine,
+				LeadingWS:  leadingWS,
+				StartByte:  offset + wsLen,
+				EndByte:    offset + wsLen + len(rawLine),
 				Line:       idx + 1,
 			})
 		}
@@ -219,16 +229,21 @@ func extractPython(f FileScanEntry, src []byte, root *sitter.Node, summary *File
 		}
 		fnName := nameNode.Content(src)
 		exported := !strings.HasPrefix(fnName, "_") && fnName != "main"
-		params := collectParams(n.ChildByFieldName("parameters"), src, "identifier", "default_parameter", "typed_parameter", "typed_default_parameter")
+		isMethod := hasAncestorType(n, "class_definition")
+		paramInfos := collectParams(n.ChildByFieldName("parameters"), src, "identifier", "default_parameter", "typed_parameter", "typed_default_parameter")
+		params := paramNames(paramInfos)
 		summary.Functions = append(summary.Functions, FunctionSig{
-			File:       f.RelPath,
-			Language:   f.Language,
-			Name:       fnName,
-			IsExported: exported,
-			Params:     params,
-			StartByte:  int(n.StartByte()),
-			EndByte:    int(n.EndByte()),
-			Line:       int(n.StartPoint().Row) + 1,
+			File:          f.RelPath,
+			Language:      f.Language,
+			Name:          fnName,
+			IsExported:    exported,
+			IsMethod:      isMethod,
+			Params:        params,
+			NameStartByte: int(nameNode.StartByte()),
+			NameEndByte:   int(nameNode.EndByte()),
+			StartByte:     int(n.StartByte()),
+			EndByte:       int(n.EndByte()),
+			Line:          int(n.StartPoint().Row) + 1,
 		})
 		if exported {
 			summary.Advisories = append(summary.Advisories, AdvisoryItem{
@@ -240,9 +255,15 @@ func extractPython(f FileScanEntry, src []byte, root *sitter.Node, summary *File
 		}
 		scopeID := f.RelPath + ":" + fnName + ":" + itoa(int(n.StartByte()))
 		locals := map[string]bool{}
-		for _, p := range params {
-			locals[p] = true
-			addScopeName(scopeID, p)
+		for _, p := range paramInfos {
+			locals[p.name] = true
+			addScopeName(scopeID, p.name)
+			if !exported && p.node != nil {
+				summary.LocalSymbols = append(summary.LocalSymbols, SymbolOccurrence{
+					File: f.RelPath, Language: f.Language, ScopeID: scopeID, Name: p.name, Kind: "param",
+					StartByte: int(p.node.StartByte()), EndByte: int(p.node.EndByte()), Line: int(p.node.StartPoint().Row) + 1,
+				})
+			}
 		}
 		body := n.ChildByFieldName("body")
 		if body == nil {
@@ -308,21 +329,29 @@ func extractTSJS(f FileScanEntry, src []byte, root *sitter.Node, summary *FilePa
 			return true
 		}
 		fnName := "<anon>"
+		nameStart, nameEnd := 0, 0
 		if nameNode := n.ChildByFieldName("name"); nameNode != nil {
 			fnName = nameNode.Content(src)
+			nameStart = int(nameNode.StartByte())
+			nameEnd = int(nameNode.EndByte())
 		}
 		exported := n.Parent() != nil && n.Parent().Type() == "export_statement"
-		params := collectTSParams(n.ChildByFieldName("parameters"), src)
+		isMethod := t == "method_definition" || hasAncestorType(n, "class_declaration")
+		paramInfos := collectTSParams(n.ChildByFieldName("parameters"), src)
+		params := paramNames(paramInfos)
 		if fnName != "<anon>" {
 			summary.Functions = append(summary.Functions, FunctionSig{
-				File:       f.RelPath,
-				Language:   f.Language,
-				Name:       fnName,
-				IsExported: exported,
-				Params:     params,
-				StartByte:  int(n.StartByte()),
-				EndByte:    int(n.EndByte()),
-				Line:       int(n.StartPoint().Row) + 1,
+				File:          f.RelPath,
+				Language:      f.Language,
+				Name:          fnName,
+				IsExported:    exported,
+				IsMethod:      isMethod,
+				Params:        params,
+				NameStartByte: nameStart,
+				NameEndByte:   nameEnd,
+				StartByte:     int(n.StartByte()),
+				EndByte:       int(n.EndByte()),
+				Line:          int(n.StartPoint().Row) + 1,
 			})
 			if exported {
 				summary.Advisories = append(summary.Advisories, AdvisoryItem{
@@ -332,9 +361,15 @@ func extractTSJS(f FileScanEntry, src []byte, root *sitter.Node, summary *FilePa
 		}
 		scopeID := f.RelPath + ":" + fnName + ":" + itoa(int(n.StartByte()))
 		locals := map[string]bool{}
-		for _, p := range params {
-			locals[p] = true
-			addScopeName(scopeID, p)
+		for _, p := range paramInfos {
+			locals[p.name] = true
+			addScopeName(scopeID, p.name)
+			if p.node != nil {
+				summary.LocalSymbols = append(summary.LocalSymbols, SymbolOccurrence{
+					File: f.RelPath, Language: f.Language, ScopeID: scopeID, Name: p.name, Kind: "param",
+					StartByte: int(p.node.StartByte()), EndByte: int(p.node.EndByte()), Line: int(p.node.StartPoint().Row) + 1,
+				})
+			}
 		}
 		body := n.ChildByFieldName("body")
 		if body == nil {
@@ -386,8 +421,14 @@ func extractTSJS(f FileScanEntry, src []byte, root *sitter.Node, summary *FilePa
 }
 
 func extractGo(f FileScanEntry, src []byte, root *sitter.Node, summary *FileParseSummary, addScopeName func(string, string)) {
+	pkgName := ""
 	walkAST(root, func(n *sitter.Node) bool {
 		switch n.Type() {
+		case "package_clause":
+			if pkgN := n.NamedChild(0); pkgN != nil {
+				pkgName = pkgN.Content(src)
+			}
+			return false
 		case "type_spec":
 			if nameNode := n.ChildByFieldName("name"); nameNode != nil {
 				name := nameNode.Content(src)
@@ -412,9 +453,12 @@ func extractGo(f FileScanEntry, src []byte, root *sitter.Node, summary *FilePars
 			}
 			fnName := nameNode.Content(src)
 			exported := isUpperStart(fnName)
-			params := collectGoParams(n.ChildByFieldName("parameters"), src)
+			isMethod := n.Type() == "method_declaration"
+			paramInfos := collectGoParams(n.ChildByFieldName("parameters"), src)
+			params := paramNames(paramInfos)
 			summary.Functions = append(summary.Functions, FunctionSig{
-				File: f.RelPath, Language: f.Language, Name: fnName, IsExported: exported, Params: params,
+				File: f.RelPath, Language: f.Language, Package: pkgName, Name: fnName, IsExported: exported, IsMethod: isMethod, Params: params,
+				NameStartByte: int(nameNode.StartByte()), NameEndByte: int(nameNode.EndByte()),
 				StartByte: int(n.StartByte()), EndByte: int(n.EndByte()), Line: int(n.StartPoint().Row) + 1,
 			})
 			if exported {
@@ -424,9 +468,15 @@ func extractGo(f FileScanEntry, src []byte, root *sitter.Node, summary *FilePars
 			}
 			scopeID := f.RelPath + ":" + fnName + ":" + itoa(int(n.StartByte()))
 			locals := map[string]bool{}
-			for _, p := range params {
-				locals[p] = true
-				addScopeName(scopeID, p)
+			for _, p := range paramInfos {
+				locals[p.name] = true
+				addScopeName(scopeID, p.name)
+				if p.node != nil {
+					summary.LocalSymbols = append(summary.LocalSymbols, SymbolOccurrence{
+						File: f.RelPath, Language: f.Language, ScopeID: scopeID, Name: p.name, Kind: "param",
+						StartByte: int(p.node.StartByte()), EndByte: int(p.node.EndByte()), Line: int(p.node.StartPoint().Row) + 1,
+					})
+				}
 			}
 			body := n.ChildByFieldName("body")
 			if body == nil {
@@ -496,9 +546,12 @@ func extractRust(f FileScanEntry, src []byte, root *sitter.Node, summary *FilePa
 		}
 		fnName := nameNode.Content(src)
 		exported := strings.HasPrefix(strings.TrimSpace(n.Content(src)), "pub")
-		params := collectRustParams(n.ChildByFieldName("parameters"), src)
+		isMethod := hasAncestorType(n, "impl_item") || hasAncestorType(n, "trait_item")
+		paramInfos := collectRustParams(n.ChildByFieldName("parameters"), src)
+		params := paramNames(paramInfos)
 		summary.Functions = append(summary.Functions, FunctionSig{
-			File: f.RelPath, Language: f.Language, Name: fnName, IsExported: exported, Params: params,
+			File: f.RelPath, Language: f.Language, Name: fnName, IsExported: exported, IsMethod: isMethod, Params: params,
+			NameStartByte: int(nameNode.StartByte()), NameEndByte: int(nameNode.EndByte()),
 			StartByte: int(n.StartByte()), EndByte: int(n.EndByte()), Line: int(n.StartPoint().Row) + 1,
 		})
 		if exported {
@@ -508,9 +561,15 @@ func extractRust(f FileScanEntry, src []byte, root *sitter.Node, summary *FilePa
 		}
 		scopeID := f.RelPath + ":" + fnName + ":" + itoa(int(n.StartByte()))
 		locals := map[string]bool{}
-		for _, p := range params {
-			locals[p] = true
-			addScopeName(scopeID, p)
+		for _, p := range paramInfos {
+			locals[p.name] = true
+			addScopeName(scopeID, p.name)
+			if p.node != nil {
+				summary.LocalSymbols = append(summary.LocalSymbols, SymbolOccurrence{
+					File: f.RelPath, Language: f.Language, ScopeID: scopeID, Name: p.name, Kind: "param",
+					StartByte: int(p.node.StartByte()), EndByte: int(p.node.EndByte()), Line: int(p.node.StartPoint().Row) + 1,
+				})
+			}
 		}
 		body := n.ChildByFieldName("body")
 		if body == nil {
@@ -564,7 +623,23 @@ func walkAST(n *sitter.Node, fn func(*sitter.Node) bool) {
 	}
 }
 
-func collectParams(paramsNode *sitter.Node, src []byte, simpleType string, wrappedTypes ...string) []string {
+type paramInfo struct {
+	name string
+	node *sitter.Node
+}
+
+func paramNames(infos []paramInfo) []string {
+	if len(infos) == 0 {
+		return nil
+	}
+	out := make([]string, len(infos))
+	for i, p := range infos {
+		out[i] = p.name
+	}
+	return out
+}
+
+func collectParams(paramsNode *sitter.Node, src []byte, simpleType string, wrappedTypes ...string) []paramInfo {
 	if paramsNode == nil {
 		return nil
 	}
@@ -572,45 +647,46 @@ func collectParams(paramsNode *sitter.Node, src []byte, simpleType string, wrapp
 	for _, w := range wrappedTypes {
 		wrapped[w] = true
 	}
-	var out []string
+	var out []paramInfo
 	for i := 0; i < int(paramsNode.NamedChildCount()); i++ {
 		ch := paramsNode.NamedChild(i)
 		if ch.Type() == simpleType {
-			out = append(out, ch.Content(src))
+			out = append(out, paramInfo{name: ch.Content(src), node: ch})
 			continue
 		}
 		if wrapped[ch.Type()] {
 			if nameN := ch.ChildByFieldName("name"); nameN != nil {
-				out = append(out, nameN.Content(src))
+				out = append(out, paramInfo{name: nameN.Content(src), node: nameN})
 			} else if ch.NamedChildCount() > 0 && ch.NamedChild(0).Type() == simpleType {
-				out = append(out, ch.NamedChild(0).Content(src))
+				n0 := ch.NamedChild(0)
+				out = append(out, paramInfo{name: n0.Content(src), node: n0})
 			}
 		}
 	}
 	return out
 }
 
-func collectTSParams(paramsNode *sitter.Node, src []byte) []string {
+func collectTSParams(paramsNode *sitter.Node, src []byte) []paramInfo {
 	if paramsNode == nil {
 		return nil
 	}
-	var out []string
+	var out []paramInfo
 	for i := 0; i < int(paramsNode.NamedChildCount()); i++ {
 		ch := paramsNode.NamedChild(i)
 		if pat := ch.ChildByFieldName("pattern"); pat != nil && pat.Type() == "identifier" {
-			out = append(out, pat.Content(src))
+			out = append(out, paramInfo{name: pat.Content(src), node: pat})
 		} else if ch.Type() == "identifier" {
-			out = append(out, ch.Content(src))
+			out = append(out, paramInfo{name: ch.Content(src), node: ch})
 		}
 	}
 	return out
 }
 
-func collectGoParams(paramsNode *sitter.Node, src []byte) []string {
+func collectGoParams(paramsNode *sitter.Node, src []byte) []paramInfo {
 	if paramsNode == nil {
 		return nil
 	}
-	var out []string
+	var out []paramInfo
 	for i := 0; i < int(paramsNode.NamedChildCount()); i++ {
 		ch := paramsNode.NamedChild(i)
 		if ch.Type() != "parameter_declaration" {
@@ -619,25 +695,25 @@ func collectGoParams(paramsNode *sitter.Node, src []byte) []string {
 		for j := 0; j < int(ch.NamedChildCount())-1; j++ {
 			idN := ch.NamedChild(j)
 			if idN.Type() == "identifier" {
-				out = append(out, idN.Content(src))
+				out = append(out, paramInfo{name: idN.Content(src), node: idN})
 			}
 		}
 	}
 	return out
 }
 
-func collectRustParams(paramsNode *sitter.Node, src []byte) []string {
+func collectRustParams(paramsNode *sitter.Node, src []byte) []paramInfo {
 	if paramsNode == nil {
 		return nil
 	}
-	var out []string
+	var out []paramInfo
 	for i := 0; i < int(paramsNode.NamedChildCount()); i++ {
 		ch := paramsNode.NamedChild(i)
 		if ch.Type() != "parameter" {
 			continue
 		}
 		if pat := ch.ChildByFieldName("pattern"); pat != nil && pat.Type() == "identifier" {
-			out = append(out, pat.Content(src))
+			out = append(out, paramInfo{name: pat.Content(src), node: pat})
 		}
 	}
 	return out
@@ -648,6 +724,122 @@ func isUpperStart(s string) bool {
 		return unicode.IsUpper(r)
 	}
 	return false
+}
+
+func hasAncestorType(n *sitter.Node, nodeType string) bool {
+	for p := n.Parent(); p != nil; p = p.Parent() {
+		if p.Type() == nodeType {
+			return true
+		}
+	}
+	return false
+}
+
+func collectIdentRefs(f FileScanEntry, src []byte, root *sitter.Node) []IdentRef {
+	var refs []IdentRef
+	walkAST(root, func(c *sitter.Node) bool {
+		ct := c.Type()
+		switch ct {
+		case "string", "template_string", "regex",
+			"interpreted_string_literal", "raw_string_literal", "rune_literal",
+			"string_literal", "char_literal",
+			"comment", "line_comment", "block_comment":
+			return false
+		}
+		if ct == "field_identifier" && f.Language == "go" {
+			parent := c.Parent()
+			if parent != nil && parent.Type() == "selector_expression" && sameNode(parent.ChildByFieldName("field"), c) {
+				if op := parent.ChildByFieldName("operand"); op != nil && op.Type() == "identifier" {
+					name := c.Content(src)
+					if len(name) >= 2 {
+						refs = append(refs, IdentRef{
+							File:      f.RelPath,
+							Language:  f.Language,
+							Qualifier: op.Content(src),
+							Name:      name,
+							StartByte: int(c.StartByte()),
+							EndByte:   int(c.EndByte()),
+							Line:      int(c.StartPoint().Row) + 1,
+						})
+					}
+				}
+			}
+			return true
+		}
+		if ct != "identifier" {
+			return true
+		}
+		parent := c.Parent()
+		inImport := false
+		if parent != nil {
+			pt := parent.Type()
+			switch f.Language {
+			case "python":
+				if pt == "keyword_argument" && sameNode(parent.ChildByFieldName("name"), c) {
+					return true
+				}
+				if pt == "attribute" && sameNode(parent.ChildByFieldName("attribute"), c) {
+					return true
+				}
+				if pt == "aliased_import" && sameNode(parent.ChildByFieldName("alias"), c) {
+					return true
+				}
+				inImport = hasAncestorType(c, "import_statement") || hasAncestorType(c, "import_from_statement")
+			case "typescript", "tsx", "javascript":
+				if (pt == "pair" && sameNode(parent.ChildByFieldName("key"), c)) ||
+					pt == "shorthand_property_identifier" || pt == "property_identifier" {
+					return true
+				}
+				if pt == "member_expression" && sameNode(parent.ChildByFieldName("property"), c) {
+					return true
+				}
+				if pt == "import_specifier" && sameNode(parent.ChildByFieldName("alias"), c) {
+					return true
+				}
+				inImport = hasAncestorType(c, "import_statement")
+			case "go":
+				if pt == "import_spec" || pt == "field_declaration" || pt == "type_spec" {
+					return true
+				}
+				if pt == "selector_expression" && sameNode(parent.ChildByFieldName("field"), c) {
+					return true
+				}
+				if pt == "keyed_element" && parent.NamedChildCount() > 0 && sameNode(parent.NamedChild(0), c) {
+					return true
+				}
+			case "rust":
+				if pt == "field_declaration" || pt == "struct_pattern" {
+					return true
+				}
+				if pt == "field_expression" && sameNode(parent.ChildByFieldName("field"), c) {
+					return true
+				}
+				if pt == "use_as_clause" && sameNode(parent.ChildByFieldName("alias"), c) {
+					return true
+				}
+				inImport = hasAncestorType(c, "use_declaration")
+			}
+		}
+		name := c.Content(src)
+		if len(name) < 2 {
+			return true
+		}
+		refs = append(refs, IdentRef{
+			File:      f.RelPath,
+			Language:  f.Language,
+			Name:      name,
+			StartByte: int(c.StartByte()),
+			EndByte:   int(c.EndByte()),
+			Line:      int(c.StartPoint().Row) + 1,
+			IsImport:  inImport,
+		})
+		return true
+	})
+	return refs
+}
+
+func sameNode(a, b *sitter.Node) bool {
+	return a != nil && b != nil && a.StartByte() == b.StartByte() && a.EndByte() == b.EndByte()
 }
 
 func itoa(n int) string {

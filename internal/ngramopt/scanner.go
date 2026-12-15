@@ -34,6 +34,8 @@ var (
 	}
 )
 
+const parseCacheVersion = 2
+
 type parseCacheFile struct {
 	Version int                         `json:"version"`
 	Entries map[string]FileParseSummary `json:"entries"`
@@ -56,13 +58,13 @@ func parseCachePath(repoRoot, cacheDir string) string {
 }
 
 func loadParseCache(path string) parseCacheFile {
-	out := parseCacheFile{Version: 1, Entries: map[string]FileParseSummary{}}
+	out := parseCacheFile{Version: parseCacheVersion, Entries: map[string]FileParseSummary{}}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return out
 	}
 	var parsed parseCacheFile
-	if err := json.Unmarshal(raw, &parsed); err != nil || parsed.Version != 1 || parsed.Entries == nil {
+	if err := json.Unmarshal(raw, &parsed); err != nil || parsed.Version != parseCacheVersion || parsed.Entries == nil {
 		return out
 	}
 	return parsed

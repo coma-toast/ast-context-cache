@@ -17,7 +17,7 @@ import (
 
 func runOptimize(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
-		fmt.Fprintln(stdout, "Usage: dragonfly optimize <analyze|apply|prewarm|conventions> [repo] [flags]")
+		fmt.Fprintln(stdout, "Usage: dragonfly optimize <analyze|apply|convert|prewarm|conventions> [repo] [flags]")
 		return exitOK
 	}
 	sub := args[0]
@@ -25,9 +25,15 @@ func runOptimize(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	asJSON := fs.Bool("json", false, "output JSON")
 	scope := fs.String("scope", "", "relative path prefix")
-	testCmd := fs.String("test-cmd", "", "test command to gate apply")
-	allowDirty := fs.Bool("allow-dirty", false, "allow apply on dirty git tree")
-	dryRun := fs.Bool("dry-run", false, "preview apply without editing files")
+	testCmd := fs.String("test-cmd", "", "test command to gate apply/convert")
+	allowDirty := fs.Bool("allow-dirty", false, "allow apply/convert on dirty git tree")
+	dryRun := fs.Bool("dry-run", false, "preview without editing files")
+	write := fs.Bool("write", false, "apply codebase conversion edits (for convert; dry-run by default)")
+	includeExported := fs.Bool("include-exported", false, "opt in to include exported/public signature unification")
+	writeConventions := fs.Bool("write-conventions", false, "write/update .ngram-opt.toml conventions block")
+	writeAgents := fs.Bool("write-agents", false, "write/update AGENTS.md N-gram conventions section")
+	prewarm := fs.Bool("prewarm", false, "prewarm Dragonfly Engine after conversion")
+	clusterFilter := fs.String("cluster", "", "comma-separated cluster IDs to apply in convert")
 	repoID := fs.String("repo-id", "", "Dragonfly Engine repo_id")
 	model := fs.String("model", "", "Dragonfly Engine model name")
 	engineURL := fs.String("engine-url", os.Getenv("DRAGONFLY_ENGINE_URL"), "Dragonfly Engine URL")
@@ -62,7 +68,78 @@ func runOptimize(args []string, stdout, stderr io.Writer) int {
 		})
 	}
 
-	res, err := ngramopt.ExtractRepo(absRepo, ngramopt.ScanOptions{Scope: *scope})
+	if sub == "convert" {
+		var clusterIDs []string
+		for _, id := range strings.Split(*clusterFilter, ",") {
+			if t := strings.TrimSpace(id); t != "" {
+				clusterIDs = append(clusterIDs, t)
+			}
+		}
+		shouldWrite := *write && !*dryRun
+		convRep, cerr := ngramopt.ConvertRepo(context.Background(), absRepo, ngramopt.ConvertOptions{
+			Scope:            *scope,
+			ClusterIDs:       clusterIDs,
+			TestCmd:          *testCmd,
+			AllowDirty:       *allowDirty,
+			Write:            shouldWrite,
+			IncludeExported:  *includeExported,
+			WriteConventions: *writeConventions,
+			WriteAgents:      *writeAgents,
+			Prewarm:          *prewarm,
+			EngineClient:     client,
+			RepoID:           *repoID,
+			Model:            *model,
+		})
+		if cerr != nil {
+			if *asJSON {
+				_ = json.NewEncoder(stdout).Encode(convRep)
+			} else {
+				fmt.Fprintln(stderr, cerr)
+			}
+			return exitError
+		}
+		if *asJSON {
+			_ = json.NewEncoder(stdout).Encode(convRep)
+			return exitOK
+		}
+		modeLabel := "DRY-RUN PREVIEW"
+		if convRep.Applied {
+			modeLabel = "CONVERTED"
+		}
+		fmt.Fprintf(stdout, "[%s] Repo: %s | Clusters: %d | Edits: %d | +%d/-%d lines | Simulated +%d steps\n",
+			modeLabel, convRep.OptReport.RepoRoot, len(convRep.OptReport.Clusters),
+			convRep.Diff.EditCount, convRep.Diff.Added, convRep.Diff.Removed, convRep.OptReport.TotalSavedSteps)
+		if convRep.ApplyReport != nil && convRep.Applied {
+			kept, reverted := 0, 0
+			for _, r := range convRep.ApplyReport.Results {
+				if r.Status == "kept" {
+					kept++
+				} else if r.Status == "reverted" {
+					reverted++
+				}
+			}
+			fmt.Fprintf(stdout, "Apply result: %d kept, %d reverted, net simulated saved steps: %d\n",
+				kept, reverted, convRep.ApplyReport.NetSavedSteps)
+		} else if convRep.Diff.UnifiedDiff != "" {
+			fmt.Fprintln(stdout, convRep.Diff.UnifiedDiff)
+		}
+		if convRep.Conventions.WroteConventions {
+			fmt.Fprintf(stdout, "Updated %s\n", convRep.Conventions.ConventionsPath)
+		}
+		if convRep.Conventions.WroteAgents {
+			fmt.Fprintf(stdout, "Updated %s\n", convRep.Conventions.AgentsPath)
+		}
+		if convRep.Prewarm != nil {
+			fmt.Fprintf(stdout, "Prewarmed (%s): +%d added, %d total entries\n",
+				convRep.Prewarm.Mode, convRep.Prewarm.Added, convRep.Prewarm.TotalEntries)
+		}
+		return exitOK
+	}
+
+	res, err := ngramopt.ExtractRepo(absRepo, ngramopt.ScanOptions{
+		Scope:           *scope,
+		IncludeExported: *includeExported,
+	})
 	if err != nil {
 		fmt.Fprintln(stderr, "extract failed:", err)
 		return exitError
@@ -70,14 +147,14 @@ func runOptimize(args []string, stdout, stderr io.Writer) int {
 	if sub == "prewarm" {
 		var texts []string
 		for i, f := range res.Files {
-			if i >= 30 {
+			if i >= 60 {
 				break
 			}
 			if raw, rerr := os.ReadFile(f.AbsPath); rerr == nil {
 				texts = append(texts, string(raw))
 			}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
 		pw, perr := ngramopt.PrewarmRepo(ctx, client, absRepo, *repoID, *model, "", texts, "")
 		if perr != nil {
@@ -142,7 +219,11 @@ func runOptimize(args []string, stdout, stderr io.Writer) int {
 		return exitOK
 
 	case "conventions":
-		conv := ngramopt.GenerateConventions(report)
+		conv, werr := ngramopt.WriteConventions(absRepo, report, *writeConventions, *writeAgents)
+		if werr != nil {
+			fmt.Fprintln(stderr, werr)
+			return exitError
+		}
 		if *asJSON {
 			_ = json.NewEncoder(stdout).Encode(conv)
 			return exitOK
