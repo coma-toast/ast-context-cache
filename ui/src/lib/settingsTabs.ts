@@ -20,6 +20,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { id: 'general', label: 'General' },
       { id: 'updates', label: 'Updates' },
       { id: 'features', label: 'Features' },
+      { id: 'engine', label: 'Dragonfly Engine' },
       { id: 'mcp', label: 'MCP tier' },
     ],
   },

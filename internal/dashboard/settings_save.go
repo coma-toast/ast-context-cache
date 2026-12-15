@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -28,7 +29,12 @@ import (
 )
 
 // secretSettingKeys hold credentials: their values are never logged or echoed back.
-var secretSettingKeys = map[string]bool{"EMBED_HTTP_BEARER": true, "EMBED_OPENAI_API_KEY": true, netlisten.KeyAccessToken: true}
+var secretSettingKeys = map[string]bool{
+	"EMBED_HTTP_BEARER":        true,
+	"EMBED_OPENAI_API_KEY":     true,
+	"dragonfly_engine_api_key": true,
+	netlisten.KeyAccessToken:   true,
+}
 
 // boolSettingKeys must be "true" or "false".
 var boolSettingKeys = map[string]bool{transcripts.SettingKey: true, "index_log_files": true, "log_retention_enabled": true, "log_retention_dry_run": true, "query_retention_enabled": true}
@@ -206,6 +212,10 @@ func validateSetting(key, value string, view settingsView) (string, error) {
 		return parseIntSetting(value, 5, 600, key+" must be 5–600")
 	case key == hostdisk.SettingKey:
 		return hostdisk.ValidateSetting(value)
+	case key == "dragonfly_engine_url":
+		return validateDragonflyEngineURL(value)
+	case key == "dragonfly_engine_api_key":
+		return strings.TrimSpace(value), nil
 	case key == embedder.AuxONNXProviderSetting:
 		v := strings.ToLower(strings.TrimSpace(value))
 		if v == "inherit" {
@@ -262,6 +272,30 @@ func validateListSetting(key, value string) (string, error) {
 		return "", errs.NewCode(errs.CodeInvalidInput, key+` must be a JSON array of strings, e.g. ["**/node_modules/**"]`)
 	}
 	return v, nil
+}
+
+// validateDragonflyEngineURL checks a Dragonfly Engine base URL: empty to clear, or an
+// http:// / https:// URL with a non-empty host and no embedded user:password credentials.
+func validateDragonflyEngineURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	u, err := url.Parse(raw)
+	switch {
+	case !strings.Contains(raw, "://"):
+		return "", errs.NewCode(errs.CodeInvalidInput, "dragonfly_engine_url must start with http:// or https://")
+	case err != nil:
+		return "", errs.NewCode(errs.CodeInvalidInput, "dragonfly_engine_url is not a valid URL")
+	case u.Scheme != "http" && u.Scheme != "https":
+		return "", errs.NewCode(errs.CodeInvalidInput, "dragonfly_engine_url must start with http:// or https://")
+	case u.Host == "" || u.Hostname() == "":
+		return "", errs.NewCode(errs.CodeInvalidInput, "dragonfly_engine_url needs a host, e.g. http://127.0.0.1:8000")
+	case u.User != nil:
+		return "", errs.NewCode(errs.CodeInvalidInput, "dragonfly_engine_url must not contain a user name or password")
+	}
+	u.Fragment, u.RawFragment = "", ""
+	return u.String(), nil
 }
 
 // validateNetworkSetting normalizes a network access key; an env var set for it locks it (409).

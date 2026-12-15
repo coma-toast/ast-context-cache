@@ -436,6 +436,6 @@ func TestLoginTitleUsesInstanceName(t *testing.T) {
 	HandleLogin(rr, req)
 	require.Equal(t, http.StatusOK, rr.Code)
 	body := rr.Body.String()
-	assert.Contains(t, body, "jd &lt;b&gt;bold&lt;/b&gt; · ast-context-cache login", "title includes the escaped name")
+	assert.Contains(t, body, "jd &lt;b&gt;bold&lt;/b&gt; · Dragonfly login", "title includes the escaped name")
 	assert.NotContains(t, body, "<b>bold</b>", "name must be HTML-escaped")
 }

@@ -21,7 +21,6 @@ import {
   TableCell,
   TableHead,
   TableRow,
-  TextField,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
@@ -101,9 +100,11 @@ function verdictBanner(
 export function DragonflyEngineAnalytics({
   projectPath,
   initialStats,
+  onOpenSettings,
 }: {
   projectPath?: string
   initialStats?: EngineStatsResponse
+  onOpenSettings?: () => void
 }) {
   const theme = useTheme()
   const [stats, setStats] = useState<EngineStatsResponse | null>(initialStats ?? null)
@@ -113,18 +114,13 @@ export function DragonflyEngineAnalytics({
   const [autoRefresh, setAutoRefresh] = useState(false)
   const [timelineMetric, setTimelineMetric] = useState<TimelineMetric>('tps')
   const [actionMsg, setActionMsg] = useState<{ severity: 'success' | 'error' | 'info'; text: string } | null>(null)
-  const [busyAction, setBusyAction] = useState<'prewarm' | 'reset' | 'connect' | null>(null)
+  const [busyAction, setBusyAction] = useState<'prewarm' | 'reset' | null>(null)
   const [resetOpen, setResetOpen] = useState(false)
-  const [engineUrlInput, setEngineUrlInput] = useState(initialStats?.engine_url ?? 'http://127.0.0.1:8000')
-  const [apiKeyInput, setApiKeyInput] = useState('')
 
   const refresh = useCallback(async () => {
     try {
       const next = await api.engineStats({ projectPath })
       setStats(next)
-      if (next.engine_url && engineUrlInput === 'http://127.0.0.1:8000') {
-        setEngineUrlInput(next.engine_url)
-      }
     } catch (e) {
       setActionMsg({
         severity: 'error',
@@ -133,7 +129,7 @@ export function DragonflyEngineAnalytics({
     } finally {
       setLoading(false)
     }
-  }, [projectPath, engineUrlInput])
+  }, [projectPath])
 
   useEffect(() => {
     if (initialStats) {
@@ -173,28 +169,6 @@ export function DragonflyEngineAnalytics({
     background: theme.palette.background.paper,
     border: `1px solid ${theme.palette.divider}`,
     fontSize: 12,
-  }
-
-  const handleConnect = async () => {
-    const cleanUrl = engineUrlInput.trim()
-    if (!cleanUrl) {
-      setActionMsg({ severity: 'error', text: 'Engine URL is required' })
-      return
-    }
-    setBusyAction('connect')
-    setActionMsg(null)
-    try {
-      const updates: Record<string, string> = { dragonfly_engine_url: cleanUrl }
-      if (apiKeyInput.trim()) updates.dragonfly_engine_api_key = apiKeyInput.trim()
-      await api.saveSettings(updates)
-      await api.setFlag('feature_dragonfly_engine', true)
-      await refresh()
-      setActionMsg({ severity: 'success', text: `Connected settings saved for ${cleanUrl}` })
-    } catch (e) {
-      setActionMsg({ severity: 'error', text: e instanceof Error ? e.message : 'Failed to enable Dragonfly Engine' })
-    } finally {
-      setBusyAction(null)
-    }
   }
 
   const handlePrewarm = async () => {
@@ -431,37 +405,26 @@ export function DragonflyEngineAnalytics({
               <Typography variant="subtitle2">
                 {stats?.enabled
                   ? 'Dragonfly Engine is enabled but not currently reachable.'
-                  : 'Connect Dragonfly Engine (patched oMLX) to track speculative decoding on live codebases.'}
+                  : 'Dragonfly Engine is running in standalone mode.'}
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                AST search, memory, and benchmarks continue working normally in standalone mode. To capture TPS, TTFT, per-order accept rates, prompt chunk dedup, and Repo N-gram vs MTP/DFlash2 head-to-head stats, point Dragonfly at your running oMLX instance:
+                AST search, memory, and benchmarks continue working normally without a live oMLX engine. Configure the Engine URL, admin API key, and feature flag in Settings to capture TPS, TTFT, per-order accept rates, prompt chunk dedup, and Repo N-gram vs MTP/DFlash2 head-to-head stats.
               </Typography>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' } }}>
-                <TextField
-                  size="small"
-                  label="Engine URL"
-                  value={engineUrlInput}
-                  onChange={(e) => setEngineUrlInput(e.target.value)}
-                  sx={{ minWidth: 240 }}
-                />
-                <TextField
-                  size="small"
-                  type="password"
-                  label="Admin API key (optional)"
-                  value={apiKeyInput}
-                  placeholder={stats?.has_api_key ? 'Saved in settings' : 'benchkey / optional'}
-                  onChange={(e) => setApiKeyInput(e.target.value)}
-                  sx={{ minWidth: 200 }}
-                />
-                <Button
-                  variant="contained"
-                  size="small"
-                  onClick={() => void handleConnect()}
-                  disabled={busyAction !== null}
-                >
-                  {busyAction === 'connect' ? 'Connecting…' : 'Enable & Connect'}
-                </Button>
-              </Stack>
+              {stats?.engine_url && (
+                <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'ui-monospace, monospace' }}>
+                  Engine URL: {stats.engine_url}
+                </Typography>
+              )}
+              {stats?.error && (
+                <Alert severity="error">{stats.error}</Alert>
+              )}
+              {onOpenSettings && (
+                <Box>
+                  <Button variant="contained" size="small" onClick={onOpenSettings}>
+                    Open Engine Settings
+                  </Button>
+                </Box>
+              )}
             </Stack>
           </CardContent>
         </Card>

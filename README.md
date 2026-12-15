@@ -1,4 +1,6 @@
-<p><img src="docs/images/dragonfly-logo.svg" alt="Dragonfly logo" width="56" height="56" /></p>
+<p>
+  <img src="docs/images/dragonfly-logo.svg" alt="Dragonfly logo" width="56" height="56" />
+</p>
 
 # Dragonfly *(formerly `ast-context-cache`)*
 

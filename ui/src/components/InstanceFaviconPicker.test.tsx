@@ -2,7 +2,7 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { SettingsData } from '../api/types'
-import { checkFaviconFile, FAVICON_KEYS, FAVICON_MAX_BYTES } from '../lib/favicon'
+import { checkFaviconFile, DEFAULT_FAVICON_COLOR, FAVICON_KEYS, FAVICON_MAX_BYTES } from '../lib/favicon'
 import { buttonByText, clickAndSettle, mountHarness, typeInto, type Harness } from '../test/settingsHarness'
 import { InstanceSettingsSection } from './InstanceSettingsSection'
 
@@ -43,11 +43,11 @@ describe('InstanceFaviconPicker', () => {
     act(() => radio('color').click())
     expect(h.saveBatch).not.toHaveBeenCalled()
     await clickAndSettle(save())
-    expect(h.saveBatch).toHaveBeenLastCalledWith({ [FAVICON_KEYS.mode]: 'color', [FAVICON_KEYS.color]: '#863bff' })
+    expect(h.saveBatch).toHaveBeenLastCalledWith({ [FAVICON_KEYS.mode]: 'color', [FAVICON_KEYS.color]: DEFAULT_FAVICON_COLOR })
   })
 
   it('saves a color and a badge together in color mode', async () => {
-    render({ InstanceFaviconMode: 'color', InstanceFaviconColor: '#863bff', InstanceFaviconBadge: '' })
+    render({ InstanceFaviconMode: 'color', InstanceFaviconColor: DEFAULT_FAVICON_COLOR, InstanceFaviconBadge: '' })
     expect(save().disabled).toBe(true)
     typeInto(colorInput()!, '#00aa00')
     typeInto(badgeInput()!, 'M')

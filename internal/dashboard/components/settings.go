@@ -130,4 +130,10 @@ type SettingsData struct {
 	InstanceFaviconLocked bool
 	// InstanceFaviconExternalColor and InstanceFaviconExternalBadge are the valid env values, if any.
 	InstanceFaviconExternalColor, InstanceFaviconExternalBadge string
+	// DragonflyEngineURL is the stored dragonfly_engine_url setting.
+	DragonflyEngineURL string
+	// DragonflyEngineAPIKey is populated from dragonfly_engine_api_key and redacted before JSON responses.
+	DragonflyEngineAPIKey string
+	// DragonflyEngineAPIKeySet reports whether dragonfly_engine_api_key is non-empty.
+	DragonflyEngineAPIKeySet bool
 }

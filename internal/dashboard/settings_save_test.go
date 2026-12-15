@@ -523,3 +523,108 @@ func TestBuildMemoryScopedCounts(t *testing.T) {
 	assert.Equal(t, 2, all.ActiveFacts)
 	assert.Greater(t, all.StructuredMemoryTokens, scoped.StructuredMemoryTokens)
 }
+
+func TestDragonflyEngineSettingsValidationAndRedaction(t *testing.T) {
+	t.Run("rejects invalid URLs with 400 and leaves batch unwritten", func(t *testing.T) {
+		badURLs := []struct {
+			name, url, wantErr string
+		}{
+			{name: "missing scheme", url: "127.0.0.1:8000", wantErr: "http:// or https://"},
+			{name: "bad scheme", url: "ftp://127.0.0.1:8000", wantErr: "http:// or https://"},
+			{name: "missing host", url: "http://:8000", wantErr: "needs a host"},
+			{name: "embedded credentials", url: "http://user:pass@127.0.0.1:8000", wantErr: "user name or password"},
+		}
+		for _, tc := range badURLs {
+			t.Run(tc.name, func(t *testing.T) {
+				h, _ := setupSettingsBatch(t, "")
+				body, err := json.Marshal(map[string]map[string]string{
+					"settings": {
+						"dragonfly_engine_url":     tc.url,
+						"dragonfly_engine_api_key": "df-secret-not-saved",
+					},
+				})
+				require.NoError(t, err)
+				code, out := postBatch(t, h, http.MethodPost, string(body))
+				assert.Equal(t, http.StatusBadRequest, code)
+				assert.Contains(t, out.Errors["dragonfly_engine_url"], tc.wantErr)
+				assert.Equal(t, "", db.GetSetting("dragonfly_engine_url", ""))
+				assert.Equal(t, "", db.GetSetting("dragonfly_engine_api_key", ""))
+			})
+		}
+	})
+
+	t.Run("batch save trims and redacts across GET /api/settings and GET /api/dashboard/settings", func(t *testing.T) {
+		h, _ := setupSettingsBatch(t, "")
+
+		// Initially unset: set markers should be false.
+		reqInit := httptest.NewRequest(http.MethodGet, "/api/dashboard/settings", nil)
+		reqInit.Host = "127.0.0.1:7830"
+		rrInit := httptest.NewRecorder()
+		h.ServeHTTP(rrInit, reqInit)
+		require.Equal(t, http.StatusOK, rrInit.Code)
+		var initDash map[string]interface{}
+		require.NoError(t, json.Unmarshal(rrInit.Body.Bytes(), &initDash))
+		assert.Equal(t, "", initDash["DragonflyEngineURL"])
+		assert.Equal(t, "", initDash["DragonflyEngineAPIKey"])
+		assert.Equal(t, false, initDash["DragonflyEngineAPIKeySet"])
+
+		// Save valid URL and key with surrounding whitespace.
+		code, out := postBatch(t, h, http.MethodPost, `{"settings":{"dragonfly_engine_url":"  https://engine.example.com:8080/v1  ","dragonfly_engine_api_key":"  df-eng-secret  "}}`)
+		require.Equal(t, http.StatusOK, code, out.Error)
+		assert.Equal(t, "https://engine.example.com:8080/v1", out.Values["dragonfly_engine_url"])
+		assert.Equal(t, "", out.Values["dragonfly_engine_api_key"], "batch response must redact API key")
+		assert.Equal(t, "https://engine.example.com:8080/v1", db.GetSetting("dragonfly_engine_url", ""))
+		assert.Equal(t, "df-eng-secret", db.GetSetting("dragonfly_engine_api_key", ""))
+
+		// GET /api/settings redacts dragonfly_engine_api_key and sets dragonfly_engine_api_key_set.
+		reqSettings := httptest.NewRequest(http.MethodGet, "/api/settings", nil)
+		reqSettings.Host = "127.0.0.1:7830"
+		rrSettings := httptest.NewRecorder()
+		h.ServeHTTP(rrSettings, reqSettings)
+		require.Equal(t, http.StatusOK, rrSettings.Code)
+		assert.NotContains(t, rrSettings.Body.String(), "df-eng-secret")
+		var generic map[string]string
+		require.NoError(t, json.Unmarshal(rrSettings.Body.Bytes(), &generic))
+		assert.Equal(t, "https://engine.example.com:8080/v1", generic["dragonfly_engine_url"])
+		assert.Equal(t, "", generic["dragonfly_engine_api_key"])
+		assert.Equal(t, "true", generic["dragonfly_engine_api_key_set"])
+
+		// GET /api/dashboard/settings returns DragonflyEngineURL, blank DragonflyEngineAPIKey, and DragonflyEngineAPIKeySet=true.
+		reqDash := httptest.NewRequest(http.MethodGet, "/api/dashboard/settings", nil)
+		reqDash.Host = "127.0.0.1:7830"
+		rrDash := httptest.NewRecorder()
+		h.ServeHTTP(rrDash, reqDash)
+		require.Equal(t, http.StatusOK, rrDash.Code)
+		assert.NotContains(t, rrDash.Body.String(), "df-eng-secret")
+		var dash map[string]interface{}
+		require.NoError(t, json.Unmarshal(rrDash.Body.Bytes(), &dash))
+		assert.Equal(t, "https://engine.example.com:8080/v1", dash["DragonflyEngineURL"])
+		assert.Equal(t, "", dash["DragonflyEngineAPIKey"])
+		assert.Equal(t, true, dash["DragonflyEngineAPIKeySet"])
+
+		// Clearing URL and key succeeds and flips set markers back to false.
+		code, out = postBatch(t, h, http.MethodPost, `{"settings":{"dragonfly_engine_url":"   ","dragonfly_engine_api_key":""}}`)
+		require.Equal(t, http.StatusOK, code, out.Error)
+		assert.Equal(t, "", db.GetSetting("dragonfly_engine_url", ""))
+		assert.Equal(t, "", db.GetSetting("dragonfly_engine_api_key", ""))
+
+		rrSettings2 := httptest.NewRecorder()
+		h.ServeHTTP(rrSettings2, reqSettings)
+		require.Equal(t, http.StatusOK, rrSettings2.Code)
+		var generic2 map[string]string
+		require.NoError(t, json.Unmarshal(rrSettings2.Body.Bytes(), &generic2))
+		assert.Equal(t, "false", generic2["dragonfly_engine_api_key_set"])
+
+		rrDash2 := httptest.NewRecorder()
+		h.ServeHTTP(rrDash2, reqDash)
+		require.Equal(t, http.StatusOK, rrDash2.Code)
+		var dash2 map[string]interface{}
+		require.NoError(t, json.Unmarshal(rrDash2.Body.Bytes(), &dash2))
+		assert.Equal(t, "", dash2["DragonflyEngineURL"])
+		assert.Equal(t, false, dash2["DragonflyEngineAPIKeySet"])
+	})
+
+	t.Run("redactSecret masks dragonfly_engine_api_key", func(t *testing.T) {
+		assert.Equal(t, "bad [redacted]", redactSecret("dragonfly_engine_api_key", "df-secret-val", "bad df-secret-val"))
+	})
+}

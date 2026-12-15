@@ -292,14 +292,16 @@ const loginHTML = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>{{if .InstanceName}}{{.InstanceName}} · ast-context-cache login{{else}}AST Context Cache login{{end}}</title>
+<link rel="icon" href="/dashboard/favicon">
+<title>{{if .InstanceName}}{{.InstanceName}} · Dragonfly login{{else}}Dragonfly login{{end}}</title>
 <style>
 :root { color-scheme: light dark; --bg: #f6f8fa; --card: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --accent: #0969da; --err: #d1242f; }
 @media (prefers-color-scheme: dark) { :root { --bg: #0d1117; --card: #161b22; --fg: #e6edf3; --muted: #9198a1; --border: #30363d; --accent: #4493f8; --err: #f85149; } }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 form { width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 24px; }
-h1 { margin: 0 0 4px; font-size: 18px; }
+.brand { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+h1 { margin: 0; font-size: 19px; font-family: Georgia, "Iowan Old Style", serif; }
 p { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
 label { display: block; font-size: 13px; margin-bottom: 6px; }
 input { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
@@ -309,7 +311,18 @@ button { margin-top: 16px; width: 100%; padding: 8px 12px; border: 0; border-rad
 </head>
 <body>
 <form method="post" action="{{.Action}}">
-<h1>{{if .InstanceName}}{{.InstanceName}} · {{else}}AST Context Cache{{end}}</h1>
+<div class="brand">
+<svg width="30" height="30" viewBox="0 0 48 48" aria-hidden="true">
+  <rect x="2.5" y="2.5" width="43" height="43" rx="11" fill="#142c26" stroke="#ddb968" stroke-width="2"/>
+  <path d="M22.2 18.2C16.2 14 9 14.2 8.6 17.4 8.2 20.6 15.2 22 22.2 20Z" fill="#4cb8a8"/>
+  <path d="M25.8 18.2C31.8 14 39 14.2 39.4 17.4 39.8 20.6 32.8 22 25.8 20Z" fill="#4cb8a8"/>
+  <path d="M22.4 20.8C16.6 21.4 10.6 23.4 11 26.2 11.5 29 17.4 27.6 22.6 22.6Z" fill="#2e847c"/>
+  <path d="M25.6 20.8C31.4 21.4 37.4 23.4 37 26.2 36.5 29 30.6 27.6 25.4 22.6Z" fill="#2e847c"/>
+  <circle cx="24" cy="14" r="1.9" fill="#f0d898"/>
+  <path d="M22.7 17.2C22.7 16.4 25.3 16.4 25.3 17.2L24.5 36.6C24.3 37.8 23.7 37.8 23.5 36.6Z" fill="#f0d898"/>
+</svg>
+<h1>{{if .InstanceName}}{{.InstanceName}} · Dragonfly{{else}}Dragonfly{{end}}</h1>
+</div>
 <p>This server requires an access token for remote connections.</p>
 {{if .Error}}<div class="err" role="alert">{{.Error}}</div>{{end}}
 <label for="token">Access token</label>
