@@ -48,12 +48,16 @@ const (
 	FaviconPNG      = "image/png"
 	FaviconSVG      = "image/svg+xml"
 	FaviconICO      = "image/x-icon"
-	// DefaultFaviconColor is the purple of today's icon, used by color mode without a color.
-	DefaultFaviconColor = "#863bff"
+	// DefaultFaviconColor is the Dragonfly Inn teal used by color mode without a color.
+	DefaultFaviconColor = "#2c7a7b"
 )
 
-// boltPath is the outline of today's icon (ui/public/favicon.svg, viewBox 0 0 48 46).
-const boltPath = "M25.946 44.938c-.664.845-2.021.375-2.021-.698V33.937a2.26 2.26 0 0 0-2.262-2.262H10.287c-.92 0-1.456-1.04-.92-1.788l7.48-10.471c1.07-1.497 0-3.578-1.842-3.578H1.237c-.92 0-1.456-1.04-.92-1.788L10.013.474c.214-.297.556-.474.92-.474h28.894c.92 0 1.456 1.04.92 1.788l-7.48 10.471c-1.07 1.498 0 3.579 1.842 3.579h11.377c.943 0 1.473 1.088.89 1.83L25.947 44.94z"
+// Clean Inn Plaque dragonfly paths (ui/public/favicon.svg, viewBox 0 0 48 48).
+const (
+	dragonflyUpperWingsPath = "M22.2 18.2C16.2 14 9 14.2 8.6 17.4 8.2 20.6 15.2 22 22.2 20ZM25.8 18.2C31.8 14 39 14.2 39.4 17.4 39.8 20.6 32.8 22 25.8 20Z"
+	dragonflyLowerWingsPath = "M22.4 20.8C16.6 21.4 10.6 23.4 11 26.2 11.5 29 17.4 27.6 22.6 22.6ZM25.6 20.8C31.4 21.4 37.4 23.4 37 26.2 36.5 29 30.6 27.6 25.4 22.6Z"
+	dragonflyBodyPath       = "M22.7 17.2C22.7 16.4 25.3 16.4 25.3 17.2L24.5 36.6C24.3 37.8 23.7 37.8 23.5 36.6Z"
+)
 
 // FaviconSettings is what the dashboard stores for the favicon.
 type FaviconSettings struct {
@@ -338,13 +342,19 @@ func ResolveFavicon(s FaviconSettings, defaultIcon []byte) Favicon {
 	return f
 }
 
-// RenderFaviconSVG draws today's bolt filled with color (a valid #rrggbb), with a
-// soft highlight, and an optional 1–2 character badge in the bottom-right corner.
+// RenderFaviconSVG draws the Dragonfly plaque filled with color (a valid #rrggbb),
+// a soft top sheen, and an optional 1–2 character badge in the bottom-right corner.
 func RenderFaviconSVG(color, badge string) []byte {
+	fg := contrastText(color)
 	var sb strings.Builder
 	sb.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">`)
-	sb.WriteString(`<defs><linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`)
-	sb.WriteString(`<g transform="translate(0 1)"><path fill="` + color + `" d="` + boltPath + `"/><path fill="url(#h)" d="` + boltPath + `"/></g>`)
+	sb.WriteString(`<defs><linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`)
+	sb.WriteString(`<rect x="2.5" y="2.5" width="43" height="43" rx="11" fill="` + color + `" stroke="` + fg + `" stroke-opacity=".45" stroke-width="1.8"/>`)
+	sb.WriteString(`<rect x="2.5" y="2.5" width="43" height="43" rx="11" fill="url(#h)"/>`)
+	sb.WriteString(`<path fill="` + fg + `" fill-opacity=".92" d="` + dragonflyUpperWingsPath + `"/>`)
+	sb.WriteString(`<path fill="` + fg + `" fill-opacity=".74" d="` + dragonflyLowerWingsPath + `"/>`)
+	sb.WriteString(`<circle cx="24" cy="14" r="1.9" fill="` + fg + `"/>`)
+	sb.WriteString(`<path fill="` + fg + `" d="` + dragonflyBodyPath + `"/>`)
 	if badge != "" {
 		size := "24"
 		if utf8.RuneCountInString(badge) > 1 {
@@ -353,7 +363,7 @@ func RenderFaviconSVG(color, badge string) []byte {
 		var esc bytes.Buffer
 		_ = xml.EscapeText(&esc, []byte(badge))
 		sb.WriteString(`<rect x="17" y="19" width="30" height="28" rx="7" fill="` + color + `" stroke="#fff" stroke-width="2.5"/>`)
-		sb.WriteString(`<text x="32" y="33" dominant-baseline="central" text-anchor="middle" font-family="Inter,Helvetica,Arial,sans-serif" font-weight="700" font-size="` + size + `" fill="` + contrastText(color) + `">` + esc.String() + `</text>`)
+		sb.WriteString(`<text x="32" y="33" dominant-baseline="central" text-anchor="middle" font-family="Inter,Helvetica,Arial,sans-serif" font-weight="700" font-size="` + size + `" fill="` + fg + `">` + esc.String() + `</text>`)
 	}
 	sb.WriteString(`</svg>`)
 	return []byte(sb.String())

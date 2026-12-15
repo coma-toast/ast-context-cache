@@ -1,7 +1,7 @@
 // The instance name arrives with the first settings or health response. Remembering the last
 // one lets the tab title show it from the first paint instead of flipping during load.
 const KEY = 'ast-dashboard-instance-name'
-const BASE_TITLE = 'AST Context Cache'
+const BASE_TITLE = 'Dragonfly'
 
 export function titleFor(instanceName: string): string {
   return instanceName ? `${instanceName} · ${BASE_TITLE}` : BASE_TITLE

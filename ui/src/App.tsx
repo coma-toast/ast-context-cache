@@ -17,6 +17,7 @@ import MenuIcon from '@mui/icons-material/Menu'
 import { api } from './api/client'
 import type { ContextSessionsResponse, FeatureCoverage, HandoffTreesResponse, Health, HostUsageResponse, IndexHealth, MCPTier, MemoryData, MemorySubTab, SettingsData, Stats, WeeklyDigest } from './api/types'
 import { HealthBar } from './components/HealthBar'
+import { DragonflySidebarHeader } from './components/DragonflyBrand'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ToastProvider, useToast } from './context/ToastContext'
 import { panelsToKeys, useWebSocket } from './hooks/useWebSocket'
@@ -354,17 +355,7 @@ function DashboardInner() {
 
   const drawer = (
     <Box sx={{ width: '100%', p: 2, boxSizing: 'border-box', height: '100%' }}>
-      <Typography variant="h6" sx={{ fontWeight: 700 }} gutterBottom>
-        Dragonfly
-      </Typography>
-      {instanceName && (
-        <Typography variant="subtitle2" color="primary.main" sx={{ fontWeight: 600, mt: -1, mb: 0.5 }}>
-          {instanceName}
-        </Typography>
-      )}
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
-        Operator dashboard
-      </Typography>
+      <DragonflySidebarHeader instanceName={instanceName} />
       <List dense>
         {NAV.map((item) => (
           <ListItemButton key={item.id} selected={tab === item.id} onClick={() => handleTabChange(item.id)} aria-current={tab === item.id ? 'page' : undefined}>

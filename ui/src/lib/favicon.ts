@@ -24,7 +24,7 @@ export const FAVICON_KEYS = {
 
 /** Upload limit, checked here for a quick message and again by the server. */
 export const FAVICON_MAX_BYTES = 64 * 1024
-export const DEFAULT_FAVICON_COLOR = '#863bff'
+export const DEFAULT_FAVICON_COLOR = '#2c7a7b'
 const UPLOAD_TYPES = ['image/png', 'image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon']
 const UPLOAD_EXT = /\.(png|svg|ico)$/i
 

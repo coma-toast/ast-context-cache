@@ -1,3 +1,7 @@
+<p>
+  <img src="docs/images/dragonfly-logo.svg" alt="Dragonfly logo" width="56" height="56" />
+</p>
+
 # Dragonfly *(formerly `ast-context-cache`)*
 
 [![Release](https://img.shields.io/github/v/release/coma-toast/dragonfly)](https://github.com/coma-toast/dragonfly/releases)
