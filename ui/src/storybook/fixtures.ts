@@ -17,11 +17,17 @@ import type {
   MCPTier,
   MemoryData,
   NetworkState,
+  RemovalsStatus,
+  RetentionOverview,
+  RetentionReport,
+  RetentionSweepStatus,
   SettingsData,
   Stats,
   UpdateCheckResult,
   UpdateStatus,
   WeeklyDigest,
+  HandoffTreeDetail,
+  ContextNoteListResponse,
 } from '../api/types'
 
 export const fixtureHealth: Health = {
@@ -316,6 +322,10 @@ export const fixtureIndexHealth: IndexHealth = {
       Active: true,
       LinkedCount: 0,
     },
+    { ProjectPath: '/Users/demo/git/zebra-tools', Name: 'zebra-tools', Label: 'zebra-tools', Workspace: '', Active: true, LinkedCount: 0, Pinned: true, LastActivity: '2026-11-30T18:04:00Z' },
+    { ProjectPath: '/Users/demo/git/atlas', Name: 'atlas', Label: 'atlas', Workspace: '', Active: false, LinkedCount: 0 },
+    { ProjectPath: '/Users/demo/git/billing', Name: 'billing', Label: 'billing', Workspace: '', Active: true, LinkedCount: 2, LastActivity: '2026-12-01T09:30:00Z' },
+    { ProjectPath: '/Users/demo/git/notes', Name: 'notes', Label: 'notes', Workspace: '', Active: false, LinkedCount: 0, Pinned: true },
   ],
   Disks: [
     {
@@ -452,6 +462,7 @@ const handoffLimits: HandoffLimits = {
 
 export const fixtureSettings: SettingsData = {
   IdleUnloadMinutes: 30,
+  EmbedWorkers: 8,
   EmbedWorkerMax: 15,
   EmbedAuxWorkerMax: 10,
   EmbedAuxWorkers: 2,
@@ -475,6 +486,30 @@ export const fixtureSettings: SettingsData = {
   ContextLimitPolicy: 'lru_session',
   EmbedBackend: 'onnx',
   EmbedModelDir: '',
+  EmbedOnnxProvider: '',
+  EmbedRemoteTimeout: '',
+  EmbedEnvOverrides: [],
+  OnnxProviderOptions: [
+    { value: 'auto', label: 'auto (CoreML (CPU/GPU/ANE))', device: 'CoreML (CPU/GPU/ANE)' },
+    { value: 'coreml-ane', label: 'Neural Engine (ANE)', device: 'Neural Engine' },
+    { value: 'coreml-gpu', label: 'GPU (CoreML)', device: 'GPU' },
+    { value: 'coreml', label: 'CoreML, any unit', device: 'CoreML (CPU/GPU/ANE)' },
+    { value: 'cpu', label: 'CPU', device: 'CPU' },
+  ],
+  NeuralEngineAvailable: true,
+  ONNXRuntime: {
+    available: true,
+    loaded: true,
+    version: '1.25.0',
+    path: '/Users/demo/.local/share/ast-context-cache/onnxruntime/1.25.0/libonnxruntime.dylib',
+    source: 'managed',
+    managed: true,
+    installed: '1.25.0',
+    pinned: '1.25.0',
+    update_available: false,
+    restart_required: false,
+    install_supported: true,
+  },
   EmbedHTTPURL: '',
   EmbedHTTPBearer: '',
   EmbedOllamaHost: 'http://localhost:11434',
@@ -485,6 +520,7 @@ export const fixtureSettings: SettingsData = {
   EmbedOpenAIDimensions: '',
   EmbedDockerURL: '',
   EmbedDockerModel: '',
+  EmbedDockerDimensions: '',
   EmbedActiveBackend: 'onnx',
   EmbedActiveModel: 'bge-small-en-v1.5',
   EmbedInSync: true,
@@ -514,7 +550,53 @@ export const fixtureSettings: SettingsData = {
       LinkedChildren: [],
       LinkedParent: '',
     },
+    {
+      Path: '/home/demo/spaces/ai-auth/api',
+      Label: 'api · ai-auth',
+      Name: 'api',
+      QueryCount: 1_260,
+      SymbolCount: 9_100,
+      FileCount: 420,
+      Pinned: false,
+      PinnedNote: 'Run tests with make test. Never edit generated files.',
+      LinkedChildren: [],
+      LinkedParent: '',
+    },
+    {
+      Path: '/home/demo/git/api',
+      Label: 'api',
+      Name: 'api',
+      QueryCount: 85,
+      SymbolCount: 9_050,
+      FileCount: 418,
+      Pinned: false,
+      LinkedChildren: [],
+      LinkedParent: '',
+    },
+    {
+      Path: '/home/demo/work/billing',
+      Label: 'billing',
+      Name: 'billing',
+      QueryCount: 44,
+      SymbolCount: 1_800,
+      FileCount: 96,
+      Pinned: false,
+      LinkedChildren: [],
+      LinkedParent: '',
+    },
+    {
+      Path: '/',
+      Label: '/',
+      Name: '',
+      QueryCount: 0,
+      SymbolCount: 0,
+      FileCount: 0,
+      Pinned: false,
+      LinkedChildren: [],
+      LinkedParent: '',
+    },
   ],
+  ProjectIndexExcludes: { '/home/demo/work/billing': ['vendor/', '*.generated.go'] },
   ProjectsLoading: false,
   HandoffLimits: handoffLimits,
   HandoffEnvLocked: ['handoff_max_depth'],
@@ -1035,6 +1117,47 @@ export const fixtureHandoffTrees: HandoffTreesResponse = {
   ],
 }
 
+/** Notes the Virtual context card's cleanup views list. */
+export const fixtureCleanupNotes: ContextNoteListResponse = {
+  items: [
+    { ref: 'ctx_1a2b3c4d5e6f', session_id: 'sess-demo-main', project_path: '/Users/demo/project', label: 'Plan: auth middleware trace', snippet: 'Steps: 1. map routes…', virtual_tokens: 1920, access_count: 0, revision: 1, created_at: '2026-07-16 09:00:00', handoff_tree_active: false },
+    { ref: 'ctx_2b3c4d5e6f70', session_id: 'sess-demo-old', project_path: '/Users/demo/project', label: 'PR review notes', snippet: 'Three findings…', virtual_tokens: 1210, access_count: 0, revision: 2, created_at: '2026-07-19 14:30:00', handoff_tree_active: false },
+    { ref: 'ctx_3c4d5e6f7081', session_id: 'sess-demo-main', project_path: '/Users/demo/another-app', label: '', snippet: 'Seed data diff between runs', virtual_tokens: 640, access_count: 0, revision: 1, created_at: '2026-07-25 08:10:00', handoff_tree_active: false },
+  ],
+  total: 31,
+  page: 1,
+  per_page: 8,
+  total_pages: 4,
+}
+
+/** Drawer detail for the first fixture tree. */
+export const fixtureHandoffTreeDetail: HandoffTreeDetail = {
+  tree_id: 'hft_3f9a1c2b4d5e6f70',
+  briefs: [
+    {
+      handoff: 'hof_a1b2c3d4e5f60718',
+      label: 'Trace the auth middleware',
+      brief: 'Trace how a request gets from the router to the session check.\n\nReport: the middleware order, where the token is read, and any path that skips the check. Do not edit files.',
+    },
+  ],
+  entries: [
+    { id: 14, author: 'hof_a1b2c3d4e5f60718.c2', type: 'finding', text: 'The token is read in requireSession(); /healthz and /login skip it by design.', tokens: 24, created_at: '2026-07-28 11:40:00' },
+    { id: 12, author: 'hof_a1b2c3d4e5f60718.c1', type: 'dead_end', text: 'No second check in the websocket upgrade path; it reuses the HTTP middleware.', tokens: 20, created_at: '2026-07-28 10:55:00' },
+    { id: 9, author: 'sess-demo-main', type: 'claim', text: 'claimed internal/httpguard/session.go', tokens: 8, created_at: '2026-07-28 09:30:00', retracted: true },
+  ],
+  entries_total: 3,
+  claims: [
+    {
+      key: 'internal/httpguard/session.go',
+      holder: 'hof_a1b2c3d4e5f60718.c1',
+      holder_label: 'router to middleware',
+      reason: 'adding a trace log',
+      granted_at: '2026-07-28 09:31:00',
+      queue: [{ session_id: 'hof_a1b2c3d4e5f60718.c2', reason: 'needs to read the final version', enqueued_at: '2026-07-28 10:02:00', position: 1 }],
+    },
+  ],
+}
+
 export const fixtureHandoffTreesEmpty: HandoffTreesResponse = {
   limits: handoffLimits,
   repeat_search_ratio_24h: 0,
@@ -1061,4 +1184,98 @@ export const fixtureUpdateStatus: UpdateStatus = {
   finished_at: '',
   from_version: '',
   to_version: '',
+}
+
+/**
+ * Index removals mid-sweep: one project going dormant with a true row count, one waiting behind
+ * it, a delete reclaiming disk space, and a recent list with every reason and one failure.
+ */
+export const fixtureRemovals: RemovalsStatus = {
+  reclaimable_bytes: 1_480_000_000,
+  index_bytes: 4_760_000_000,
+  last_compaction: { at: '2026-11-30T16:03:31Z', before_bytes: 4_800_300_000, after_bytes: 4_760_000_000 },
+  active: [
+    { id: 'rm_1', project_path: '/home/demo/spaces/ai-billing/api', reason: 'deleted', scope: 'everything', state: 'running', phase: 'compacting', rows_total: 184220, rows_removed: 184220, bytes_freed: 412_300_000, bytes_kind: 'reusable', queued_at: '2026-12-01T03:00:00Z', started_at: '2026-12-01T03:00:01Z', elapsed_ms: 134000 },
+    { id: 'rm_2', project_path: '/home/demo/spaces/ai-auth/api', reason: 'went_dormant', scope: 'index', state: 'running', phase: 'removing_vectors', batch_index: 2, batch_size: 3, rows_total: 96400, rows_removed: 41200, queued_at: '2026-12-01T03:00:00Z', started_at: '2026-12-01T03:02:10Z', elapsed_ms: 65000 },
+    { id: 'rm_3', project_path: '/home/demo/spaces/ai-search/api', reason: 'went_dormant', scope: 'index', state: 'queued', queue_position: 1, batch_index: 3, batch_size: 3, rows_total: 0, rows_removed: 0, queued_at: '2026-12-01T03:00:00Z' },
+  ],
+  recent: [
+    { id: 'rm_0', project_path: '/home/demo/spaces/ai-old/api', reason: 'went_dormant', scope: 'index', state: 'done', batch_index: 1, batch_size: 3, rows_total: 51200, rows_removed: 51200, bytes_freed: 88_400_000, bytes_kind: 'reusable', queued_at: '2026-12-01T03:00:00Z', started_at: '2026-12-01T03:00:01Z', finished_at: '2026-12-01T03:02:09Z', duration_ms: 128000 },
+    { id: 'rm_a', project_path: '/home/demo/spaces/ai-gone/web', reason: 'folder_missing', scope: 'index', state: 'done', rows_total: 9100, rows_removed: 9100, bytes_freed: 12_600_000, bytes_kind: 'reusable', queued_at: '2026-11-30T18:15:00Z', started_at: '2026-11-30T18:15:00Z', finished_at: '2026-11-30T18:15:04Z', duration_ms: 4000 },
+    { id: 'rm_b', project_path: '/home/demo/git/scratch', reason: 'deleted', scope: 'everything', state: 'done', rows_total: 30210, rows_removed: 30210, bytes_freed: 40_100_000, bytes_kind: 'disk', compaction: { at: '2026-11-30T16:03:31Z', before_bytes: 4_800_300_000, after_bytes: 4_760_000_000 }, queued_at: '2026-11-30T16:02:00Z', started_at: '2026-11-30T16:02:00Z', finished_at: '2026-11-30T16:03:31Z', duration_ms: 91000 },
+    { id: 'rm_c', project_path: '/home/demo/spaces/ai-busy/api', reason: 'reset', scope: 'index', state: 'error', rows_total: 0, rows_removed: 0, error: 'failed to drop index data: database is locked', queued_at: '2026-11-30T12:00:00Z', started_at: '2026-11-30T12:00:00Z', finished_at: '2026-11-30T12:00:30Z', duration_ms: 30000 },
+  ],
+}
+
+/**
+ * Dormant projects: report-only instance with the pinned default locked by its environment
+ * variable, one explicit and one space retention, a dormant project and a last sweep.
+ */
+export const fixtureRetention: RetentionOverview = {
+  settings: { enabled: false, retention_default: '30', retention_pinned: '90', retention_base_clone: 'never', base_clone_roots: ['/srv/clones'] },
+  env_locked: ['retention_pinned'],
+  projects: [
+    { project_path: '/home/demo/spaces/ai-auth/api', retention: '14', source: 'space', source_path: '/home/demo/spaces/ai-auth', dormant: false, last_activity: '2026-11-28T15:04:00Z', days_until_dormant: 12, files: 420, symbols: 9100 },
+    { project_path: '/home/demo/git/api', retention: 'never', source: 'base_clone', base_clone: true, dormant: false, last_activity: '2026-10-02T09:00:00Z', last_activity_estimated: true, files: 418, symbols: 9050 },
+    { project_path: '/home/demo/work/billing', retention: '60', source: 'explicit', set_by: 'demo', set_via: 'cli', set_at: '2026-11-12T10:00:00Z', dormant: false, last_activity: '2026-11-20T11:30:00Z', days_until_dormant: 50, files: 96, symbols: 1800 },
+  ],
+  dormant: [
+    { project_path: '/home/demo/spaces/ai-old/web', retention: '30', source: 'default', dormant: true, dormant_since: '2026-11-21T03:00:00Z' },
+  ],
+  events: [
+    { id: 2, project_path: '/home/demo/work/billing', event: 'retention_set', detail: '60', actor: 'demo', via: 'cli', at: '2026-11-12T10:00:00Z' },
+    { id: 1, project_path: '/home/demo/spaces/ai-old/web', event: 'went_dormant', detail: 'idle 31 days', at: '2026-11-21T03:00:00Z' },
+  ],
+  report: {
+    at: '2026-11-29T03:00:00Z',
+    enabled: false,
+    dry_run: false,
+    checked: 3,
+    would_go_dormant: 1,
+    went_dormant: 0,
+    skipped: 1,
+    candidates: [
+      { project_path: '/home/demo/spaces/ai-stale/web', retention: '30', source: 'default', dormant: false, idle_days: 41, outcome: 'would_go_dormant' },
+      { project_path: '/home/demo/git/web', retention: '30', source: 'default', dormant: false, idle_days: 35, outcome: 'kept_as_copy_source', reason: 'a space copies from it' },
+    ],
+  },
+}
+
+/** What "Preview sweep" shows: one standalone project and two checkouts of one space would go dormant, one is kept. */
+export const fixtureSweepPreview: RetentionReport = {
+  at: '2026-12-02T09:30:00Z',
+  enabled: true,
+  dry_run: true,
+  scope: 'all',
+  checked: 61,
+  would_go_dormant: 3,
+  went_dormant: 0,
+  skipped: 1,
+  candidates: [
+    { project_path: '/home/demo/work/billing', retention: '14', source: 'default', dormant: false, idle_days: 22, outcome: 'would_go_dormant' },
+    { project_path: '/home/demo/spaces/ai-stale/api', space: '/home/demo/spaces/ai-stale', retention: '14', source: 'default', dormant: false, idle_days: 41, outcome: 'would_go_dormant' },
+    { project_path: '/home/demo/spaces/ai-stale/web', space: '/home/demo/spaces/ai-stale', retention: '14', source: 'default', dormant: false, idle_days: 41, outcome: 'would_go_dormant' },
+    { project_path: '/home/demo/spaces/ai-busy/api', space: '/home/demo/spaces/ai-busy', retention: '14', source: 'default', dormant: false, idle_days: 19, outcome: 'busy', reason: 'embedding in progress' },
+  ],
+}
+
+/** Dormancy sweep card: dormancy on, and a last real sweep that made projects in two spaces dormant. */
+export const fixtureSweepStatus: RetentionSweepStatus = {
+  enabled: true,
+  report: {
+    at: '2026-12-01T03:00:00Z',
+    enabled: true,
+    dry_run: false,
+    scope: 'all',
+    checked: 64,
+    would_go_dormant: 0,
+    went_dormant: 3,
+    skipped: 1,
+    candidates: [
+      { project_path: '/home/demo/work/scratch', retention: '14', source: 'default', dormant: true, dormant_since: '2026-12-01T03:00:00Z', idle_days: 30, outcome: 'went_dormant' },
+      { project_path: '/home/demo/spaces/ai-old/api', space: '/home/demo/spaces/ai-old', retention: '14', source: 'default', dormant: true, dormant_since: '2026-12-01T03:00:00Z', idle_days: 33, outcome: 'went_dormant' },
+      { project_path: '/home/demo/spaces/ai-auth/api', space: '/home/demo/spaces/ai-auth', retention: '14', source: 'space', source_path: '/home/demo/spaces/ai-auth', dormant: true, dormant_since: '2026-12-01T03:00:00Z', idle_days: 16, outcome: 'went_dormant' },
+      { project_path: '/home/demo/git/web', retention: '30', source: 'default', dormant: false, idle_days: 35, outcome: 'kept_as_copy_source', reason: 'most recently active checkout of a repository with no indexed base clone' },
+    ],
+  },
 }

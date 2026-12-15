@@ -217,6 +217,7 @@ Don't add an `env` block to a URL entry; it has no effect. Set `AST_MCP_TIER` an
 | **Languages** | Python, JS/JSX, TS/TSX, Go, Bash, Fish, YAML |
 | **File watcher** | Incremental re-index with debounce and ignore globs: one FSEvents stream per project on macOS (no descriptor per file), `fsnotify` elsewhere |
 | **Spaces and worktrees** | A new worktree copies unchanged files' symbols and vectors from an indexed checkout of the same repo; a wtg space root is indexed as its separate checkouts and searched across them; `ast-mcp index <dir>` and `ast-mcp prune-projects --space-roots` ([docs](docs/spaces-indexing.md)) |
+| **Dormant projects** | A project with no activity for its retention (14 days; 90 pinned; never for base clones) loses its index and keeps its notes, memory and handoffs; the next tool call wakes it. Report-first, switched on per instance; `set_project_retention`, `ast-mcp retention`, dashboard Settings → Dormant projects ([docs](docs/spaces-indexing.md#dormant-projects-and-retention), [glossary](GLOSSARY.md)) |
 | **Embedding backends** | ONNX, Ollama, HTTP, OpenAI/LiteLLM, Docker Model Runner, plus an auxiliary catch-up pool when the primary is down or slow ([docs](docs/embedding-backends.md)) |
 | **Context functions** | `define_context_fn` / `apply_context_fn` / `list_context_fns`: reusable transforms over stored notes, off by default ([docs](docs/context-fn.md)) |
 | **KV repair** | `report_kv_repair_event`, golden-text archives, success-rate stats on the dashboard |
@@ -278,7 +279,7 @@ For a local supervisor that runs several MCP servers and merges their host confi
 | Tier | Typical tools |
 |------|----------------|
 | **core** | Search, maps, docs, `retrieve`, impact checks (`get_impact_graph`, `diff_impact`, `check_symbol_exists`, `check_deletion_safety`), context **read**, `recall_memory`, and the handoff tools `handoff` / `open_handoff` / `scratchpad` |
-| **extended** | + indexing, `store_context` / `edit_context` / memory write, analysis, doc-source management (`define_context_fn` / `apply_context_fn` are extended too, behind `feature_context_fn`) |
+| **extended** | + indexing, `set_project_retention`, `store_context` / `edit_context` / memory write, analysis, doc-source management (`define_context_fn` / `apply_context_fn` are extended too, behind `feature_context_fn`) |
 | **complete** | + `execute_code` |
 
 The handoff tools are core even though they write, so delegation works at every tier; turn them off with a feature flag instead.
@@ -315,6 +316,7 @@ Settings → **Updates** installs the latest release in place and keeps the prev
 | `MODEL_DIR` | Model files | `./model` |
 | `DB_PATH` | Base path for DBs | `~/.astcache/usage.db` |
 | `EMBED_AUX_BACKEND` / `EMBED_AUX_WORKERS` | Aux catch-up pool | `onnx` / `0` |
+| `EMBED_AUX_ONNX_PROVIDER` | Device for a local (`onnx`) aux pool: `auto`, `coreml-ane` (Neural Engine, Apple Silicon only), `coreml-gpu`, `coreml` (any unit), `cuda`, `cpu`. The local model loads on the first aux job and unloads after `idle_unload_minutes`, so 0 aux workers runs nothing locally. Where catch-up runs is in `/health` → `aux` and on Overview → Catch-up | Unset (same as `EMBED_ONNX_PROVIDER`) |
 | `EMBED_QUEUE_PENDING_CAP` | Embed retry (pending) channel limit, 1–1024; locks Settings → Embed queue | `128` |
 | `EMBED_QUEUE_HIGH_CAP` | Embed priority channel limit, 1–1024 (pinned projects, query boost); overflow goes to background | `128` |
 | `EMBED_QUEUE_LOW_CAP` | Embed background channel limit, 1–16384; when full, indexing waits for workers | `2048` |

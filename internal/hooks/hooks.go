@@ -180,6 +180,8 @@ func (h *Handler) handle(ctx context.Context, event string, stdin io.Reader) (*O
 		return nil, h.subagentStop(ctx, in)
 	case EventPreToolUseAgent:
 		return h.preToolUseAgent(ctx, in)
+	case EventPreToolUseCodecExpand:
+		return h.preToolUseCodecExpand(ctx, in)
 	}
 	return nil, errs.New("unknown hook event", "event", event)
 }
@@ -272,6 +274,9 @@ func (h *Handler) sessionStart(ctx context.Context, in *Input) (*Output, error) 
 			text += "\n" + formatHandoffList(in.SessionID, list.Handoffs)
 		}
 	}
+	if h.symbolCodecEnabled(ctx) {
+		text += "\nSymbol codec active: responses may include [codec: ...] delta legends; emit compressed symbols directly in tool calls and replies (hooks/proxy expand them)."
+	}
 	// Cap the briefing at maxDigestTokens (1,200 tokens ~ 4,800 runes)
 	text = truncateRunes(text, maxDigestTokens*charsPerToken)
 	return contextOutput(hookNameSessionStart, text), nil
@@ -296,16 +301,30 @@ func (h *Handler) subagentStart(ctx context.Context, in *Input) (*Output, error)
 		}
 	}
 	if ref == "" {
-		p, ok, err := h.registry.TakePending(ctx, in.SessionID)
-		if err != nil || !ok {
-			return contextOutput(hookNameSubagentStart, generic), nil
+		// Match concurrent subagents to their own handoff via tool_use_id before FIFO fallback
+		if in.ToolUseID != "" {
+			p, ok, err := h.registry.TakePendingByToolUseID(ctx, in.SessionID, in.ToolUseID)
+			if err == nil && ok {
+				ref = p.Ref
+			}
 		}
-		ref = p.Ref
+		if ref == "" {
+			p, ok, err := h.registry.TakePending(ctx, in.SessionID)
+			if err != nil || !ok {
+				return contextOutput(hookNameSubagentStart, generic), nil
+			}
+			ref = p.Ref
+		}
 	}
 	var open openResult
 	err := h.client.Call(ctx, toolOpenHandoff, map[string]any{"action": "open", "handoff": ref, "project_path": in.CWD}, &open)
 	if err != nil || open.SessionID == "" {
 		logger.Debug("Failed to open handoff for subagent", "session", in.SessionID, "handoff", ref, "error", err)
+		return contextOutput(hookNameSubagentStart, generic), nil
+	}
+	// Skip completed handoffs (done/partial) - they must never be injected into a new subagent
+	if open.Status == "done" || open.Status == "partial" {
+		logger.Debug("Handoff already completed, skipping", "session", in.SessionID, "handoff", ref, "status", open.Status)
 		return contextOutput(hookNameSubagentStart, generic), nil
 	}
 	if in.AgentID != "" {

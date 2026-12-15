@@ -1,7 +1,7 @@
 import { Box, Card, CardContent, Stack, Tooltip, Typography } from '@mui/material'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import type { MeterFill } from '../../lib/statMeters'
-import { StatMeterChart } from './StatMeterChart'
+import { StatMeterChart, type MeterLabels } from './StatMeterChart'
 
 export function MetricStatCard({
   title,
@@ -9,6 +9,7 @@ export function MetricStatCard({
   sub,
   detail,
   fill,
+  meterLabels,
   accent = '#58a6ff',
 }: {
   title: string
@@ -17,6 +18,8 @@ export function MetricStatCard({
   /** Secondary figures shown on hover, to keep the card itself to one short sub-line. */
   detail?: string
   fill: MeterFill
+  /** Names for the bar's filled part and what it is compared with; defaults to today vs the 30-day daily average. */
+  meterLabels?: MeterLabels
   accent?: string
 }) {
   const card = (
@@ -42,7 +45,7 @@ export function MetricStatCard({
           {value}
         </Typography>
         <Box sx={{ width: '100%', overflow: 'hidden', mb: 1 }}>
-          <StatMeterChart fill={fill} />
+          <StatMeterChart fill={fill} labels={meterLabels} />
         </Box>
         {sub && (
           <Typography variant="caption" color="text.secondary" noWrap title={sub} sx={{ display: 'block', lineHeight: 1.4 }}>

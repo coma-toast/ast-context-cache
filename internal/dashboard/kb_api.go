@@ -534,6 +534,17 @@ type contextNoteRevisionRow struct {
 	CreatedAt string `json:"created_at"`
 }
 
+// contextNotesDefaultStaleDays is how long a note goes unread before filter=stale lists it.
+const contextNotesDefaultStaleDays = 30
+
+// contextNotesOrders maps ?sort= to its ORDER BY; the empty value is the default, newest first.
+var contextNotesOrders = map[string]string{
+	"":        "cn.created_at DESC, cn.ref DESC",
+	"newest":  "cn.created_at DESC, cn.ref DESC",
+	"oldest":  "cn.created_at ASC, cn.ref ASC",
+	"largest": "COALESCE(cn.token_est, 0) DESC, cn.created_at DESC, cn.ref DESC",
+}
+
 func handleContextNotesJSON(w http.ResponseWriter, r *http.Request) {
 	if !requireContextDB(w) {
 		return
@@ -590,6 +601,36 @@ func listContextNotesJSON(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// filter narrows the list to a cleanup view: "orphans" are notes never fetched back that
+	// an orphan purge may delete (it leaves handoff results and child-session notes alone);
+	// "stale" are notes not stored or fetched for stale_days (default 30).
+	switch filter := strings.TrimSpace(q.Get("filter")); filter {
+	case "":
+	case "orphans":
+		where = append(where, `COALESCE(cn.access_count, 0) = 0 AND COALESCE(cn.kind,'') != ? AND cn.session_id NOT IN (SELECT child_session_id FROM handoff_children)`)
+		args = append(args, contextnotes.KindHandoffResult)
+	case "stale":
+		days := contextNotesDefaultStaleDays
+		if v := strings.TrimSpace(q.Get("stale_days")); v != "" {
+			n, convErr := strconv.Atoi(v)
+			if convErr != nil || n < 1 {
+				writeJSONStatusError(w, http.StatusBadRequest, "stale_days must be a positive integer")
+				return
+			}
+			days = n
+		}
+		where = append(where, `COALESCE(NULLIF(cn.last_accessed_at,''), cn.created_at) < datetime('now', ?)`)
+		args = append(args, "-"+strconv.Itoa(days)+" days")
+	default:
+		writeJSONStatusError(w, http.StatusBadRequest, "filter must be orphans or stale")
+		return
+	}
+	orderSQL, ok := contextNotesOrders[strings.TrimSpace(q.Get("sort"))]
+	if !ok {
+		writeJSONStatusError(w, http.StatusBadRequest, "sort must be newest, oldest or largest")
+		return
+	}
+
 	whereSQL := ""
 	if len(where) > 0 {
 		whereSQL = " WHERE " + strings.Join(where, " AND ")
@@ -608,7 +649,7 @@ func listContextNotesJSON(w http.ResponseWriter, r *http.Request) {
 		SUBSTR(cn.content, 1, 800), COALESCE(cn.tags,''), COALESCE(cn.kind,''), COALESCE(cn.metadata_json,''),
 		COALESCE(cn.token_est, 0), COALESCE(cn.access_count, 0), COALESCE(cn.revision, 1),
 		cn.created_at, COALESCE(cn.last_accessed_at,'')
-		FROM context_notes cn` + whereSQL + ` ORDER BY cn.created_at DESC, cn.ref DESC LIMIT ? OFFSET ?`
+		FROM context_notes cn` + whereSQL + ` ORDER BY ` + orderSQL + ` LIMIT ? OFFSET ?`
 	listArgs := append(append([]any{}, args...), perPage, offset)
 
 	rows, err := db.ContextDB.Query(listQ, listArgs...)

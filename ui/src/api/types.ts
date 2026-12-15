@@ -217,6 +217,10 @@ export interface WatcherInfo {
   Workspace: string
   Active: boolean
   LinkedCount: number
+  /** Pinned projects sort first in the File watchers lists. */
+  Pinned?: boolean
+  /** Newest file event the watcher saw (RFC 3339); empty when it has seen none. */
+  LastActivity?: string
 }
 
 /** Result of starting watchers on every repo checkout in a WTG space. */
@@ -305,6 +309,18 @@ export interface IndexHealth {
   EmbedAuxBackend?: string
   EmbedAuxModel?: string
   EmbedAuxEnabled?: boolean
+  /** Catch-up embeds on this machine (onnx). */
+  EmbedAuxLocal?: boolean
+  /** Hardware the aux embedder uses (Neural Engine, GPU, CPU, ...) or "remote (<backend>)". */
+  EmbedAuxDevice?: string
+  /** A local aux ONNX session is open right now. */
+  EmbedAuxLoaded?: boolean
+  /** A local aux ONNX session is being opened (first CoreML compile takes minutes). */
+  EmbedAuxLoading?: boolean
+  /** Device of the open session (after any CPU fallback). */
+  EmbedAuxLoadedDevice?: string
+  /** Aux workers reuse the primary embedder (same backend). */
+  EmbedAuxSharesPrimary?: boolean
   EmbedComplete: number
   EmbedThroughput: number
   PinnedCount: number
@@ -413,14 +429,27 @@ export interface ONNXRuntimeInstallResult {
   error?: string
 }
 
+export interface OnnxProviderOption {
+  value: string
+  label: string
+  device: string
+}
+
 export interface SettingsData {
   IdleUnloadMinutes: number
   /** host_disk_health_url: the hypervisor host's smartctl_exporter /metrics URL, or empty. */
   HostDiskHealthURL?: string
+  /** EMBED_WORKERS: the primary pool's worker target. */
+  EmbedWorkers?: number
   EmbedWorkerMax?: number
   EmbedAuxWorkerMax?: number
   EmbedAuxWorkers?: number
   EmbedAuxBackend?: string
+  /** EMBED_AUX_ONNX_PROVIDER; empty means same as EMBED_ONNX_PROVIDER. */
+  EmbedAuxOnnxProvider?: string
+  /** ONNX execution providers this host offers (Neural Engine only on Apple Silicon). */
+  OnnxProviderOptions?: OnnxProviderOption[]
+  NeuralEngineAvailable?: boolean
   /** False when the aux backend is onnx and ONNX Runtime can't load: aux controls are hidden. */
   AuxAvailable?: boolean
   AuxUnavailableReason?: string
@@ -448,7 +477,14 @@ export interface SettingsData {
   ContextMaxTokensGlobal: number
   ContextLimitPolicy: string
   EmbedBackend: string
+  /** MODEL_DIR: the local model folder; a change needs a restart. */
   EmbedModelDir: string
+  /** EMBED_ONNX_PROVIDER as stored: where the local model runs; empty means auto. */
+  EmbedOnnxProvider?: string
+  /** EMBED_REMOTE_TIMEOUT as stored: a Go duration such as "90s"; empty means 300s. */
+  EmbedRemoteTimeout?: string
+  /** Embedding keys whose environment variable is set: the env value wins over the saved one. */
+  EmbedEnvOverrides?: string[] | null
   EmbedHTTPURL: string
   /** Always empty from the dashboard API; see EmbedHTTPBearerSet. */
   EmbedHTTPBearer: string
@@ -463,6 +499,7 @@ export interface SettingsData {
   EmbedOpenAIDimensions: string
   EmbedDockerURL: string
   EmbedDockerModel: string
+  EmbedDockerDimensions?: string
   EmbedActiveBackend: string
   EmbedActiveModel: string
   EmbedInSync: boolean
@@ -790,6 +827,9 @@ export interface ContextNoteDetailResponse {
 }
 
 export interface ContextNoteListParams {
+  /** Cleanup views: notes never fetched back, or not read for 30 days. */
+  filter?: 'orphans' | 'stale'
+  sort?: 'newest' | 'oldest' | 'largest'
   q?: string
   session_id?: string
   project_id?: string
@@ -846,12 +886,64 @@ export interface RecentQuery {
   FileTitle: string
 }
 
-export interface ToolStat {
+export type AnalyticsRangeId = '1h' | '24h' | '7d' | '30d'
+export type AnalyticsBucketUnit = '5min' | 'hour' | 'day'
+
+/** Sums for one period or one bucket. Percentiles are null when there were no calls. */
+export interface AnalyticsTotals {
+  calls: number
+  tokens_saved: number
+  errors: number
+  timeouts: number
+  p50_ms: number | null
+  p95_ms: number | null
+}
+
+export interface AnalyticsBucket extends AnalyticsTotals {
+  /** Bucket start, RFC3339 in the server's local time. */
+  start: string
+}
+
+export interface AnalyticsTool {
   tool_name: string
   calls: number
-  avg_duration_ms: number
-  avg_cpu_ms: number
+  prev_calls: number
+  avg_ms: number
+  p50_ms: number
+  p95_ms: number
+  max_ms: number
+  total_ms: number
+  prev_total_ms: number
+  errors: number
+  timeouts: number
   tokens_saved: number
+  /** Slowest 5% of calls at or over slow_threshold_ms. */
+  slow: boolean
+  /** Calls per latency bin; one more entry than histogram_edges_ms. */
+  histogram: number[]
+  /** Calls per bucket, aligned with series. */
+  trend: number[]
+}
+
+export interface AnalyticsData {
+  range: AnalyticsRangeId
+  bucket_unit: AnalyticsBucketUnit
+  generated_at: string
+  slow_threshold_ms: number
+  histogram_edges_ms: number[]
+  totals: AnalyticsTotals
+  previous: AnalyticsTotals
+  series: AnalyticsBucket[]
+  tools: AnalyticsTool[]
+}
+
+export interface AnalyticsSlowCall {
+  timestamp: string
+  duration_ms: number
+  project: string
+  session_id: string
+  error: string
+  query: string
 }
 
 export interface BarItem {
@@ -859,13 +951,6 @@ export interface BarItem {
   language?: string
   target?: string
   count: number
-}
-
-export interface TimeseriesPoint {
-  timestamp: string
-  queries: number
-  tokens_saved: number
-  avg_duration_ms: number
 }
 
 export interface MCPTier {
@@ -896,9 +981,35 @@ export interface DataDirMoveStatus {
   error: string
   /** db filenames whose source was missing and got started fresh instead of copied. */
   recreated?: string[] | null
-  /** db filenames that already existed at the target and were kept as-is instead of copied. */
+  /** db filenames that already existed at the target and were kept because there was nothing to copy from here. */
   kept?: string[] | null
+  /** db filenames that were an older copy at the target and were overwritten with current data. */
+  refreshed?: string[] | null
+  /** Target databases that were renamed to a backup before the current data was copied in. */
+  replaced?: DataDirMoveBackup[] | null
+  /** The move stopped before copying anything; `conflicts` says why. Send it again with a choice. */
+  needs_decision?: boolean
+  conflicts?: DataDirMoveConflict[] | null
 }
+
+export interface DataDirMoveBackup {
+  file: string
+  path: string
+}
+
+export interface DataDirMoveConflict {
+  file: string
+  reason: string
+  details?: string[] | null
+  target_path: string
+  target_bytes: number
+  target_modified: string
+  /** True for index.db, which re-indexing can recreate. */
+  rebuildable: boolean
+}
+
+/** What to do with a target database that cannot be shown to be an older copy. */
+export type DataDirMoveOnConflict = 'ask' | 'replace' | 'cancel'
 
 export interface UpdateCheckResult {
   current_version: string
@@ -978,6 +1089,64 @@ export interface PruneStatus {
   orphan_vectors: number
   queries_pruned: number
   memory_pruned: number
+}
+
+/** Why an index was removed; see internal/purge/removals.go. */
+export type RemovalReason = 'went_dormant' | 'deleted' | 'reset' | 'folder_missing' | 'prune' | 'space_root' | 'other'
+
+/** One compaction (VACUUM) pass over the databases. */
+export interface CompactionResult {
+  at: string
+  /** Total size of the main database files before and after. */
+  before_bytes: number
+  after_bytes: number
+  /** Empty when every VACUUM worked; otherwise which database failed and why. */
+  error?: string
+  /** The VACUUM worked but its result is still in the WAL; the file shrinks when the checkpoint finishes. */
+  checkpoint_pending?: boolean
+  /** When a failed pass is tried again; absent when no retry is set. */
+  retry_at?: string
+}
+
+/** One index removal: queued, running or finished. */
+export interface Removal {
+  id: string
+  project_path: string
+  reason: RemovalReason | string
+  /** "index" keeps notes, memory and handoffs; "everything" is the full delete. */
+  scope: 'index' | 'everything' | string
+  state: 'queued' | 'running' | 'done' | 'error' | string
+  phase?: string
+  /** 1 is the next removal to start. */
+  queue_position?: number
+  /** "project batch_index of batch_size" for removals queued together by one sweep. */
+  batch_index?: number
+  batch_size?: number
+  rows_total: number
+  rows_removed: number
+  bytes_freed?: number
+  /** "reusable": free pages inside the database. "disk": returned to the disk by a compaction. */
+  bytes_kind?: 'reusable' | 'disk' | string
+  /** The compaction that followed this removal, when one ran for it. */
+  compaction?: CompactionResult
+  queued_at: string
+  started_at?: string
+  finished_at?: string
+  elapsed_ms?: number
+  duration_ms?: number
+  error?: string
+}
+
+/** GET /api/removals: removals queued or running in run order, and recent ones newest first. */
+export interface RemovalsStatus {
+  active: Removal[] | null
+  recent: Removal[] | null
+  /** Free space inside index.db that a compaction would return to the disk. */
+  reclaimable_bytes?: number
+  /** Size of index.db. */
+  index_bytes?: number
+  /** The most recent compaction since the server started, whatever asked for it. */
+  last_compaction?: CompactionResult
 }
 
 export interface BrowseDirEntry {
@@ -1127,6 +1296,43 @@ export interface HandoffTreesResponse {
   trees: HandoffTreeView[]
   limits: HandoffLimits
   repeat_search_ratio_24h: number
+}
+
+/** One handoff's brief (`internal/handoff.HandoffBrief`). */
+export interface HandoffBrief {
+  handoff: string
+  label?: string
+  brief: string
+}
+
+export interface HandoffScratchpadEntry {
+  id: number
+  author: string
+  type: string
+  text: string
+  refs?: string[]
+  tokens: number
+  created_at: string
+  retracted?: boolean
+}
+
+export interface HandoffClaimView {
+  key: string
+  holder: string
+  holder_label?: string
+  reason?: string
+  granted_at: string
+  queue?: { session_id: string; reason?: string; enqueued_at: string; position: number }[]
+}
+
+/** What the tree drawer adds to a tree (`internal/handoff.TreeDetail`). */
+export interface HandoffTreeDetail {
+  tree_id: string
+  briefs: HandoffBrief[]
+  /** Newest first, capped by the server; `entries_total` is the full count. */
+  entries: HandoffScratchpadEntry[]
+  entries_total: number
+  claims: HandoffClaimView[]
 }
 
 export interface FlushHandoffTreeResponse {
@@ -1660,4 +1866,101 @@ export interface OptConventionsResponse {
   total_saved_steps: number
   cluster_count: number
   error?: string
+}
+
+/** Where a project's retention comes from. */
+export type RetentionSource = 'default' | 'pinned' | 'base_clone' | 'space' | 'explicit'
+
+/** One project's retention and activity, as /api/retention reports it. */
+export interface RetentionStatus {
+  project_path: string
+  /** "never" or a number of days as a string. */
+  retention: string
+  source: RetentionSource
+  /** For source "space": the space folder the retention comes from. */
+  source_path?: string
+  set_by?: string
+  set_via?: string
+  set_at?: string
+  last_activity?: string
+  last_activity_estimated?: boolean
+  last_activity_from?: string
+  days_until_dormant?: number
+  dormant: boolean
+  dormant_since?: string
+  pinned?: boolean
+  base_clone?: boolean
+  space?: string
+}
+
+/** An indexed project row in the Dormant projects table. */
+export interface RetentionProject extends RetentionStatus {
+  files: number
+  symbols: number
+}
+
+/** The per-instance dormancy settings. Retentions are "never" or days as a string. */
+export interface RetentionSettings {
+  enabled: boolean
+  retention_default: string
+  retention_pinned: string
+  retention_base_clone: string
+  base_clone_roots: string[]
+}
+
+export type RetentionSettingKey = keyof RetentionSettings
+
+export type RetentionSettingsUpdate = Partial<RetentionSettings>
+
+export type RetentionOutcome = 'would_go_dormant' | 'went_dormant' | 'busy' | 'kept_as_copy_source' | 'error'
+
+/** A project a sweep found past its retention. */
+export interface RetentionCandidate extends RetentionStatus {
+  idle_days: number
+  outcome: RetentionOutcome | string
+  reason?: string
+}
+
+/** Which projects a sweep looks at: all, standalone projects, or checkouts inside spaces. */
+export type RetentionSweepScope = 'all' | 'projects' | 'spaces'
+
+/** The result of one dormancy sweep (the daily one, one run by hand, or a preview). */
+export interface RetentionReport {
+  at: string
+  enabled: boolean
+  dry_run: boolean
+  scope?: RetentionSweepScope
+  checked: number
+  would_go_dormant: number
+  went_dormant: number
+  skipped: number
+  candidates: RetentionCandidate[] | null
+  truncated?: boolean
+}
+
+/** One entry in a project's dormancy history. */
+export interface RetentionEvent {
+  id: number
+  project_path: string
+  event: string
+  detail?: string
+  actor?: string
+  via?: string
+  at: string
+}
+
+/** GET /api/retention/sweep: the instance switch, the sweep in progress and the last stored report. */
+export interface RetentionSweepStatus {
+  enabled: boolean
+  running?: { started_at: string; dry_run: boolean; scope: RetentionSweepScope }
+  report?: RetentionReport
+}
+
+export interface RetentionOverview {
+  settings: RetentionSettings
+  env_locked: string[] | null
+  projects: RetentionProject[] | null
+  dormant: RetentionStatus[] | null
+  events: RetentionEvent[] | null
+  report?: RetentionReport
 }

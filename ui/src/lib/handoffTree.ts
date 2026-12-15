@@ -115,3 +115,87 @@ export const formatAge = (s: string, now: number = Date.now()): string => {
   if (sec < 86400) return `${Math.floor(sec / 3600)}h`
   return `${Math.floor(sec / 86400)}d`
 }
+
+/** The top-level handoffs of a tree, oldest first. */
+const rootHandoffs = (tree: HandoffTreeView): HandoffView[] =>
+  [...tree.handoffs].filter((h) => !h.parent_child_session_id).sort(compareHandoffs)
+
+/**
+ * A readable name for a tree: the label of the first handoff its root created (the first words
+ * of that brief when none was given), falling back to the root session id.
+ */
+export const treeName = (tree: HandoffTreeView): string => {
+  const first = rootHandoffs(tree)[0] ?? [...tree.handoffs].sort(compareHandoffs)[0]
+  return first?.label?.trim() || tree.root_session_id
+}
+
+export const projectName = (path?: string): string => path?.split('/').filter(Boolean).pop() ?? ''
+
+/** How many child sessions a tree has, across every handoff. */
+export const childCount = (tree: HandoffTreeView): number => tree.handoffs.reduce((n, h) => n + h.children.length, 0)
+
+export type TreeSortKey = 'name' | 'project' | 'children' | 'tokens' | 'saved' | 'active'
+export interface TreeSort {
+  key: TreeSortKey
+  direction: 'asc' | 'desc'
+}
+
+/** Default order: live trees first, most recently active on top. */
+export const DEFAULT_TREE_SORT: TreeSort = { key: 'active', direction: 'desc' }
+
+const sortValue = (tree: HandoffTreeView, key: TreeSortKey): string | number => {
+  switch (key) {
+    case 'name':
+      return treeName(tree).toLowerCase()
+    case 'project':
+      return projectName(tree.project_path).toLowerCase()
+    case 'children':
+      return childCount(tree)
+    case 'tokens':
+      return tree.tokens_used
+    case 'saved':
+      return tree.tokens_saved
+    case 'active':
+      return tree.last_access_at
+  }
+}
+
+/** Sorts a copy of the trees. Sorting by last activity keeps expired trees below live ones. */
+export const sortTreesBy = (trees: HandoffTreeView[], sort: TreeSort): HandoffTreeView[] => {
+  const dir = sort.direction === 'asc' ? 1 : -1
+  return [...trees].sort((a, b) => {
+    if (sort.key === 'active' && a.expired !== b.expired) return Number(a.expired) - Number(b.expired)
+    const va = sortValue(a, sort.key)
+    const vb = sortValue(b, sort.key)
+    const cmp = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb))
+    return dir * cmp || a.tree_id.localeCompare(b.tree_id)
+  })
+}
+
+/** Keeps trees whose name, project, session id, or a child's label contains every word typed. */
+export const filterTrees = (trees: HandoffTreeView[], query: string): HandoffTreeView[] => {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return trees
+  return trees.filter((tree) => {
+    const hay = [
+      treeName(tree),
+      tree.root_session_id,
+      tree.tree_id,
+      tree.project_path ?? '',
+      ...tree.handoffs.flatMap((h) => [h.label ?? '', ...h.children.map((c) => c.label ?? '')]),
+    ]
+      .join('\n')
+      .toLowerCase()
+    return words.every((w) => hay.includes(w))
+  })
+}
+
+/** Label for a session id inside a tree: the child's label, "parent" for the root, else the id. */
+export const sessionLabel = (tree: HandoffTreeView, sessionId: string): string => {
+  if (sessionId === tree.root_session_id) return 'parent session'
+  for (const h of tree.handoffs) {
+    const child = h.children.find((c) => c.session_id === sessionId)
+    if (child) return child.label?.trim() || h.label?.trim() || sessionId
+  }
+  return sessionId
+}

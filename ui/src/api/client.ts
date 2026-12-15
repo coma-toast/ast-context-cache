@@ -1,10 +1,14 @@
 import type {
+  AnalyticsData,
+  AnalyticsRangeId,
+  AnalyticsSlowCall,
   ApiError,
   BrowseDirResult,
   ContextNoteDetailResponse,
   ContextNoteListParams,
   ContextNoteListResponse,
   ContextSessionsResponse,
+  DataDirMoveOnConflict,
   DataDirMoveStatus,
   DocEntriesResponse,
   EnginePrewarmResponse,
@@ -13,6 +17,7 @@ import type {
   FeatureCoverage,
   FlagsResponse,
   FlushHandoffTreeResponse,
+  HandoffTreeDetail,
   HandoffTreesResponse,
   Health,
   HostDiskTestResult,
@@ -39,13 +44,19 @@ import type {
   Project,
   PruneStatus,
   ReconcileSpacesResult,
+  RemovalsStatus,
+  RetentionOverview,
+  RetentionProject,
+  RetentionReport,
+  RetentionSweepScope,
+  RetentionSweepStatus,
+  RetentionSettings,
+  RetentionSettingsUpdate,
   SetFlagResponse,
   SettingsBatchResult,
   SettingsData,
   StartWatcherSpaceResult,
   Stats,
-  TimeseriesPoint,
-  ToolStat,
   UpdateCheckResult,
   UpdateStatus,
   WeeklyDigest,
@@ -203,6 +214,8 @@ function kbQueryString(params: KBListParams = {}, extra?: Record<string, string>
 function contextNotesQueryString(params: ContextNoteListParams = {}): string {
   const p = new URLSearchParams()
   if (params.q) p.set('q', params.q)
+  if (params.filter) p.set('filter', params.filter)
+  if (params.sort) p.set('sort', params.sort)
   if (params.session_id) p.set('session_id', params.session_id)
   if (params.project_id) p.set('project_id', params.project_id)
   if (params.kind) p.set('kind', params.kind)
@@ -335,21 +348,24 @@ export const api = {
     get<{ lines: import('./types').RecentLogLine[]; path: string; file_truncated: boolean; tail_lines: number }>(
       '/api/dashboard/recent-logs',
     ),
-  tools: (projectId?: string) => get<ToolStat[]>(`/api/tools${qs(projectId)}`),
+  analytics: (projectId: string | undefined, range: AnalyticsRangeId) =>
+    get<AnalyticsData>(`/api/dashboard/analytics${qs(projectId, { range })}`),
+  analyticsSlowest: (projectId: string | undefined, range: AnalyticsRangeId, tool: string) =>
+    get<AnalyticsSlowCall[]>(`/api/dashboard/analytics/slowest${qs(projectId, { range, tool })}`),
   symbolKinds: (projectId?: string) => get<{ kind: string; count: number }[]>(`/api/symbol-kinds${qs(projectId)}`),
   languageStats: (projectId?: string) =>
     get<{ language: string; count: number; symbols?: number; files?: number }[]>(
       `/api/language-stats${qs(projectId)}`,
     ),
   topImports: (projectId?: string) => get<{ target: string; count: number }[]>(`/api/top-imports${qs(projectId)}`),
-  timeseries: (projectId?: string, interval = 'daily', days = 30) =>
-    get<TimeseriesPoint[]>(`/api/timeseries${qs(projectId, { interval, days: String(days) })}`),
   mcpTier: () => get<MCPTier>('/api/dashboard/mcp-tier'),
   flags: () => get<FlagsResponse>('/api/dashboard/flags'),
   setFlag: (key: string, enabled: boolean) => post<SetFlagResponse>('/api/dashboard/flags', { key, enabled }),
   network: () => get<NetworkState>('/api/dashboard/network'),
   setNetwork: (update: NetworkUpdate) => post<NetworkState>('/api/dashboard/network', update),
   handoffTrees: (limit = 20) => get<HandoffTreesResponse>(`/api/dashboard/handoff-trees?limit=${limit}`),
+  handoffTreeDetail: (treeId: string) =>
+    get<HandoffTreeDetail>(`/api/dashboard/handoff-trees/detail?tree_id=${encodeURIComponent(treeId)}`),
   flushHandoffTree: (treeId: string) =>
     post<FlushHandoffTreeResponse>('/api/dashboard/handoff-trees/flush', { tree_id: treeId }),
   saveSetting: (key: string, value: string) => post<{ status?: string; error?: string }>('/api/settings', { key, value }),
@@ -364,6 +380,20 @@ export const api = {
   startWatcher: (project_path: string) => post<{ status?: string }>('/api/start-watcher', { project_path }),
   startWatcherSpace: (space: string) => post<StartWatcherSpaceResult>('/api/start-watcher-space', { space }),
   reconcileSpaces: () => post<ReconcileSpacesResult>('/api/reconcile-spaces', {}),
+  retention: () => get<RetentionOverview>('/api/retention'),
+  /** retention is a number of days, "never", or "default" to go back to the default. */
+  setRetention: (project_path: string, retention: string) =>
+    post<{ status: string; project: RetentionProject }>('/api/retention', { project_path, retention, actor: 'dashboard' }),
+  /** Saves only the fields given; rejects with the server's message on a 400. */
+  saveRetentionSettings: (update: RetentionSettingsUpdate) =>
+    post<{ status: string; settings: RetentionSettings; env_locked: string[] }>('/api/retention/settings', update),
+  /** The dormancy switch, the sweep in progress (if any) and the last stored report. */
+  retentionSweepStatus: () => get<RetentionSweepStatus>('/api/retention/sweep'),
+  /** Previews a dormancy sweep; nothing goes dormant. */
+  previewRetentionSweep: (scope: RetentionSweepScope = 'all') => post<RetentionReport>('/api/retention/sweep', { dry_run: true, scope }),
+  /** Starts the real sweep in the background; rejects while another sweep is running. */
+  runRetentionSweep: (scope: RetentionSweepScope = 'all') =>
+    post<RetentionSweepStatus>('/api/retention/sweep', { dry_run: false, scope, background: true }),
   stopWatcher: (project_path: string) => post<{ status?: string }>('/api/stop-watcher', { project_path }),
   indexProject: (project_path: string) =>
     post<{ status?: string; symbols?: number }>('/api/index-project', { project_path }),
@@ -411,8 +441,11 @@ export const api = {
   embedderDismissAlert: () =>
     postEmbedderAction<{ ok?: boolean; state?: string; error?: string }>('/api/embedder/dismiss-alert'),
   walCheckpoint: () => post<{ started?: boolean; status?: string }>('/api/wal-checkpoint', {}),
-  moveDataDir: (target: string) =>
-    post<{ started?: boolean; status?: string; error?: string }>('/api/data-dir/move', { target }),
+  moveDataDir: (target: string, onConflict: DataDirMoveOnConflict = 'ask') =>
+    post<{ started?: boolean; cancelled?: boolean; status?: string; error?: string }>('/api/data-dir/move', {
+      target,
+      on_conflict: onConflict,
+    }),
   clearDataDirOverride: () => post<{ status?: string; message?: string }>('/api/data-dir/clear-override', {}),
   dataDirMoveStatus: () => get<DataDirMoveStatus>('/api/data-dir/status'),
   updateCheck: (force = false) => get<UpdateCheckResult>(`/api/update/check${force ? '?force=1' : ''}`),
@@ -422,6 +455,7 @@ export const api = {
   installONNXRuntime: () => post<ONNXRuntimeInstallResult>('/api/onnxruntime/install', {}),
   prune: () => post<{ started?: boolean; status?: string; error?: string }>('/api/prune', {}),
   pruneStatus: () => get<PruneStatus>('/api/prune/status'),
+  removals: () => get<RemovalsStatus>('/api/removals'),
   browseDir: (path?: string) => get<BrowseDirResult>(`/api/browse-dir${path ? `?path=${encodeURIComponent(path)}` : ''}`),
   adjustEmbedWorkers: (delta: number) => post<{ status?: string; workers?: number; error?: string }>('/api/embed-workers', { delta }),
   adjustEmbedAuxWorkers: (delta: number) =>

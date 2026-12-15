@@ -25,6 +25,37 @@ type flushHandoffTreeRequest struct {
 func registerHandoffAPI(mux *http.ServeMux) {
 	mux.HandleFunc("/api/dashboard/handoff-trees", handleHandoffTreesJSON)
 	mux.HandleFunc("/api/dashboard/handoff-trees/flush", handleFlushHandoffTree)
+	mux.HandleFunc("/api/dashboard/handoff-trees/detail", handleHandoffTreeDetailJSON)
+}
+
+// handleHandoffTreeDetailJSON returns one tree's briefs, scratchpad and claims (?tree_id=) for
+// the dashboard's tree drawer. Read-only: it doesn't extend the tree's TTL.
+func handleHandoffTreeDetailJSON(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method != http.MethodGet {
+		writeFlagsError(w, http.StatusMethodNotAllowed, "GET required")
+		return
+	}
+	tree, err := handoff.ParseTreeID(r.URL.Query().Get("tree_id"))
+	if err != nil {
+		writeFlagsError(w, http.StatusBadRequest, "tree_id must be an hft_ tree id")
+		return
+	}
+	if db.ContextDB == nil {
+		writeFlagsError(w, http.StatusServiceUnavailable, "context database not open")
+		return
+	}
+	detail, err := handoff.ReadTreeDetail(tree)
+	if err != nil {
+		if errs.HasCode(err, handoff.CodeHandoffNotFound) {
+			writeFlagsError(w, http.StatusNotFound, "handoff tree not found")
+			return
+		}
+		logger.Warn("Failed to read handoff tree detail", "error", err)
+		writeFlagsError(w, http.StatusInternalServerError, "failed to read handoff tree")
+		return
+	}
+	json.NewEncoder(w).Encode(detail)
 }
 
 // handleHandoffTreesJSON lists the newest handoff trees, ?limit= of them (default 20, max 100).

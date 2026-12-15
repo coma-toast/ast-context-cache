@@ -188,6 +188,10 @@ func buildIndexHealthFresh(projectID string) components.IndexHealth {
 
 	ws := watcher.GetStatus()
 	if watchers, ok := ws["watchers"].([]map[string]interface{}); ok {
+		pinned := map[string]bool{}
+		for _, p := range db.GetPinnedProjects() {
+			pinned[p] = true
+		}
 		for _, w := range watchers {
 			pp, _ := w["project_path"].(string)
 			if projectID != "" && pp != projectID {
@@ -197,6 +201,7 @@ func buildIndexHealthFresh(projectID string) components.IndexHealth {
 				continue
 			}
 			active, _ := w["active"].(bool)
+			lastActivity, _ := w["last_activity"].(string)
 			meta := projectmeta.Enrich(pp)
 			label := meta.Label
 			if label == "" {
@@ -208,12 +213,14 @@ func buildIndexHealthFresh(projectID string) components.IndexHealth {
 			}
 			linked, _ := projectlinks.Links(pp)
 			h.Watchers = append(h.Watchers, components.WatcherInfo{
-				ProjectPath: pp,
-				Name:        name,
-				Label:       label,
-				Workspace:   meta.Workspace,
-				Active:      active,
-				LinkedCount: len(linked),
+				ProjectPath:  pp,
+				Name:         name,
+				Label:        label,
+				Workspace:    meta.Workspace,
+				Active:       active,
+				LinkedCount:  len(linked),
+				Pinned:       pinned[pp],
+				LastActivity: lastActivity,
 			})
 		}
 	}
@@ -242,6 +249,12 @@ func buildIndexHealthFresh(projectID string) components.IndexHealth {
 	h.EmbedAuxBackend, h.EmbedAuxModel = embedder.AuxSnapshot()
 	if h.EmbedAuxBackend == "" {
 		h.EmbedAuxBackend = embedder.AuxBackend()
+	}
+	auxSt := embedder.CurrentAuxStatus()
+	h.EmbedAuxLocal, h.EmbedAuxDevice, h.EmbedAuxLoaded = auxSt.Local, auxSt.Device, auxSt.Loaded
+	h.EmbedAuxSharesPrimary, h.EmbedAuxLoading = auxSt.SharesPrimary, auxSt.Loading
+	if auxSt.Loaded {
+		h.EmbedAuxLoadedDevice = embedder.ONNXProviderDevice(auxSt.LoadedProvider)
 	}
 	auxOK, _ := embedder.AuxAvailable()
 	h.EmbedAuxEnabled = h.EmbedAuxBackend != "" && !embedder.AuxSharesPrimary() && auxOK

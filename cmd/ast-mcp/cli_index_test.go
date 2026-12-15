@@ -18,6 +18,9 @@ func fakeDashboard(t *testing.T, responses map[string]string) *[]map[string]inte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]interface{}
 		json.NewDecoder(r.Body).Decode(&body)
+		if body == nil { // a GET has no body
+			body = map[string]interface{}{}
+		}
 		body["_path"] = r.URL.Path
 		bodies = append(bodies, body)
 		resp, ok := responses[r.URL.Path]

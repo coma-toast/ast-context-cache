@@ -57,6 +57,9 @@ func runCLIWithProg(prog string, args []string, stdout, stderr io.Writer) (int, 
 	case "prune-projects":
 		setupCLILogging(stderr)
 		return runPruneProjects(args[1:], stdout, stderr), true
+	case "retention":
+		setupCLILogging(stderr)
+		return runRetention(args[1:], stdout, stderr), true
 	}
 	return exitOK, false
 }

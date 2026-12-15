@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/coma-toast/ast-context-cache/internal/codec"
 	astcontext "github.com/coma-toast/ast-context-cache/internal/context"
 	"github.com/coma-toast/ast-context-cache/internal/db"
 	"github.com/coma-toast/ast-context-cache/internal/errs"
@@ -58,7 +59,7 @@ func handoffTool() Tool {
 				"ctx_refs":            arrayProp("string", "create: ctx_* notes to include"),
 				"mem_refs":            arrayProp("string", "create: mem_* entries to include"),
 				"mode":                enumProp("create: fork if the subagent shares your context", string(handoff.ModeFresh), string(handoff.ModeFork)),
-				"exclude_trail":       prop("array", `create: trail indexes to drop, or ["all"]`),
+				"exclude_trail":       arrayProp("string", `create: trail indexes to drop, or ["all"]`),
 				"exclude_trail_query": prop("string", "create: drop matching trail entries"),
 				"include_manifest":    prop("boolean", "create: default true"),
 				"handoff":             prop("string", "hof_ ref"),
@@ -92,7 +93,7 @@ func openHandoffTool() Tool {
 				"session_id":   prop("string", "expand, resume: your child session id"),
 				"project_path": prop("string", "Your project root"),
 				"section":      enumProp("expand: snapshot section", string(handoff.SectionPointer), string(handoff.SectionNote), string(handoff.SectionMemory), string(handoff.SectionTrail), string(handoff.SectionManifest)),
-				"items":        prop("array", `expand: item ids, or ["all"]`),
+				"items":        arrayProp("string", `expand: item ids, or ["all"]`),
 				"mode":         enumProp("expand: pointer detail", "skeleton", "auto", "full"),
 				"token_budget": prop("integer", "Max tokens"),
 				"next":         prop("object", "Cursor from a truncated response"),
@@ -248,6 +249,12 @@ func (c *handoffCall) runOpenHandoff(ctx context.Context, svc handoff.Service) (
 		resp, err := svc.Open(ctx, req)
 		if err != nil {
 			return nil, err
+		}
+		if flags.Enabled(flags.KeySymbolCodec) && !resp.Resumed && resp.SessionID != "" {
+			codecSID := codec.DefaultStore.ResolveSessionKey(string(resp.SessionID))
+			if leg := codec.DefaultStore.SeedCallerLegend(string(resp.SessionID), codecSID, resp.Mode == handoff.ModeFork); leg != "" {
+				resp.CodecLegend = strings.TrimSpace(leg)
+			}
 		}
 		c.recordDelivery(!resp.Resumed, resp.TokensAvailable, resp.TokensDelivered, resp.TokensUsed)
 		return resp, nil

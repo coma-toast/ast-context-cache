@@ -1,4 +1,5 @@
-import { Box, Typography } from '@mui/material'
+import { Box, Tooltip, Typography } from '@mui/material'
+import type { ReactNode } from 'react'
 import { Gauge, gaugeClasses } from '@mui/x-charts/Gauge'
 import { gaugeLevelFromPct } from '../../lib/statMeters'
 import { chartColors } from '../../lib/chartColors'
@@ -14,19 +15,26 @@ export function RingGauge({
   max,
   caption,
   size = 88,
+  tooltip,
 }: {
   value: number
   max: number
   caption: string
   size?: number
+  /** Hover explanation of what the gauge counts. */
+  tooltip?: ReactNode
 }) {
   const safeValue = Number.isFinite(value) ? value : 0
   const safeMax = Number.isFinite(max) && max > 0 ? max : 1
   const pct = Math.min(100, (safeValue / safeMax) * 100)
   const level = gaugeLevelFromPct(pct)
   const color = levelColor[level]
-  return (
-    <Box sx={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
+  const gauge = (
+    <Box
+      sx={{ position: 'relative', width: size, height: size, flexShrink: 0, cursor: tooltip ? 'help' : undefined }}
+      tabIndex={tooltip ? 0 : undefined}
+      aria-label={tooltip ? `${caption}: ${safeValue}` : undefined}
+    >
       <Gauge
         width={size}
         height={size}
@@ -62,5 +70,11 @@ export function RingGauge({
         </Typography>
       </Box>
     </Box>
+  )
+  if (!tooltip) return gauge
+  return (
+    <Tooltip title={tooltip} arrow placement="top" enterDelay={200}>
+      {gauge}
+    </Tooltip>
   )
 }

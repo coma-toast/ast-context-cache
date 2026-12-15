@@ -18,6 +18,7 @@ const (
 	KeyResultOffload      = "feature_result_offload"
 	KeyMemoryV2           = "feature_memory_v2"
 	KeyDragonflyEngine    = "feature_dragonfly_engine"
+	KeySymbolCodec        = "feature_symbol_codec"
 	handoffChildKeyPrefix = KeyHandoff + "_"
 )
 
@@ -124,5 +125,11 @@ var registry = []Flag{
 		Description: "Optional Dragonfly Engine (oMLX) bridge: enables get_draft_context, live N-gram prewarm pushes, and the Engine dashboard card. Dragonfly works standalone when off.",
 		Default:     false,
 		Tools:       []string{"get_draft_context"},
+	},
+	{
+		Key:         KeySymbolCodec,
+		Env:         "AST_FEATURE_SYMBOL_CODEC",
+		Description: "Append-only symbol-space token codec (hybrid_full: §-mnemonic paths + 1-token non-ASCII macros) for code-tool outputs, symbol-native MCP inputs, and streaming decode endpoints.",
+		Default:     false,
 	},
 }

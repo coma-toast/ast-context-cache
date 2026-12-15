@@ -173,6 +173,7 @@ func StartWatcher(projectPath string) {
 	knownProjects[projectPath] = true
 	lastActivity[projectPath] = time.Now()
 	mu.Unlock()
+	wakeIfDormant(projectPath)
 
 	indexer.InvalidatePathFilter(projectPath) // ignore files may have changed while unwatched
 	filter := indexer.CachedPathFilter(projectPath)
@@ -380,9 +381,12 @@ func handleFSEvent(event fsnotify.Event, projectPath string, w backend) {
 	if underSkippedDir(path, projectPath) || projectlinks.IsUnderLinkedChild(path, projectPath) {
 		return
 	}
+	now := time.Now()
 	mu.Lock()
-	lastActivity[projectPath] = time.Now()
+	lastActivity[projectPath] = now
 	mu.Unlock()
+	// A file change is activity for retention; this only updates memory.
+	db.TouchProjectActivity(projectPath, now)
 
 	if info, err := os.Stat(path); err == nil && info.IsDir() {
 		if event.Has(fsnotify.Create) && !indexer.ShouldSkipDir(info.Name()) && !projectlinks.ShouldSkipDirDuringWalk(path, projectPath) &&

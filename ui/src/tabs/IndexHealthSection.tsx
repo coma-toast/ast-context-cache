@@ -1,6 +1,5 @@
-import { Box, Grid, Stack, Typography } from '@mui/material'
+import { Box, Grid, Typography } from '@mui/material'
 import type { IndexHealth } from '../api/types'
-import { CorpusChart } from '../components/CorpusChart'
 import { EmbeddingsPanel } from '../components/EmbeddingsPanel'
 import { ResourceUtilCard } from '../components/ResourceUtilCard'
 
@@ -16,10 +15,7 @@ export function IndexHealthSection({ data, onRefresh }: { data: IndexHealth | nu
           <ResourceUtilCard data={data} />
         </Grid>
         <Grid size={{ xs: 12, lg: 7 }}>
-          <Stack spacing={2}>
-            <EmbeddingsPanel data={data} onRefresh={onRefresh} />
-            <CorpusChart data={data} />
-          </Stack>
+          <EmbeddingsPanel data={data} onRefresh={onRefresh} />
         </Grid>
       </Grid>
     </Box>

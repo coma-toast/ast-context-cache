@@ -188,3 +188,26 @@ func TestSettingsHandoffKnobs(t *testing.T) {
 		}
 	}
 }
+
+func TestHandoffTreeDetailAPI(t *testing.T) {
+	env := setupHandoffAPI(t)
+	tree := string(env.created.TreeID)
+
+	code, raw := serveHandoff(t, env.h, http.MethodGet, "/api/dashboard/handoff-trees/detail?tree_id="+tree, "", "")
+	require.Equal(t, http.StatusOK, code, string(raw))
+	var detail handoff.TreeDetail
+	require.NoError(t, json.Unmarshal(raw, &detail))
+	assert.Equal(t, env.created.TreeID, detail.TreeID)
+	require.Len(t, detail.Briefs, 1)
+	assert.Equal(t, "map the auth flow", detail.Briefs[0].Brief)
+	assert.Equal(t, "auth", detail.Briefs[0].Label)
+	assert.NotNil(t, detail.Entries)
+	assert.NotNil(t, detail.Claims)
+
+	code, _ = serveHandoff(t, env.h, http.MethodGet, "/api/dashboard/handoff-trees/detail?tree_id=nope", "", "")
+	assert.Equal(t, http.StatusBadRequest, code)
+	code, _ = serveHandoff(t, env.h, http.MethodGet, "/api/dashboard/handoff-trees/detail?tree_id=hft_"+strings.Repeat("0", len(tree)-4), "", "")
+	assert.Equal(t, http.StatusNotFound, code)
+	code, _ = serveHandoff(t, env.h, http.MethodPost, "/api/dashboard/handoff-trees/detail?tree_id="+tree, "{}", "")
+	assert.Equal(t, http.StatusMethodNotAllowed, code)
+}

@@ -4,6 +4,8 @@
 *.db
 *.sync-conflict-*
 node_modules/
+__pycache__/
+*.pyc
 model/
 libtokenizers.a
 libtokenizers.tar.gz

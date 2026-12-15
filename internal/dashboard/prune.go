@@ -47,9 +47,9 @@ func setPrune(s PruneSnapshot) {
 	realtime.Notify(realtime.Settings)
 }
 
-// StartPrune reclaims disk space: it clears out data that's safe to remove (projects
-// whose directory is gone, vectors with no matching symbol, query history past
-// retention) and then runs VACUUM on all three databases so the freed space actually
+// StartPrune reclaims disk space: it clears out data that's safe to remove (the
+// index of projects whose directory is gone, keeping their notes and memory;
+// vectors with no matching symbol; query history past retention) and then runs VACUUM on all three databases so the freed space actually
 // shrinks the files on disk rather than just becoming reusable free pages. VACUUM needs
 // roughly as much free space as the current database size to build the compacted copy,
 // so this can still fail with a disk-full error on a nearly-full volume; the error is

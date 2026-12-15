@@ -350,14 +350,21 @@ func TestHandleSettings_singleKey_saveAndLoad(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/settings", nil)
 	w := httptest.NewRecorder()
 	handleSettings(w, req)
+	if strings.Contains(w.Body.String(), cases["EMBED_HTTP_BEARER"]) {
+		t.Fatal("GET returned the stored bearer")
+	}
 	var loaded map[string]string
 	if err := json.Unmarshal(w.Body.Bytes(), &loaded); err != nil {
 		t.Fatal(err)
 	}
-	for key, want := range cases {
-		if got := loaded[key]; got != want {
-			t.Fatalf("GET %s: got %q want %q", key, got, want)
-		}
+	if got, want := loaded["EMBED_HTTP_URL"], cases["EMBED_HTTP_URL"]; got != want {
+		t.Fatalf("GET EMBED_HTTP_URL: got %q want %q", got, want)
+	}
+	if got := loaded["EMBED_HTTP_BEARER"]; got != "" {
+		t.Fatalf("GET EMBED_HTTP_BEARER: got %d chars, want blank", len(got))
+	}
+	if got := loaded["EMBED_HTTP_BEARER"+secretSetSuffix]; got != "true" {
+		t.Fatalf("GET EMBED_HTTP_BEARER set marker: got %q want true", got)
 	}
 }
 

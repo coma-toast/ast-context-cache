@@ -15,7 +15,7 @@ import {
 } from '@mui/material'
 import MenuIcon from '@mui/icons-material/Menu'
 import { api } from './api/client'
-import type { ContextSessionsResponse, FeatureCoverage, HandoffTreesResponse, Health, HostUsageResponse, IndexHealth, MCPTier, MemoryData, MemorySubTab, SettingsData, Stats, TimeseriesPoint, ToolStat, WeeklyDigest } from './api/types'
+import type { ContextSessionsResponse, FeatureCoverage, HandoffTreesResponse, Health, HostUsageResponse, IndexHealth, MCPTier, MemoryData, MemorySubTab, SettingsData, Stats, WeeklyDigest } from './api/types'
 import { HealthBar } from './components/HealthBar'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ToastProvider, useToast } from './context/ToastContext'
@@ -23,13 +23,19 @@ import { panelsToKeys, useWebSocket } from './hooks/useWebSocket'
 import { shouldHoldIndexToast } from './lib/toastStack'
 import { setInstanceScope } from './lib/scopedStorage'
 import { setFavicon } from './lib/favicon'
+import { isLegacyTab, resolveLegacyTab } from './lib/legacyTabs'
+import { ALL_DATA_KEYS, keysForTab, minRefreshMs, PROJECT_SCOPED_KEYS, type DataKey } from './lib/dashboardData'
+import { cacheInstanceName, readCachedInstanceName, titleFor } from './lib/instanceName'
+import { createRefreshScheduler, type RefreshScheduler } from './lib/refreshScheduler'
 import { useResizableSidebar } from './hooks/useResizableSidebar'
 import { OverviewTab } from './tabs/OverviewTab'
 import { IndexHealthSection } from './tabs/IndexHealthSection'
+import { CorpusChart } from './components/CorpusChart'
 import { WatchersPanel } from './components/WatchersPanel'
 import { MemoryTab } from './tabs/MemoryTab'
-import { ActivityTab } from './tabs/ActivityTab'
 import { AnalyticsTab } from './tabs/AnalyticsTab'
+import { DragonflyEngineAnalytics } from './components/DragonflyEngineAnalytics'
+import { CodebaseOptimizerPanel } from './components/CodebaseOptimizerPanel'
 import { RecentTab } from './tabs/RecentTab'
 import { SettingsTab } from './tabs/SettingsTab'
 
@@ -39,7 +45,6 @@ const INDEX_DRAIN_CLOSE_MS = 1000
 const NAV = [
   { id: 'overview', label: 'Overview' },
   { id: 'memory', label: 'Memory' },
-  { id: 'activity', label: 'Activity' },
   { id: 'analytics', label: 'Analytics' },
   { id: 'recent', label: 'Recent' },
   { id: 'settings', label: 'Settings' },
@@ -60,7 +65,7 @@ function parseUrlState(): { tab: TabId; sub: MemorySubTab; ref: string } {
     return { tab: 'overview', sub: 'explorer', ref: '' }
   }
   const params = new URLSearchParams(window.location.search)
-  const rawTab = params.get('tab')
+  const rawTab = resolveLegacyTab(params.get('tab'))
   const tab: TabId = NAV.some((n) => n.id === rawTab) ? (rawTab as TabId) : 'overview'
   const rawSub = params.get('sub')
   const sub: MemorySubTab = MEMORY_SUB_TABS.includes(rawSub as MemorySubTab)
@@ -89,6 +94,8 @@ function buildUrlForState(nextTab: TabId, nextSub: MemorySubTab, nextRef: string
     params.delete('sub')
     params.delete('ref')
   }
+  // The time range belongs to the Analytics tab only.
+  if (nextTab !== 'analytics') params.delete('range')
   const qsStr = params.toString()
   return `${window.location.pathname}${qsStr ? `?${qsStr}` : ''}${window.location.hash}`
 }
@@ -96,8 +103,7 @@ function buildUrlForState(nextTab: TabId, nextSub: MemorySubTab, nextRef: string
 const TAB_HINTS: Record<TabId, string> = {
   overview: 'Server and embedder health, activity, the last 7 days, virtual context, and file watchers',
   memory: 'Knowledge base explorer, timeline, preferences, virtual context, and cached docs',
-  activity: 'Query volume and token savings over time',
-  analytics: 'Dragonfly Engine speculative speedup, tool performance, symbol mix, and import graph',
+  analytics: 'Calls, latency, errors and token savings over time, slow tools, Dragonfly Engine speedup, codebase optimizer, and what the index holds',
   recent: 'MCP calls, indexing events, and server logs',
   settings: 'Embedding, watchers, retention, projects, and agent integration',
 }
@@ -125,12 +131,6 @@ function DashboardInner() {
   const [memory, setMemory] = useState<MemoryData | null>(null)
   const [settings, setSettings] = useState<SettingsData | null>(null)
   const [mcpTier, setMcpTier] = useState<MCPTier | null>(null)
-  const [timeseries, setTimeseries] = useState<TimeseriesPoint[] | null>(null)
-  const [timeseriesInterval, setTimeseriesInterval] = useState<'daily' | 'hourly'>('daily')
-  const [tools, setTools] = useState<ToolStat[] | null>(null)
-  const [symbols, setSymbols] = useState<{ kind: string; count: number }[] | null>(null)
-  const [languages, setLanguages] = useState<{ language: string; count: number }[] | null>(null)
-  const [imports, setImports] = useState<{ target: string; count: number }[] | null>(null)
   const [recentMcp, setRecentMcp] = useState<import('./api/types').RecentQuery[] | null>(null)
   const [recentIdx, setRecentIdx] = useState<import('./api/types').RecentQuery[] | null>(null)
   const [docSourcesPage, setDocSourcesPage] = useState(1)
@@ -139,46 +139,61 @@ function DashboardInner() {
 
   const pid = projectId || undefined
 
-  const load = useCallback(
-    async (keys: string[]) => {
-      const failures: string[] = []
-      const run = <T,>(label: string, task: Promise<T>, apply: (v: T) => void) =>
-        task
-          .then(apply)
-          .catch((e) => {
-            failures.push(`${label}: ${e instanceof Error ? e.message : String(e)}`)
-          })
+  // The fetchers read the current filters from here, so one scheduler serves every change.
+  const params = useRef({ pid, docSourcesPage })
+  params.current = { pid, docSourcesPage }
+  const scheduler = useRef<RefreshScheduler<DataKey> | null>(null)
+  const failing = useRef(new Map<DataKey, string>())
 
-      const tasks: Promise<void>[] = []
-      if (keys.includes('health')) tasks.push(run('health', api.health(), setHealth))
-      if (keys.includes('stats')) tasks.push(run('stats', api.stats(pid), setStats))
-      if (keys.includes('weeklyDigest')) tasks.push(run('weeklyDigest', api.weeklyDigest(pid), setWeeklyDigest))
-      if (keys.includes('featureCoverage')) tasks.push(run('featureCoverage', api.featureCoverage(pid), setFeatureCoverage))
-      if (keys.includes('contextSessions')) {
-        tasks.push(run('contextSessions', api.contextSessions(pid), setContextSessions))
-      }
-      if (keys.includes('handoffTrees')) tasks.push(run('handoffTrees', api.handoffTrees(), setHandoffTrees))
-      if (keys.includes('hostUsage')) tasks.push(run('hostUsage', api.hostUsage(), setHostUsage))
-      if (keys.includes('indexHealth')) tasks.push(run('indexHealth', api.indexHealth(pid), setIndexHealth))
-      if (keys.includes('memory')) tasks.push(run('memory', api.memory(pid, docSourcesPage), setMemory))
-      if (keys.includes('settings')) tasks.push(run('settings', api.settings(), setSettings))
-      if (keys.includes('mcpTier')) tasks.push(run('mcpTier', api.mcpTier(), setMcpTier))
-      if (keys.includes('timeseries')) tasks.push(run('timeseries', api.timeseries(pid, timeseriesInterval), setTimeseries))
-      if (keys.includes('tools')) tasks.push(run('tools', api.tools(pid), setTools))
-      if (keys.includes('symbolKinds')) tasks.push(run('symbolKinds', api.symbolKinds(pid), setSymbols))
-      if (keys.includes('languageStats')) tasks.push(run('languageStats', api.languageStats(pid), setLanguages))
-      if (keys.includes('topImports')) tasks.push(run('topImports', api.topImports(pid), setImports))
-      if (keys.includes('recent')) {
-        tasks.push(
-          run('recent', api.recentSplit(pid), (r) => {
+  const fetchKey = useCallback(
+    (key: DataKey): Promise<void> => {
+      const at = params.current
+      // Drops a response that was requested for a filter the user has since changed.
+      const current = () => params.current.pid === at.pid && params.current.docSourcesPage === at.docSourcesPage
+      const run = <T,>(task: Promise<T>, apply: (v: T) => void) =>
+        task.then(
+          (v) => {
+            if (current()) apply(v)
+            if (failing.current.delete(key)) setLoadErrors([...failing.current.values()])
+          },
+          (e) => {
+            const message = `${key}: ${e instanceof Error ? e.message : String(e)}`
+            // The banner lists what is failing; toast only when a key starts failing or its error changes.
+            if (failing.current.get(key) !== message) showToast(message, 'error')
+            failing.current.set(key, message)
+            setLoadErrors([...failing.current.values()])
+          },
+        )
+      switch (key) {
+        case 'health':
+          return run(api.health(), setHealth)
+        case 'stats':
+          return run(api.stats(at.pid), setStats)
+        case 'weeklyDigest':
+          return run(api.weeklyDigest(at.pid), setWeeklyDigest)
+        case 'featureCoverage':
+          return run(api.featureCoverage(at.pid), setFeatureCoverage)
+        case 'contextSessions':
+          return run(api.contextSessions(at.pid), setContextSessions)
+        case 'handoffTrees':
+          return run(api.handoffTrees(), setHandoffTrees)
+        case 'hostUsage':
+          return run(api.hostUsage(), setHostUsage)
+        case 'indexHealth':
+          return run(api.indexHealth(at.pid), setIndexHealth)
+        case 'memory':
+          return run(api.memory(at.pid, at.docSourcesPage), setMemory)
+        case 'settings':
+          return run(api.settings(), setSettings)
+        case 'mcpTier':
+          return run(api.mcpTier(), setMcpTier)
+        case 'recent':
+          return run(api.recentSplit(at.pid), (r) => {
             setRecentMcp(r.mcp)
             setRecentIdx(r.indexing)
-          }),
-        )
-      }
-      if (keys.includes('projects')) {
-        tasks.push(
-          run('projects', api.projects(), (list) => {
+          })
+        case 'projects':
+          return run(api.projects(), (list) => {
             const rows = Array.isArray(list) ? list : []
             setProjects(
               rows.map((p) => ({
@@ -186,26 +201,29 @@ function DashboardInner() {
                 name: p.name ?? p.Name ?? p.path ?? p.Path ?? '',
               })),
             )
-          }),
-        )
-      }
-      await Promise.all(tasks)
-      setLoadErrors(failures)
-      if (failures.length) {
-        failures.forEach((f) => showToast(f, 'error'))
+          })
       }
     },
-    [pid, timeseriesInterval, docSourcesPage, showToast],
+    [showToast],
   )
 
-  const loadAll = useCallback(() => {
-    load(['health', 'stats', 'weeklyDigest', 'featureCoverage', 'contextSessions', 'handoffTrees', 'hostUsage', 'indexHealth', 'memory', 'settings', 'mcpTier', 'timeseries', 'tools', 'symbolKinds', 'languageStats', 'topImports', 'recent', 'projects'])
-  }, [load])
+  /** Refreshes after something the user did: skips the pacing that server pushes get. */
+  const load = useCallback((keys: readonly DataKey[]) => scheduler.current?.request(keys, { force: true }), [])
+  /** Refreshes because the server said data changed: paced, one request per endpoint. */
+  const refresh = useCallback((keys: readonly DataKey[]) => scheduler.current?.request(keys), [])
 
-  const instanceName = settings?.InstanceNameEffective || health?.InstanceName || ''
+  const loadAll = useCallback(() => load(ALL_DATA_KEYS), [load])
+
+  const [rememberedName] = useState(readCachedInstanceName)
+  const loadedName = settings?.InstanceNameEffective || health?.InstanceName
+  const instanceName = loadedName ?? rememberedName
 
   useEffect(() => {
-    document.title = instanceName ? `${instanceName} · Dragonfly` : 'Dragonfly'
+    if (loadedName !== undefined) cacheInstanceName(loadedName)
+  }, [loadedName])
+
+  useEffect(() => {
+    document.title = titleFor(instanceName)
   }, [instanceName])
 
   const faviconURL = settings?.InstanceFaviconURL
@@ -218,23 +236,38 @@ function DashboardInner() {
   }, [settings?.InstanceScope])
 
   useEffect(() => {
-    loadAll()
-  }, [loadAll])
+    const s = createRefreshScheduler<DataKey>({ fetch: fetchKey, minIntervalMs: minRefreshMs })
+    scheduler.current = s
+    const onVisibility = () => s.setHidden(document.hidden)
+    onVisibility()
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      s.dispose()
+      scheduler.current = null
+    }
+  }, [fetchKey])
+
+  // Each tab fetches only what it shows; data for other tabs loads when they are opened.
+  useEffect(() => {
+    scheduler.current?.setActive(keysForTab(tab))
+  }, [tab, fetchKey])
 
   useEffect(() => {
     const starting = health?.EmbedderState === 'loading' || health?.EmbedderState === 'starting'
     if (!starting) return
-    const id = window.setInterval(() => load(['health', 'stats', 'indexHealth', 'memory', 'settings']), 2500)
+    const id = window.setInterval(() => refresh(['health', 'stats', 'indexHealth', 'memory', 'settings']), 2500)
     return () => window.clearInterval(id)
-  }, [health, load])
+  }, [health?.EmbedderState, refresh])
 
+  // A changed filter reloads what depends on it; keys the tab doesn't show wait until it does.
+  const applied = useRef(params.current)
   useEffect(() => {
-    load(['timeseries'])
-  }, [timeseriesInterval, load])
-
-  useEffect(() => {
-    load(['memory'])
-  }, [docSourcesPage, load])
+    const prev = applied.current
+    applied.current = { pid, docSourcesPage }
+    if (prev.pid !== pid) load(PROJECT_SCOPED_KEYS)
+    else if (prev.docSourcesPage !== docSourcesPage) load(['memory'])
+  }, [pid, docSourcesPage, load])
 
   useEffect(() => {
     setDocSourcesPage(1)
@@ -251,6 +284,13 @@ function DashboardInner() {
       window.history.pushState(null, '', target)
     }
   }, [])
+
+  // An old link to a removed tab lands on its replacement; fix the address to match.
+  useEffect(() => {
+    if (isLegacyTab(new URLSearchParams(window.location.search).get('tab'))) {
+      syncHistory(initialUrl.tab, initialUrl.sub, initialUrl.ref, true)
+    }
+  }, [initialUrl, syncHistory])
 
   useEffect(() => {
     const onPopState = () => {
@@ -295,8 +335,8 @@ function DashboardInner() {
       if (keys.includes('kb')) {
         setKbRefreshNonce((n) => n + 1)
       }
-      const loadKeys = keys.filter((k) => k !== 'kb')
-      if (loadKeys.length) load(loadKeys)
+      const loadKeys = keys.filter((k): k is DataKey => k !== 'kb')
+      if (loadKeys.length) refresh(loadKeys)
     },
     (data) => {
       const message = `${data.toolName}: ${data.query?.slice(0, 40)}`
@@ -428,7 +468,7 @@ function DashboardInner() {
               severity="warning"
               sx={{ mb: 2 }}
               action={
-                <Button color="inherit" size="small" onClick={() => { setLoadErrors([]); loadAll() }}>
+                <Button color="inherit" size="small" onClick={() => loadAll()}>
                   Retry
                 </Button>
               }
@@ -478,6 +518,11 @@ function DashboardInner() {
                   onRefresh={() => load(['indexHealth', 'health', 'projects', 'settings'])}
                 />
               )}
+              {indexHealth && (
+                <Box sx={{ mt: 2 }}>
+                  <CorpusChart data={indexHealth} />
+                </Box>
+              )}
             </ErrorBoundary>
           )}
           {tab === 'memory' && (() => {
@@ -508,14 +553,13 @@ function DashboardInner() {
               </ErrorBoundary>
             )
           })()}
-          {tab === 'activity' && (
-            <ErrorBoundary label="Activity" onRetry={() => load(['timeseries'])}>
-              <ActivityTab data={timeseries} interval={timeseriesInterval} onIntervalChange={setTimeseriesInterval} />
-            </ErrorBoundary>
-          )}
           {tab === 'analytics' && (
-            <ErrorBoundary label="Analytics" onRetry={() => load(['tools', 'symbolKinds', 'languageStats', 'topImports'])}>
-              <AnalyticsTab tools={tools} symbols={symbols} languages={languages} imports={imports} projectPath={pid} />
+            <ErrorBoundary label="Analytics">
+              <AnalyticsTab projectId={pid} />
+              <Box sx={{ mt: 3 }}>
+                <DragonflyEngineAnalytics projectPath={pid} />
+                <CodebaseOptimizerPanel projectPath={pid} />
+              </Box>
             </ErrorBoundary>
           )}
           {tab === 'recent' && (

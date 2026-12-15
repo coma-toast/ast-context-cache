@@ -295,6 +295,7 @@ func withLinkedProjects(out map[string]interface{}, projectPath string) map[stri
 func indexStatusResult(projectPath string) map[string]interface{} {
 	stats, err := indexer.GetIndexStats(projectPath)
 	out := withResourceHealth(stats, err, projectPath)
+	addRetentionStatus(out, projectPath)
 	if jobs := indexJobsForProject(projectPath); len(jobs) > 0 {
 		out["index_jobs"] = jobs
 		for _, j := range jobs {

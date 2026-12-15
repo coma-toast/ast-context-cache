@@ -224,22 +224,23 @@ type ScratchpadDigest struct {
 
 // OpenResponse is the compact open digest (OP-3).
 type OpenResponse struct {
-	Handoff    HandoffRef        `json:"handoff"`
-	SessionID  SessionID         `json:"session_id"`
-	TreeID     TreeID            `json:"tree_id"`
-	Mode       Mode              `json:"mode"`
-	Resumed    bool              `json:"resumed,omitempty"`
-	Label      string            `json:"label,omitempty"`
-	Brief      string            `json:"brief"`
-	Pointers   []PointerDigest   `json:"pointers,omitempty"`
-	Notes      []ItemDigest      `json:"notes,omitempty"`
-	Memory     []ItemDigest      `json:"memory,omitempty"`
-	Pinned     []PinnedDigest    `json:"pinned,omitempty"`
-	Trail      []TrailDigest     `json:"trail,omitempty"`
-	Scratchpad *ScratchpadDigest `json:"scratchpad,omitempty"`
-	TokensUsed int               `json:"tokens_used"`
-	Truncated  bool              `json:"truncated,omitempty"`
-	Next       *PageCursor       `json:"next,omitempty"`
+	Handoff     HandoffRef        `json:"handoff"`
+	SessionID   SessionID         `json:"session_id"`
+	TreeID      TreeID            `json:"tree_id"`
+	Mode        Mode              `json:"mode"`
+	Resumed     bool              `json:"resumed,omitempty"`
+	Label       string            `json:"label,omitempty"`
+	Brief       string            `json:"brief"`
+	Pointers    []PointerDigest   `json:"pointers,omitempty"`
+	Notes       []ItemDigest      `json:"notes,omitempty"`
+	Memory      []ItemDigest      `json:"memory,omitempty"`
+	Pinned      []PinnedDigest    `json:"pinned,omitempty"`
+	Trail       []TrailDigest     `json:"trail,omitempty"`
+	Scratchpad  *ScratchpadDigest `json:"scratchpad,omitempty"`
+	TokensUsed  int               `json:"tokens_used"`
+	Truncated   bool              `json:"truncated,omitempty"`
+	Next        *PageCursor       `json:"next,omitempty"`
+	CodecLegend string            `json:"codec_legend,omitempty"`
 	// TokensAvailable and TokensDelivered are the child's running OB-2 totals after this call:
 	// the snapshot content it could pull, and what open and expand delivered. The MCP layer
 	// logs the difference as handoff tokens saved; they are not sent to the agent.

@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"sync/atomic"
 
 	"github.com/coma-toast/ast-context-cache/internal/errs"
@@ -13,6 +14,11 @@ var (
 )
 
 var indexReadGate atomic.Bool
+
+// IsIndexQuiesced reports whether err is the index refusing work because it is
+// quiesced for maintenance (a WAL checkpoint or a VACUUM). Nothing was written,
+// so the caller may wait and try again.
+func IsIndexQuiesced(err error) bool { return errors.Is(err, errIndexQuiesced) }
 
 // IndexReadQuiesced reports whether index.db reads are blocked for WAL TRUNCATE.
 func IndexReadQuiesced() bool {

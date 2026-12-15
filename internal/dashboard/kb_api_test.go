@@ -344,6 +344,38 @@ func TestContextNotesEndpointsAndHandoffActive(t *testing.T) {
 	require.Len(t, listResp.Items, 1)
 	assert.Equal(t, stored.Ref, listResp.Items[0].Ref)
 
+	// Cleanup views: orphans the purge may delete (never fetched, not tree-owned), sort, stale.
+	big, err := contextnotes.Store("sess-cn", strings.Repeat("large note body ", 400), "big-note", "/repo/sauger", "", "", nil, nil)
+	require.NoError(t, err)
+	_, err = db.ContextDB.Exec(`UPDATE context_notes SET created_at = datetime('now', '-45 days') WHERE ref = ?`, big.Ref)
+	require.NoError(t, err)
+	code, _, raw = serveKB(t, h, http.MethodGet, "/api/dashboard/context-notes?filter=orphans", "", "")
+	require.Equal(t, http.StatusOK, code, string(raw))
+	require.NoError(t, json.Unmarshal(raw, &listResp))
+	require.Len(t, listResp.Items, 2, "both handoff results are left out: a purge never deletes them")
+	assert.ElementsMatch(t, []string{stored.Ref, big.Ref}, []string{listResp.Items[0].Ref, listResp.Items[1].Ref})
+	code, _, raw = serveKB(t, h, http.MethodGet, "/api/dashboard/context-notes?sort=largest", "", "")
+	require.Equal(t, http.StatusOK, code, string(raw))
+	require.NoError(t, json.Unmarshal(raw, &listResp))
+	assert.Equal(t, big.Ref, listResp.Items[0].Ref)
+	code, _, raw = serveKB(t, h, http.MethodGet, "/api/dashboard/context-notes?sort=oldest", "", "")
+	require.Equal(t, http.StatusOK, code, string(raw))
+	require.NoError(t, json.Unmarshal(raw, &listResp))
+	assert.Equal(t, big.Ref, listResp.Items[0].Ref)
+	code, _, raw = serveKB(t, h, http.MethodGet, "/api/dashboard/context-notes?filter=stale", "", "")
+	require.Equal(t, http.StatusOK, code, string(raw))
+	require.NoError(t, json.Unmarshal(raw, &listResp))
+	require.Len(t, listResp.Items, 1)
+	assert.Equal(t, big.Ref, listResp.Items[0].Ref)
+	code, _, raw = serveKB(t, h, http.MethodGet, "/api/dashboard/context-notes?filter=stale&stale_days=60", "", "")
+	require.Equal(t, http.StatusOK, code, string(raw))
+	require.NoError(t, json.Unmarshal(raw, &listResp))
+	assert.Empty(t, listResp.Items)
+	for _, bad := range []string{"filter=nope", "sort=nope", "filter=stale&stale_days=0"} {
+		code, _, _ = serveKB(t, h, http.MethodGet, "/api/dashboard/context-notes?"+bad, "", "")
+		assert.Equal(t, http.StatusBadRequest, code, bad)
+	}
+
 	// Detail with revisions & without bumping access_count.
 	code, _, raw = serveKB(t, h, http.MethodGet, "/api/dashboard/context-notes/detail?ref="+stored.Ref, "", "")
 	require.Equal(t, http.StatusOK, code, string(raw))

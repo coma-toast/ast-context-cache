@@ -3,8 +3,9 @@ import { useState } from 'react'
 import type { IndexHealth } from '../api/types'
 import { api, formatNum } from '../api/client'
 import { useToast } from '../context/ToastContext'
+import { auxCatchupStatus } from '../lib/auxEmbedder'
 import { chartColors } from '../lib/chartColors'
-import { pendingRingCap, throughputPct } from '../lib/embedGauges'
+import { PENDING_TOOLTIP, pendingRingCap, QUEUED_TOOLTIP, throughputPct } from '../lib/embedGauges'
 import {
   driveDisconnectedDetail,
   formatAutoRecoverAgo,
@@ -25,6 +26,7 @@ export function EmbeddingsPanel({ data, onRefresh }: { data: IndexHealth; onRefr
   const queueCap = (data.EmbedHighCap ?? 128) + (data.EmbedLowCap ?? 2048)
   const pendingCap = pendingRingCap(data.EmbedPending, data.EmbedPendingPeak)
   const embedState = data.EmbedderState || 'unknown'
+  const catchup = auxCatchupStatus(data)
   const embedOk = embedState === 'healthy' || embedState === 'ready' || embedState === 'ok'
   const stateColor =
     embedState === 'error' ? 'error' : embedOk ? 'success' : embedState === 'degraded' ? 'warning' : 'default'
@@ -91,8 +93,8 @@ export function EmbeddingsPanel({ data, onRefresh }: { data: IndexHealth; onRefr
 
         <Box sx={{ display: 'flex', gap: 2, flexWrap: { xs: 'wrap', sm: 'nowrap' }, mb: 2 }}>
           <Stack direction="row" spacing={1}>
-            <RingGauge value={data.EmbedQueued} max={queueCap} caption="queued" />
-            <RingGauge value={data.EmbedPending} max={pendingCap} caption="pending" />
+            <RingGauge value={data.EmbedQueued} max={queueCap} caption="queued" tooltip={QUEUED_TOOLTIP} />
+            <RingGauge value={data.EmbedPending} max={pendingCap} caption="pending" tooltip={PENDING_TOOLTIP} />
           </Stack>
           <Box sx={{ flex: 1, minWidth: 160 }}>
             <ChannelBar label="Priority" used={data.EmbedHighQueued ?? 0} cap={data.EmbedHighCap ?? 128} color={chartColors.priority} />
@@ -116,6 +118,21 @@ export function EmbeddingsPanel({ data, onRefresh }: { data: IndexHealth; onRefr
               walTitle={walTitle}
               onChange={onRefresh}
             />
+            {catchup && (
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mt: 1.5 }}>
+                <Typography variant="caption" color="text.secondary">
+                  Catch-up
+                </Typography>
+                <Chip
+                  size="small"
+                  variant={catchup.runningLocally ? 'filled' : 'outlined'}
+                  color={catchup.tone === 'warning' ? 'warning' : catchup.tone === 'info' ? 'info' : 'default'}
+                  label={catchup.label}
+                  title={catchup.detail}
+                  data-testid="aux-catchup-status"
+                />
+              </Box>
+            )}
             {data.EmbedAuxEnabled && (
               <>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 1.5, mb: 0.5 }}>

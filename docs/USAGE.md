@@ -22,7 +22,7 @@ Tool list must match `internal/mcp/tools.go` / `tools/list`. See [AGENTS.md — 
 | `diff_impact` | Blast radius of a branch or a GitHub PR (`pr`) |
 | `check_symbol_exists` | Whether a name is declared anywhere, and where |
 | `check_deletion_safety` | Removed symbols still referenced elsewhere vs safe to delete |
-| `index_status` | Check if a project is indexed |
+| `index_status` | Check if a project is indexed; shows its retention, last activity and days until dormant |
 | `search_docs` | Search cached library/framework documentation |
 | `list_doc_sources` | List tracked documentation sources (read-only) |
 | `retrieve` | RAG-style retrieval: hybrid search + reranking + context assembly; optional `include_memory` |
@@ -40,6 +40,7 @@ Tool list must match `internal/mcp/tools.go` / `tools/list`. See [AGENTS.md — 
 |------|---------|
 | `index_files` | Index source files for searching |
 | `cache_summary` | Cache your summaries for future queries |
+| `set_project_retention` | Set a project's or space folder's retention (days, `never`, `default`) — [spaces-indexing.md](spaces-indexing.md#dormant-projects-and-retention) |
 | `store_context` | Offload bulky notes → `ctx_*` (optional `kind=kv_repair`, `extract_memory`) |
 | `edit_context` | Edit a note in place, keeping its `ctx_*` ref (`append`/`replace`/`delete`/`rewrite`/`revert`); reports `tokens_reclaimed`. Prefer it over flush + re-store, and avoid compaction to make room — [`docs/context-edit.md`](context-edit.md) |
 | `define_context_fn` / `apply_context_fn` | Define and re-invoke a named reusable transform over notes — [`docs/context-fn.md`](context-fn.md), off by default |

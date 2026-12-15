@@ -87,6 +87,8 @@ func TestProjectDataLeavesNoNoteOrMemoryVectorsWhenQuiescedMidPurge(t *testing.T
 func TestProjectDataFailsWhenQuiescedAndSweepRetries(t *testing.T) {
 	home := dbtest.Init(t)
 	t.Cleanup(func() { db.SetIndexReadGateForTest(false) })
+	// A removal waits for maintenance to end before it gives up; keep that short.
+	shortMaintenanceWait(t)
 
 	gone := filepath.Join(home, "git", "gone")
 	if err := os.MkdirAll(gone, 0o755); err != nil {
@@ -120,10 +122,13 @@ func TestProjectDataFailsWhenQuiescedAndSweepRetries(t *testing.T) {
 	if purged := SweepDeletedProjectsNow(); !slices.Contains(purged, gone) {
 		t.Fatalf("sweep purged %v, want it to retry %s", purged, gone)
 	}
-	if n := refVectorRows(t, gone); n != 0 {
-		t.Fatalf("after sweep: %d note/memory vector rows left", n)
+	// The sweep is index-only: the code index goes, while the notes, the memory
+	// and the vectors that make them searchable stay.
+	assertIndexDropped(t, gone)
+	assertRememberedKept(t, gone)
+	if n := refVectorRows(t, gone); n != 2 {
+		t.Fatalf("after sweep: note/memory vector rows=%d want 2 (kept with their notes)", n)
 	}
-	assertPurged(t, gone)
 }
 
 // seedRefVectors stores vectors for the note and memory seedProject creates,

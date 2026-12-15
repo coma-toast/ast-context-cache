@@ -3,6 +3,7 @@ import {
   Card,
   CardContent,
   IconButton,
+  MenuItem,
   Pagination,
   Stack,
   TextField,
@@ -15,20 +16,48 @@ import EditIcon from '@mui/icons-material/Edit'
 import PauseIcon from '@mui/icons-material/Pause'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import PlaylistPlayIcon from '@mui/icons-material/PlaylistPlay'
+import PushPinIcon from '@mui/icons-material/PushPin'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import type { WatcherInfo } from '../api/types'
 import { useToast } from '../context/ToastContext'
+import { refreshRemovals, useActiveRemoval } from '../hooks/useRemovals'
 import { chartColors } from '../lib/chartColors'
-import { ConfirmDeleteButton } from './ConfirmDeleteButton'
-import { flattenSpaceWatchers, groupWatchers } from '../lib/watcherGroups'
+import { ConfirmDeleteButton, FULL_DELETE_CONFIRM, FULL_DELETE_LABEL } from './ConfirmDeleteButton'
+import { ProjectRemovalStatus } from './RemovalsSection'
+import { getScopedItem, setScopedItem } from '../lib/scopedStorage'
+import { flattenSpaceWatchers, groupWatchers, isWatcherOrder, WATCHER_ORDERS, type WatcherOrder } from '../lib/watcherGroups'
 
 const PAGE_SIZE = 8
 
+/** Remembers a list's order per instance. */
+function useWatcherOrder(list: 'projects' | 'spaces'): [WatcherOrder, (o: WatcherOrder) => void] {
+  const key = `ast-watchers-order-${list}`
+  const [order, setOrder] = useState<WatcherOrder>(() => {
+    try {
+      const saved = getScopedItem(key)
+      return isWatcherOrder(saved) ? saved : 'name'
+    } catch {
+      return 'name'
+    }
+  })
+  const set = (o: WatcherOrder) => {
+    setOrder(o)
+    try {
+      setScopedItem(key, o)
+    } catch {
+      // storage unavailable: the order lasts for this visit
+    }
+  }
+  return [order, set]
+}
+
 export function WatchersPanel({ watchers, onRefresh }: { watchers: WatcherInfo[]; onRefresh?: () => void }) {
   const active = watchers.filter((w) => w.Active).length
-  const { local, spaces } = groupWatchers(watchers)
+  const [localOrder, setLocalOrder] = useWatcherOrder('projects')
+  const [spaceOrder, setSpaceOrder] = useWatcherOrder('spaces')
+  const { local, spaces } = groupWatchers(watchers, { local: localOrder, spaces: spaceOrder })
   const spaceFlat = flattenSpaceWatchers(spaces)
   const showSpaces = spaceFlat.length > 0
 
@@ -51,8 +80,10 @@ export function WatchersPanel({ watchers, onRefresh }: { watchers: WatcherInfo[]
               alignItems: 'start',
             }}
           >
-            <WatcherSubCard title="Projects" items={local} onRefresh={onRefresh} />
-            {showSpaces && <WatcherSubCard title="Spaces" entries={spaceFlat} onRefresh={onRefresh} reconcilable />}
+            <WatcherSubCard title="Projects" items={local} onRefresh={onRefresh} order={localOrder} onOrderChange={setLocalOrder} />
+            {showSpaces && (
+              <WatcherSubCard title="Spaces" entries={spaceFlat} onRefresh={onRefresh} reconcilable order={spaceOrder} onOrderChange={setSpaceOrder} />
+            )}
           </Box>
         )}
       </CardContent>
@@ -66,7 +97,12 @@ function WatcherSubCard({
   entries,
   onRefresh,
   reconcilable,
+  order,
+  onOrderChange,
 }: {
+  /** Order below the pinned and active rows, which always come first. */
+  order: WatcherOrder
+  onOrderChange: (order: WatcherOrder) => void
   title: string
   items?: WatcherInfo[]
   entries?: { watcher: WatcherInfo; groupKey: string; groupLabel: string }[]
@@ -82,7 +118,7 @@ function WatcherSubCard({
     try {
       const result = await api.reconcileSpaces()
       const n = result.purged?.length ?? 0
-      showToast(n > 0 ? `Reconciled: removed ${n} project(s) no longer on disk` : 'Reconciled: nothing to remove', 'success')
+      showToast(n > 0 ? `Reconciled: dropped the index of ${n} project(s) whose folder is gone; their notes and memory are kept` : 'Reconciled: nothing to drop', 'success')
       onRefresh?.()
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Reconcile failed', 'error')
@@ -118,7 +154,7 @@ function WatcherSubCard({
               {title}
             </Typography>
             {reconcilable && (
-              <Tooltip title="Reconcile with disk: spaces are ephemeral, so any indexed project no longer on disk is removed immediately, no confirmation">
+              <Tooltip title="Reconcile with disk: drops the index of space projects whose folder is gone, with no confirmation. Their notes and memory are kept.">
                 <span>
                   <IconButton size="small" aria-label="Refresh spaces" disabled={reconciling} onClick={() => void reconcile()}>
                     <RefreshIcon fontSize="inherit" />
@@ -127,9 +163,28 @@ function WatcherSubCard({
               </Tooltip>
             )}
           </Stack>
-          <Typography variant="caption" color="text.secondary">
-            {range}
-          </Typography>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Tooltip title="Pinned and active always come first; this orders the rest" placement="top">
+              <TextField
+                select
+                size="small"
+                variant="standard"
+                value={order}
+                onChange={(e) => onOrderChange(e.target.value as WatcherOrder)}
+                slotProps={{ htmlInput: { 'aria-label': `Order ${title.toLowerCase()} by` }, input: { disableUnderline: true, sx: { fontSize: 12, color: 'text.secondary' } } }}
+                data-testid={`watcher-order-${title.toLowerCase()}`}
+              >
+                {WATCHER_ORDERS.map((o) => (
+                  <MenuItem key={o.value} value={o.value} dense>
+                    {o.label}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Tooltip>
+            <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+              {range}
+            </Typography>
+          </Stack>
         </Stack>
         {rows.length === 0 ? (
           <Typography variant="body2" color="text.secondary">
@@ -220,6 +275,8 @@ function WatcherRow({ watcher, onRefresh }: { watcher: WatcherInfo; onRefresh?: 
     if (!editing) setDraft(watcher.Label || watcher.Name || '')
   }, [watcher.Label, watcher.Name, editing])
 
+  const removing = useActiveRemoval(watcher.ProjectPath) != null
+
   const run = async (action: string, fn: () => Promise<unknown>, okMsg: string) => {
     if (busy) return
     setBusy(action)
@@ -297,10 +354,16 @@ function WatcherRow({ watcher, onRefresh }: { watcher: WatcherInfo; onRefresh?: 
           bgcolor: watcher.Active ? chartColors.green : chartColors.track,
         }}
       />
+      {watcher.Pinned && (
+        <Tooltip title="Pinned">
+          <PushPinIcon aria-label="Pinned" sx={{ fontSize: 13, color: 'text.secondary', flexShrink: 0 }} />
+        </Tooltip>
+      )}
       <Typography variant="body2" sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {label}
         {watcher.LinkedCount > 0 ? ` · ${watcher.LinkedCount} linked` : ''}
       </Typography>
+      <ProjectRemovalStatus path={watcher.ProjectPath} compact />
       <Stack className="watcher-actions" direction="row" spacing={0} sx={{ opacity: { xs: 1, md: 0.35 }, transition: 'opacity 0.15s', flexShrink: 0 }}>
         <Tooltip title="Edit display name">
           <span>
@@ -358,9 +421,20 @@ function WatcherRow({ watcher, onRefresh }: { watcher: WatcherInfo; onRefresh?: 
         )}
         <ConfirmDeleteButton
           label={label}
-          tooltip="Delete watcher and project index data"
-          disabled={busy != null}
-          onConfirm={() => void run('delete', () => api.deleteWatcher(watcher.ProjectPath), `Deleted ${label}`)}
+          tooltip={FULL_DELETE_LABEL}
+          confirmHint={FULL_DELETE_CONFIRM}
+          disabled={busy != null || removing}
+          onConfirm={() =>
+            void run(
+              'delete',
+              async () => {
+                // The delete runs in the background; the row shows its progress until it is gone.
+                await api.deleteWatcher(watcher.ProjectPath)
+                await refreshRemovals()
+              },
+              `Delete of ${label} started`,
+            )
+          }
         />
       </Stack>
     </Box>

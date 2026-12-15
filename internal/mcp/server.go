@@ -280,10 +280,18 @@ func handleToolCall(w http.ResponseWriter, rpcReq JSONRPCRequest) {
 		}
 	}
 
-	if projectPath != "" {
-		watcher.EnsureWatcher(projectPath)
-	}
 	sid := sessionArg(toolArgs)
+	decodeCodecArgs(sid, projectPath, toolArgs)
+	if toolArgs != nil {
+		if pp, ok := toolArgs["project_path"].(string); ok && pp != "" && pp != projectPath {
+			if abs, err := filepath.Abs(pp); err == nil {
+				projectPath = watcher.NormalizeProjectPath(abs)
+			}
+		}
+	}
+
+	// Records the call as activity, ensures the watcher, and wakes a dormant project.
+	wakeNotice := touchProject(toolName, projectPath)
 	touchHandoffSession(sid)
 
 	var result interface{}
@@ -332,6 +340,8 @@ func handleToolCall(w http.ResponseWriter, rpcReq JSONRPCRequest) {
 		result = json.RawMessage(handleOptimizeRepo(projectPath, scope, includeExported))
 	case "get_draft_context":
 		result = json.RawMessage(handleGetDraftContext(projectPath, sid))
+	case setRetentionTool:
+		result = handleSetProjectRetention(toolArgs, projectPath)
 	case "get_context_capsule":
 		query := ""
 		if q, ok := toolArgs["query"].(string); ok {
@@ -700,6 +710,9 @@ func handleToolCall(w http.ResponseWriter, rpcReq JSONRPCRequest) {
 	content := []map[string]interface{}{{"type": "text", "text": text}}
 	if notice := claimsGrantedNotice(sid); notice != "" {
 		content = append(content, map[string]interface{}{"type": "text", "text": notice})
+	}
+	if wakeNotice != "" {
+		content = append(content, map[string]interface{}{"type": "text", "text": wakeNotice})
 	}
 	writeToolResult(w, rpcReq.ID, content, isErr, meta)
 }

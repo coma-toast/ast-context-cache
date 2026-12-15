@@ -2,6 +2,9 @@ package dashboard
 
 import (
 	"context"
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -75,6 +78,24 @@ func refreshProjectsInBackground() {
 	}()
 }
 
+// isGoneProject reports whether a path is only a leftover: its folder is not on
+// disk and it has no index. Such a path used to stay in the project list for as
+// long as it had query history, which is every space that was ever used and then
+// deleted. Nothing is removed here: its notes, memory, handoffs and query history
+// stay in the databases under the same project_path, and if the folder comes back
+// it is listed again and the next tool call indexes it as usual.
+//
+// A missing folder that still has an index stays listed until the deleted-project
+// sweep drops that index, and the entry with an empty path (tool calls that named
+// no project) is not a folder and is left alone.
+func isGoneProject(projectPath string, symbols, files int) bool {
+	if projectPath == "" || symbols > 0 || files > 0 {
+		return false
+	}
+	_, err := os.Stat(projectPath)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
 func loadProjectsFresh() []components.Project {
 	if db.IndexDB == nil || db.DB == nil {
 		return nil
@@ -128,8 +149,11 @@ func loadProjectsFresh() []components.Project {
 		if projectmeta.IsExcluded(pp) {
 			continue
 		}
-		meta := projectmeta.Enrich(pp)
 		sc := symCounts[pp]
+		if isGoneProject(pp, sc.symbols, sc.files) {
+			continue
+		}
+		meta := projectmeta.Enrich(pp)
 		label := meta.Label
 		if label == "" {
 			label = filepath.Base(pp)

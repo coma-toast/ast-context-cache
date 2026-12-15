@@ -11,6 +11,8 @@ import (
 func PopulateEmbedSettings(settings map[string]string, data *components.SettingsData) {
 	data.EmbedBackend = settings["EMBED_BACKEND"]
 	data.EmbedModelDir = settings["MODEL_DIR"]
+	data.EmbedOnnxProvider = strings.ToLower(strings.TrimSpace(settings[embedder.ONNXProviderSetting]))
+	data.EmbedRemoteTimeout = strings.TrimSpace(settings[embedder.RemoteTimeoutSetting])
 	data.EmbedHTTPURL = settings["EMBED_HTTP_URL"]
 	data.EmbedHTTPBearer = settings["EMBED_HTTP_BEARER"]
 	data.EmbedOllamaHost = settings["OLLAMA_HOST"]

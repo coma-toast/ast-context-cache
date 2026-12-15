@@ -24,6 +24,7 @@ type openResult struct {
 	Handoff   string `json:"handoff"`
 	SessionID string `json:"session_id"`
 	Mode      string `json:"mode"`
+	Status    string `json:"status"`
 	Label     string `json:"label"`
 	Brief     string `json:"brief"`
 	Pointers  []struct {

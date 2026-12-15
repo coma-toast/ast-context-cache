@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/coma-toast/ast-context-cache/internal/codec"
 	ctxpkg "github.com/coma-toast/ast-context-cache/internal/context"
 	"github.com/coma-toast/ast-context-cache/internal/contextnotes"
 	"github.com/coma-toast/ast-context-cache/internal/dashboard"
@@ -38,6 +39,7 @@ import (
 	"github.com/coma-toast/ast-context-cache/internal/projectlinks"
 	"github.com/coma-toast/ast-context-cache/internal/projectmeta"
 	"github.com/coma-toast/ast-context-cache/internal/purge"
+	"github.com/coma-toast/ast-context-cache/internal/retention"
 	"github.com/coma-toast/ast-context-cache/internal/search"
 	"github.com/coma-toast/ast-context-cache/internal/startup"
 	"github.com/coma-toast/ast-context-cache/internal/sys"
@@ -231,6 +233,7 @@ func main() {
 		mcpMux.HandleFunc("/health", handleMCPHealth)
 		mcpMux.HandleFunc("/embed", handleEmbedHTTP)
 		mcpMux.HandleFunc("/embed/health", handleEmbedHealthHTTP)
+		codec.RegisterHTTP(mcpMux, func() bool { return flags.Enabled(flags.KeySymbolCodec) })
 		mcpMux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/mcp") {
 				return
@@ -377,6 +380,7 @@ func flushWriteBuffers(timeout time.Duration) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		db.FlushProjectActivity()
 		db.FlushWriteBuffers()
 	}()
 	select {
@@ -567,9 +571,35 @@ func buildHealthPayload() map[string]interface{} {
 		"abnormal_previous_run": embedqueue.AbnormalPreviousRun(),
 		// search_nudge lets "ast-mcp hook search-nudge" and the OpenCode plugin read the flag cheaply.
 		"search_nudge": flags.Enabled(flags.KeySearchNudge),
+		// symbol_codec lets host hooks inspect whether symbol-space compression is active.
+		"symbol_codec": flags.Enabled(flags.KeySymbolCodec),
 	}
 	addORTHealth(payload, embedder.ONNXRuntimeStatus(), embedder.AuxBackend())
+	payload["aux"] = auxHealth()
 	return payload
+}
+
+// auxHealth reports where catch-up embedding runs and what it is doing, so "is anything
+// embedding on this machine?" is answerable from /health alone.
+func auxHealth() map[string]interface{} {
+	st := embedder.CurrentAuxStatus()
+	snap := embedqueue.Snapshot()
+	return map[string]interface{}{
+		"backend":          st.Backend,
+		"model":            st.Model,
+		"local":            st.Local,
+		"shares_primary":   st.SharesPrimary,
+		"provider":         st.Provider,
+		"provider_setting": st.ProviderSet,
+		"device":           st.Device,
+		"loaded":           st.Loaded,
+		"loading":          st.Loading,
+		"loaded_provider":  st.LoadedProvider,
+		"workers":          embedqueue.AuxWorkerTarget(),
+		"workers_live":     embedqueue.AuxWorkerLive(),
+		"active":           snap.InFlightAux,
+		"running_locally":  st.Local && snap.InFlightAux > 0,
+	}
 }
 
 // addORTHealth adds the ONNX Runtime and aux embedder availability to a health payload.
@@ -680,9 +710,17 @@ func startBackgroundServices(ctx context.Context) {
 		watcher.RegisterKnownProject(pp)
 		seen[pp] = true
 	}
-	for pp := range seen {
-		maybeStartPinnedWatcher(pp)
-	}
+	go runEvery(ctx, time.Minute, func() { db.FlushProjectActivity() })
+	go runEvery(ctx, retention.SweepInterval, retention.RunScheduled)
+	// The startup dormancy sweep runs before pinned watchers start, so a pinned
+	// project that is past its retention is judged before its watcher is warm.
+	// It runs off the startup path: dropping many indexes can take minutes.
+	go func() {
+		retention.RunScheduled()
+		for pp := range seen {
+			maybeStartPinnedWatcher(pp)
+		}
+	}()
 }
 
 // runEvery calls fn every interval until ctx is cancelled.
@@ -702,6 +740,10 @@ func runEvery(ctx context.Context, interval time.Duration, fn func()) {
 func maybeStartPinnedWatcher(projectPath string) {
 	projectPath = watcher.NormalizeProjectPath(projectPath)
 	if projectPath == "" || !db.IsPinnedProject(projectPath) {
+		return
+	}
+	// A dormant project stays dormant across restarts; only use wakes it.
+	if db.IsProjectDormant(projectPath) {
 		return
 	}
 	if info, err := os.Stat(projectPath); err != nil || !info.IsDir() {

@@ -16,12 +16,14 @@ import (
 // ordered, after adding ORDER BY/LIMIT.
 func TestHandleProjectsOrdersByActivity(t *testing.T) {
 	dbtest.Init(t)
+	// The folders exist: a path with no folder and no index is not listed.
+	quiet, busy := t.TempDir(), t.TempDir()
 
-	if _, err := db.DB.Exec(`INSERT INTO queries (tool_name, project_path, timestamp) VALUES ('t', '/proj/quiet', datetime('now'))`); err != nil {
+	if _, err := db.DB.Exec(`INSERT INTO queries (tool_name, project_path, timestamp) VALUES ('t', ?, datetime('now'))`, quiet); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 3; i++ {
-		if _, err := db.DB.Exec(`INSERT INTO queries (tool_name, project_path, timestamp) VALUES ('t', '/proj/busy', datetime('now'))`); err != nil {
+		if _, err := db.DB.Exec(`INSERT INTO queries (tool_name, project_path, timestamp) VALUES ('t', ?, datetime('now'))`, busy); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -37,7 +39,7 @@ func TestHandleProjectsOrdersByActivity(t *testing.T) {
 	if len(out) != 2 {
 		t.Fatalf("got %d projects, want 2: %+v", len(out), out)
 	}
-	if out[0]["path"] != "/proj/busy" {
+	if out[0]["path"] != busy {
 		t.Fatalf("expected busiest project first, got %+v", out[0])
 	}
 }

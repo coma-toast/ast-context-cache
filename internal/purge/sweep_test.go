@@ -159,7 +159,8 @@ func TestSweepDeletedProjectsNowPurgesImmediately(t *testing.T) {
 		t.Fatalf("purged=%v want all %d repos of the deleted space", purged, len(repos))
 	}
 	for _, p := range repos {
-		assertPurged(t, p)
+		assertIndexDropped(t, p)
+		assertRememberedKept(t, p)
 	}
 	// The surviving space is untouched.
 	if symbolCount(t, kept) == 0 {
@@ -201,7 +202,8 @@ func TestSweepDeletedSpaceProjectsNowIsScopedToSpaces(t *testing.T) {
 	if len(purged) != 1 || purged[0] != spaceRepo {
 		t.Fatalf("purged=%v want only [%s]", purged, spaceRepo)
 	}
-	assertPurged(t, spaceRepo)
+	assertIndexDropped(t, spaceRepo)
+	assertRememberedKept(t, spaceRepo)
 	// The non-space project is untouched: still indexed despite being gone
 	// from disk, since this sweep must not act outside the spaces root.
 	if symbolCount(t, nonSpaceRepo) == 0 {
@@ -253,7 +255,7 @@ func seedProject(t *testing.T, projectPath string) {
 		"mem-"+projectPath, projectPath)
 	db.ContextDB.Exec(`INSERT INTO context_notes (ref, session_id, project_path, label, content, content_hash) VALUES (?, 'sess', ?, 'l', 'c', 'h')`,
 		"note-"+projectPath, projectPath)
-	db.DB.Exec(`INSERT INTO queries (tool_name, project_path) VALUES ('get_file_context', ?)`, projectPath)
+	db.DB.Exec(`INSERT INTO queries (timestamp, tool_name, project_path) VALUES ('2026-11-01T10:00:00Z', 'get_file_context', ?)`, projectPath)
 	db.DB.Exec(`INSERT INTO sessions (session_id, file_path, symbol_name, start_line) VALUES ('sess', ?, 'X', 1)`, file)
 }
 
@@ -262,6 +264,39 @@ func symbolCount(t *testing.T, projectPath string) int {
 	var n int
 	db.IndexDB.QueryRow(`SELECT COUNT(*) FROM symbols WHERE project_path = ?`, projectPath).Scan(&n)
 	return n
+}
+
+// assertIndexDropped checks that nothing rebuildable is left for the project.
+func assertIndexDropped(t *testing.T, projectPath string) {
+	t.Helper()
+	for _, table := range []string{"symbols", "edges", "indexed_files", "summaries", "vectors", "embed_pending"} {
+		var n int
+		db.IndexDB.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE project_path = ?`, projectPath).Scan(&n)
+		if n != 0 {
+			t.Fatalf("%s: %s rows=%d want 0", projectPath, table, n)
+		}
+	}
+}
+
+// assertRememberedKept checks that what an agent saved under the project, and
+// its usage history, survived an index-only removal.
+func assertRememberedKept(t *testing.T, projectPath string) {
+	t.Helper()
+	for name, q := range map[string]string{
+		"structured_memory": `SELECT COUNT(*) FROM structured_memory WHERE project_path = ?`,
+		"context_notes":     `SELECT COUNT(*) FROM context_notes WHERE project_path = ?`,
+	} {
+		var n int
+		db.ContextDB.QueryRow(q, projectPath).Scan(&n)
+		if n != 1 {
+			t.Fatalf("%s: %s rows=%d want 1 (kept)", projectPath, name, n)
+		}
+	}
+	var queries int
+	db.DB.QueryRow(`SELECT COUNT(*) FROM queries WHERE project_path = ?`, projectPath).Scan(&queries)
+	if queries != 1 {
+		t.Fatalf("%s: queries rows=%d want 1 (usage history kept)", projectPath, queries)
+	}
 }
 
 func assertPurged(t *testing.T, projectPath string) {

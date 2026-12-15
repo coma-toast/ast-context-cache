@@ -4,12 +4,18 @@ import type { HandoffChildView, HandoffTreeView, HandoffView } from '../api/type
 
 import {
   buildHandoffNodes,
+  childCount,
   claimsLabel,
+  DEFAULT_TREE_SORT,
+  filterTrees,
   formatAge,
   formatRepeatRate,
   parseHandoffTime,
+  sessionLabel,
   sortTrees,
+  sortTreesBy,
   statusCounts,
+  treeName,
 } from './handoffTree'
 
 const child = (session_id: string, overrides: Partial<HandoffChildView> = {}): HandoffChildView => ({
@@ -181,5 +187,52 @@ describe('formatters', () => {
     ['bad', ''],
   ])('formatAge(%s) -> %j', (at, want) => {
     expect(formatAge(at, Date.UTC(2026, 9, 5, 12, 0, 0))).toBe(want)
+  })
+})
+
+describe('tree table helpers', () => {
+  const audit = tree('hft_a', [handoff('hof_1', [child('hof_1.c1', { label: 'count requests' }), child('hof_1.c2')], { label: 'Audit polling', created_at: '2026-10-05 09:00:00' }), handoff('hof_2', [child('hof_2.c1')], { label: 'Later handoff', created_at: '2026-10-05 09:30:00' })], {
+    root_session_id: 'JD-1473',
+    project_path: '/Users/demo/git/ast-context-cache',
+    tokens_saved: 400,
+    last_access_at: '2026-10-05 12:00:00',
+  })
+  const unnamed = tree('hft_b', [handoff('hof_3', [])], { root_session_id: '7ce2c8e5-96a6', tokens_saved: 900, last_access_at: '2026-10-05 11:00:00' })
+  const expired = tree('hft_c', [handoff('hof_4', [child('hof_4.c1')], { label: 'Zed work' })], { expired: true, tokens_saved: 50, last_access_at: '2026-10-05 13:00:00' })
+
+  it('names a tree after its first root handoff, or its session when unlabelled', () => {
+    expect(treeName(audit)).toBe('Audit polling')
+    expect(treeName(unnamed)).toBe('7ce2c8e5-96a6')
+  })
+
+  it('counts children across handoffs', () => {
+    expect(childCount(audit)).toBe(3)
+  })
+
+  it('sorts by last activity with expired trees last by default', () => {
+    expect(sortTreesBy([expired, unnamed, audit], DEFAULT_TREE_SORT).map((t) => t.tree_id)).toEqual(['hft_a', 'hft_b', 'hft_c'])
+  })
+
+  it('sorts by any column in either direction', () => {
+    expect(sortTreesBy([audit, unnamed, expired], { key: 'saved', direction: 'desc' }).map((t) => t.tree_id)).toEqual(['hft_b', 'hft_a', 'hft_c'])
+    expect(sortTreesBy([unnamed, expired, audit], { key: 'name', direction: 'asc' }).map((t) => t.tree_id)).toEqual(['hft_b', 'hft_a', 'hft_c'])
+    expect(sortTreesBy([audit, unnamed, expired], { key: 'children', direction: 'asc' }).map((t) => t.tree_id)).toEqual(['hft_b', 'hft_c', 'hft_a'])
+  })
+
+  it('filters by name, project, session id or a child label', () => {
+    const all = [audit, unnamed, expired]
+    expect(filterTrees(all, '')).toBe(all)
+    expect(filterTrees(all, 'audit').map((t) => t.tree_id)).toEqual(['hft_a'])
+    expect(filterTrees(all, 'context-cache').map((t) => t.tree_id)).toEqual(['hft_a'])
+    expect(filterTrees(all, '7ce2').map((t) => t.tree_id)).toEqual(['hft_b'])
+    expect(filterTrees(all, 'count requests').map((t) => t.tree_id)).toEqual(['hft_a'])
+    expect(filterTrees(all, 'nothing-matches')).toEqual([])
+  })
+
+  it('labels sessions for people', () => {
+    expect(sessionLabel(audit, 'JD-1473')).toBe('parent session')
+    expect(sessionLabel(audit, 'hof_1.c1')).toBe('count requests')
+    expect(sessionLabel(audit, 'hof_1.c2')).toBe('Audit polling')
+    expect(sessionLabel(audit, 'stranger')).toBe('stranger')
   })
 })
