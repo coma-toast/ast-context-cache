@@ -2,6 +2,20 @@
 
 Upgrade notes for releases that change behavior. Releases from 4.0.8 on update in place from the dashboard (Settings → Updates); see [INSTALL.md](INSTALL.md#updating).
 
+## Upgrading across the Dragonfly rename (≤ v5.0.43 → v5.0.44+)
+
+When the repository moved from `coma-toast/ast-context-cache` to `coma-toast/dragonfly`, GitHub began returning a two-hop redirect on `https://github.com/coma-toast/ast-context-cache/releases/latest` (`301` to `coma-toast/dragonfly/releases/latest`, then `302` to `/releases/tag/<tag>`). Releases up through `v5.0.43` stop on the first redirect and fail **Settings → Updates** with `"GitHub releases did not point to a latest release"`.
+
+`v5.0.44` updates the built-in self-updater to point at `coma-toast/dragonfly` and follow multi-hop rename redirects. Bridge any existing `≤ v5.0.43` installation onto `v5.0.44+` once using either path below; future updates work from the dashboard again:
+
+1. **Updater script (no GitHub token needed):**
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/coma-toast/dragonfly/main/scripts/update.sh | bash -s -- --target /path/to/ast-mcp
+   ```
+   Pass `--restart` (and `--dashboard-url http://127.0.0.1:7830` if non-default) to call `/api/restart-now` automatically, or restart via your supervisor (`mcp-local restart ast-context-cache` or `systemctl restart ast-context-cache`).
+2. **Temporary `AST_GITHUB_TOKEN` bypass (uses dashboard UI/API as-is):**
+   Start the existing `≤ v5.0.43` server once with `AST_GITHUB_TOKEN` (or `GITHUB_TOKEN`) set in its environment. That routes update checks through the GitHub API client (which follows redirects), lets **Settings → Updates → Update → Restart now** pull `v5.0.44+`, and lets you remove the token afterward.
+
 ## Migrating to 5.0
 
 5.0 is the token-savings release: code tools answer in compact text, weak searches say so instead of padding the answer, and big results offload themselves. Each behavior change sits behind a feature flag that defaults on; turn one off in Settings → Features, or lock it with its `AST_FEATURE_*` variable (an env value wins over the dashboard), to get the 4.x behavior back.

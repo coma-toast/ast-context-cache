@@ -156,7 +156,7 @@ Around those:
 
 ### From a release
 
-Every merge to `main` publishes a [release](https://github.com/coma-toast/dragonfly/releases) for macOS (Apple Silicon) and Linux (arm64):
+Every merge to `main` publishes a [release](https://github.com/coma-toast/dragonfly/releases) for macOS (Apple Silicon) and Linux (amd64, arm64):
 
 ```bash
 tar -xzf ast-context-cache_<version>_darwin_arm64.tar.gz
@@ -290,6 +290,12 @@ The handoff tools are core even though they write, so delegation works at every 
 ## Upgrading
 
 Settings → **Updates** installs the latest release in place and keeps the previous binary as `ast-mcp.prev`; **Restart now** quiesces ast-mcp and switches over (on macOS by starting a new process and exiting once it is healthy; set `AST_RESTART_STRATEGY` to `exec`, `spawn` or `exit` to choose: [`docs/INSTALL.md`](docs/INSTALL.md#restarting)). From a source checkout, `git pull && make build`, then restart. Breaking changes and what to do about them, including the 3.0, 4.0 and 5.0 upgrades: [`docs/MIGRATING.md`](docs/MIGRATING.md).
+
+> **Upgrading an existing `≤ v5.0.43` install across the Dragonfly rename:** Builds prior to `v5.0.44` hit `"GitHub releases did not point to a latest release"` in **Settings → Updates** because the old `coma-toast/ast-context-cache` URL now adds a second redirect hop. Bridge once to `v5.0.44+` with [`scripts/update.sh`](scripts/update.sh) (or by temporarily setting `AST_GITHUB_TOKEN`); see [`docs/MIGRATING.md`](docs/MIGRATING.md#upgrading-across-the-dragonfly-rename--v5043--v5044):
+>
+> ```bash
+> curl -fsSL https://raw.githubusercontent.com/coma-toast/dragonfly/main/scripts/update.sh | bash -s -- --target /path/to/ast-mcp
+> ```
 
 ## Architecture
 
