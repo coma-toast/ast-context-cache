@@ -1,44 +1,41 @@
 import { useEffect, useState } from 'react'
-import { Card, CardContent, Chip, Stack, Typography } from '@mui/material'
+import { Button, Card, CardContent, Chip, Stack, Typography } from '@mui/material'
+import type { EngineOrderStat, EngineStatsResponse } from '../api/types'
 
-interface OrderStat {
-  entries?: number
-  hits?: number
-  acceptance_rate?: number
-  accept_rate?: number
-  avg_accepted_length?: number
-}
-
-interface EngineStatsResponse {
-  enabled: boolean
-  connected: boolean
-  mode?: string
-  totals?: {
-    entries?: number
-    total_entries?: number
-    hits?: number
-    accepted_tokens?: number
-    proposed_tokens?: number
-    saved_decode_steps?: number
-    hit_rate?: number
-    verify_hit_rate?: number
-    token_accept_rate?: number
-    avg_accepted_length?: number
-    by_order?: Record<string, OrderStat>
+function verdictChipProps(verdict?: string): { label: string; color: 'success' | 'warning' | 'info' | 'default' } {
+  switch (verdict) {
+    case 'helping':
+      return { label: 'Helping vs MTP', color: 'success' }
+    case 'overhead':
+      return { label: 'Overhead vs MTP', color: 'warning' }
+    case 'neutral':
+      return { label: 'Neutral vs MTP', color: 'info' }
+    case 'warming_up':
+      return { label: 'Warming up', color: 'default' }
+    default:
+      return { label: '', color: 'default' }
   }
-  repos?: Array<{
-    repo_id?: string
-    by_order?: Record<string, OrderStat>
-  }>
 }
 
-export function DragonflyEngineCard({ initialStats }: { initialStats?: EngineStatsResponse } = {}) {
+export function DragonflyEngineCard({
+  initialStats,
+  projectPath,
+  onOpenAnalytics,
+}: {
+  initialStats?: EngineStatsResponse
+  projectPath?: string
+  onOpenAnalytics?: () => void
+} = {}) {
   const [stats, setStats] = useState<EngineStatsResponse | null>(initialStats ?? null)
 
   useEffect(() => {
-    if (initialStats) return
+    if (initialStats) {
+      setStats(initialStats)
+      return
+    }
     let cancelled = false
-    fetch('/api/engine/stats')
+    const qs = projectPath ? `?project_path=${encodeURIComponent(projectPath)}` : ''
+    fetch(`/api/engine/stats${qs}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: EngineStatsResponse | null) => {
         if (!cancelled && data) setStats(data)
@@ -49,17 +46,24 @@ export function DragonflyEngineCard({ initialStats }: { initialStats?: EngineSta
     return () => {
       cancelled = true
     }
-  }, [initialStats])
+  }, [initialStats, projectPath])
 
   if (!stats || !stats.enabled) {
     return (
       <Card variant="outlined" sx={{ mb: 2 }}>
         <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-          <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="space-between">
-            <Typography variant="subtitle2" fontWeight={600}>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
               Dragonfly Engine
             </Typography>
-            <Chip size="small" label="Standalone" variant="outlined" />
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <Chip size="small" label="Standalone" variant="outlined" />
+              {onOpenAnalytics && (
+                <Button size="small" onClick={onOpenAnalytics}>
+                  Configure
+                </Button>
+              )}
+            </Stack>
           </Stack>
         </CardContent>
       </Card>
@@ -73,25 +77,48 @@ export function DragonflyEngineCard({ initialStats }: { initialStats?: EngineSta
   const tokenAcceptPct =
     stats.totals?.token_accept_rate != null ? Math.round(stats.totals.token_accept_rate * 100) : null
   const avgLen = stats.totals?.avg_accepted_length
-  const byOrder = stats.repos?.[0]?.by_order ?? stats.totals?.by_order ?? {}
+  const avgTps = stats.totals?.performance?.avg_tps
+  const avgTtft = stats.totals?.performance?.avg_ttft_s
+  const verdict = verdictChipProps(stats.totals?.comparison?.verdict)
+  const matchingRepo =
+    stats.project_repo_id && stats.repos
+      ? stats.repos.find((r) => r.repo_id === stats.project_repo_id)
+      : undefined
+  const byOrder: Record<string, EngineOrderStat> =
+    matchingRepo?.by_order ?? stats.repos?.[0]?.by_order ?? stats.totals?.by_order ?? {}
   const orders = Object.keys(byOrder).sort((a, b) => Number(a) - Number(b))
 
   return (
     <Card variant="outlined" sx={{ mb: 2 }}>
       <CardContent>
-        <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="space-between" sx={{ mb: 1.5 }}>
-          <Typography variant="subtitle1" fontWeight={600}>
-            Dragonfly Engine
-          </Typography>
-          <Chip
-            size="small"
-            color={stats.connected ? 'success' : 'default'}
-            label={stats.connected ? `Connected · ${stats.mode ?? 'dynamic'}` : 'Disconnected'}
-          />
+        <Stack
+          direction="row"
+          spacing={1.5}
+          useFlexGap
+          sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', mb: 1.5 }}
+        >
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+              Dragonfly Engine
+            </Typography>
+            <Chip
+              size="small"
+              color={stats.connected ? 'success' : 'default'}
+              label={stats.connected ? `Connected · ${stats.mode ?? 'dynamic'}` : 'Disconnected'}
+            />
+            {stats.connected && verdict.label && (
+              <Chip size="small" variant="outlined" color={verdict.color} label={verdict.label} />
+            )}
+          </Stack>
+          {onOpenAnalytics && (
+            <Button size="small" variant="outlined" onClick={onOpenAnalytics}>
+              Engine analytics
+            </Button>
+          )}
         </Stack>
         {stats.connected && (
           <Stack spacing={1.5}>
-            <Stack direction="row" spacing={3} flexWrap="wrap">
+            <Stack direction="row" spacing={3} useFlexGap sx={{ flexWrap: 'wrap' }}>
               <div>
                 <Typography variant="caption" color="text.secondary">
                   Speculative hit rate
@@ -121,9 +148,20 @@ export function DragonflyEngineCard({ initialStats }: { initialStats?: EngineSta
                   </Typography>
                 </div>
               )}
+              {avgTps != null && avgTps > 0 && (
+                <div>
+                  <Typography variant="caption" color="text.secondary">
+                    Mean decode speed
+                  </Typography>
+                  <Typography variant="h6">
+                    {avgTps.toFixed(1)} TPS
+                    {avgTtft != null && avgTtft > 0 ? ` · ${avgTtft.toFixed(2)}s TTFT` : ''}
+                  </Typography>
+                </div>
+              )}
             </Stack>
             {orders.length > 0 && (
-              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
                 {orders.map((ord) => {
                   const s = byOrder[ord]
                   const rawAcc = s.acceptance_rate ?? s.accept_rate ?? 0

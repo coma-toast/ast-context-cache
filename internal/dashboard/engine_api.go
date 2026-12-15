@@ -24,13 +24,49 @@ import (
 )
 
 type engineStatsAPIResponse struct {
-	Enabled      bool              `json:"enabled"`
-	Connected    bool              `json:"connected"`
-	Mode         string            `json:"mode,omitempty"`
-	Totals       map[string]any    `json:"totals,omitempty"`
-	Repos        []map[string]any  `json:"repos,omitempty"`
-	LoadedVocabs map[string]string `json:"loaded_vocabs,omitempty"`
-	Error        string            `json:"error,omitempty"`
+	Enabled        bool              `json:"enabled"`
+	Connected      bool              `json:"connected"`
+	Mode           string            `json:"mode,omitempty"`
+	EngineURL      string            `json:"engine_url,omitempty"`
+	HasAPIKey      bool              `json:"has_api_key,omitempty"`
+	SelectedRepoID string            `json:"selected_repo_id,omitempty"`
+	ProjectRepoID  string            `json:"project_repo_id,omitempty"`
+	Totals         map[string]any    `json:"totals,omitempty"`
+	Repos          []map[string]any  `json:"repos,omitempty"`
+	LoadedVocabs   map[string]string `json:"loaded_vocabs,omitempty"`
+	Error          string            `json:"error,omitempty"`
+}
+
+type engineResetRequest struct {
+	RepoID       string `json:"repo_id"`
+	ClearEntries bool   `json:"clear_entries"`
+}
+
+type engineResetResponse struct {
+	Enabled     bool   `json:"enabled"`
+	Connected   bool   `json:"connected"`
+	Status      string `json:"status"`
+	TablesReset int    `json:"tables_reset"`
+	Error       string `json:"error,omitempty"`
+}
+
+type enginePrewarmRequest struct {
+	ProjectPath string `json:"project_path"`
+	RepoID      string `json:"repo_id"`
+	Model       string `json:"model"`
+}
+
+type enginePrewarmAPIResponse struct {
+	Enabled         bool   `json:"enabled"`
+	Connected       bool   `json:"connected"`
+	Status          string `json:"status"`
+	RepoID          string `json:"repo_id,omitempty"`
+	TextsSent       int    `json:"texts_sent"`
+	EntriesAdded    int    `json:"entries_added"`
+	IngestedEntries int    `json:"ingested_entries"`
+	TotalEntries    int    `json:"total_entries"`
+	DurationMs      int64  `json:"duration_ms"`
+	Error           string `json:"error,omitempty"`
 }
 
 type engineDraftContextResponse struct {
@@ -52,7 +88,7 @@ func safeRepoSlug(projectPath string) string {
 	return base + "_" + hex.EncodeToString(sum[:4])
 }
 
-func engineClientFromSettings() *engineclient.Client {
+func engineConfigFromSettings() engineclient.Config {
 	enabled := flags.Enabled(flags.KeyDragonflyEngine)
 	baseURL := strings.TrimSpace(db.GetSetting("dragonfly_engine_url", ""))
 	if baseURL == "" {
@@ -62,32 +98,159 @@ func engineClientFromSettings() *engineclient.Client {
 	if apiKey == "" {
 		apiKey = strings.TrimSpace(os.Getenv("DRAGONFLY_ENGINE_API_KEY"))
 	}
-	return engineclient.New(engineclient.Config{
+	return engineclient.Config{
 		Enabled: enabled,
 		BaseURL: baseURL,
 		APIKey:  apiKey,
-	})
+	}
+}
+
+func engineClientFromSettings() *engineclient.Client {
+	return engineclient.New(engineConfigFromSettings())
 }
 
 func handleEngineStats(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if !flags.Enabled(flags.KeyDragonflyEngine) {
-		_ = json.NewEncoder(w).Encode(engineStatsAPIResponse{Enabled: false, Connected: false})
+	cfg := engineConfigFromSettings()
+	projectRepoID := safeRepoSlug(r.URL.Query().Get("project_path"))
+	explicitRepoID := strings.TrimSpace(r.URL.Query().Get("repo_id"))
+	if !cfg.Enabled {
+		_ = json.NewEncoder(w).Encode(engineStatsAPIResponse{
+			Enabled:       false,
+			Connected:     false,
+			EngineURL:     cfg.BaseURL,
+			HasAPIKey:     cfg.APIKey != "",
+			ProjectRepoID: projectRepoID,
+		})
 		return
 	}
-	client := engineClientFromSettings()
-	repoID := safeRepoSlug(r.URL.Query().Get("project_path"))
-	stats, err := client.GetStats(r.Context(), repoID)
+	client := engineclient.New(cfg)
+	stats, err := client.GetStats(r.Context(), explicitRepoID)
 	resp := engineStatsAPIResponse{
-		Enabled:      true,
-		Connected:    stats.Connected,
-		Mode:         stats.Mode,
-		Totals:       stats.Totals,
-		Repos:        stats.Repos,
-		LoadedVocabs: stats.LoadedVocabs,
-		Error:        stats.Error,
+		Enabled:        true,
+		Connected:      stats.Connected,
+		Mode:           stats.Mode,
+		EngineURL:      cfg.BaseURL,
+		HasAPIKey:      cfg.APIKey != "",
+		SelectedRepoID: explicitRepoID,
+		ProjectRepoID:  projectRepoID,
+		Totals:         stats.Totals,
+		Repos:          stats.Repos,
+		LoadedVocabs:   stats.LoadedVocabs,
+		Error:          stats.Error,
 	}
 	if err != nil && resp.Error == "" {
+		resp.Error = err.Error()
+	}
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func handleEngineReset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	var reqBody engineResetRequest
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&reqBody)
+	}
+	cfg := engineConfigFromSettings()
+	if !cfg.Enabled || cfg.BaseURL == "" {
+		_ = json.NewEncoder(w).Encode(engineResetResponse{
+			Enabled:   cfg.Enabled,
+			Connected: false,
+			Status:    "standalone",
+		})
+		return
+	}
+	client := engineclient.New(cfg)
+	out, err := client.ResetStats(r.Context(), strings.TrimSpace(reqBody.RepoID), reqBody.ClearEntries)
+	resp := engineResetResponse{
+		Enabled:     true,
+		Connected:   out.Status == "ok",
+		Status:      out.Status,
+		TablesReset: out.TablesReset,
+	}
+	if resp.Status == "" {
+		resp.Status = "unavailable"
+	}
+	if err != nil {
+		resp.Error = err.Error()
+	}
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func handleEnginePrewarm(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	var reqBody enginePrewarmRequest
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&reqBody)
+	}
+	projectPath := strings.TrimSpace(reqBody.ProjectPath)
+	if projectPath == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(enginePrewarmAPIResponse{
+			Status: "error",
+			Error:  "project_path is required",
+		})
+		return
+	}
+	projectPath = filepath.Clean(projectPath)
+	cfg := engineConfigFromSettings()
+	if !cfg.Enabled || cfg.BaseURL == "" {
+		_ = json.NewEncoder(w).Encode(enginePrewarmAPIResponse{
+			Enabled:   cfg.Enabled,
+			Connected: false,
+			Status:    "standalone",
+		})
+		return
+	}
+	started := time.Now()
+	texts := collectSafeDraftTexts(projectPath, 60)
+	repoID := strings.TrimSpace(reqBody.RepoID)
+	if repoID == "" {
+		repoID = safeRepoSlug(projectPath)
+	}
+	if len(texts) == 0 {
+		_ = json.NewEncoder(w).Encode(enginePrewarmAPIResponse{
+			Enabled:    true,
+			Connected:  true,
+			Status:     "empty",
+			RepoID:     repoID,
+			DurationMs: time.Since(started).Milliseconds(),
+		})
+		return
+	}
+	cfg.Timeout = 20 * time.Second
+	client := engineclient.New(cfg)
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	out, err := client.Prewarm(ctx, engineclient.PrewarmRequest{
+		RepoID: repoID,
+		Model:  strings.TrimSpace(reqBody.Model),
+		Texts:  texts,
+		Weight: 1,
+	})
+	resp := enginePrewarmAPIResponse{
+		Enabled:         true,
+		Connected:       out.Status == "ok" || out.TotalEntries > 0,
+		Status:          out.Status,
+		RepoID:          repoID,
+		TextsSent:       len(texts),
+		EntriesAdded:    out.EntriesAdded,
+		IngestedEntries: out.IngestedEntries,
+		TotalEntries:    out.TotalEntries,
+		DurationMs:      time.Since(started).Milliseconds(),
+	}
+	if resp.Status == "" {
+		resp.Status = "unavailable"
+	}
+	if err != nil {
 		resp.Error = err.Error()
 	}
 	_ = json.NewEncoder(w).Encode(resp)

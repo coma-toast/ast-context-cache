@@ -13,17 +13,20 @@ import {
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import type { ToolStat } from '../api/types'
 import { formatNum } from '../api/client'
+import { DragonflyEngineAnalytics } from '../components/DragonflyEngineAnalytics'
 
 export function AnalyticsTab({
   tools,
   symbols,
   languages,
   imports,
+  projectPath,
 }: {
   tools: ToolStat[] | null
   symbols: { kind: string; count: number }[] | null
   languages: { language: string; count: number }[] | null
   imports: { target: string; count: number }[] | null
+  projectPath?: string
 }) {
   const theme = useTheme()
   const tooltipStyle = {
@@ -32,6 +35,7 @@ export function AnalyticsTab({
   }
   return (
     <Box>
+      <DragonflyEngineAnalytics projectPath={projectPath} />
       <Typography variant="overline" color="text.secondary">
         Tool performance
       </Typography>

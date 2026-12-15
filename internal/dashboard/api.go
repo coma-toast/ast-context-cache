@@ -127,6 +127,8 @@ func NewHandler(listen string) http.Handler {
 	mux.HandleFunc("/api/context-stats", handleContextStats)
 	mux.HandleFunc("/api/kv-repair-stats", handleKvRepairStats)
 	mux.HandleFunc("/api/engine/stats", handleEngineStats)
+	mux.HandleFunc("/api/engine/reset", handleEngineReset)
+	mux.HandleFunc("/api/engine/prewarm", handleEnginePrewarm)
 	mux.HandleFunc("/api/engine/draft-context", handleEngineDraftContext)
 	mux.HandleFunc("/api/flush-context", handleFlushContextAPI)
 	mux.HandleFunc("/api/wal-checkpoint", handleWALCheckpoint)

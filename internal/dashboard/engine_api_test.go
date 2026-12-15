@@ -75,11 +75,15 @@ func TestEngineStatsAndDraftContextStandaloneAndConnected(t *testing.T) {
 			prewarmPayloads = append(prewarmPayloads, body)
 			mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"ok":             true,
-				"added":          2,
-				"updated":        1,
-				"total_entries":  44,
-				"preserved_hits": 18,
+				"status":           "ok",
+				"entries_added":    2,
+				"ingested_entries": 2,
+				"total_entries":    44,
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/admin/api/ngram/stats/reset":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":       "ok",
+				"tables_reset": 1,
 			})
 		default:
 			http.NotFound(w, r)
@@ -163,4 +167,45 @@ func TestEngineStatsAndDraftContextStandaloneAndConnected(t *testing.T) {
 	assert.Contains(t, joined, "buildSessionContext")
 	assert.NotContains(t, joined, "hunter2")
 	assert.NotContains(t, joined, "ignoredSecretHelper")
+
+	// 4. Stats with project_path populates project_repo_id + engine_url, prewarm + reset endpoints work.
+	reqProjStats := httptest.NewRequest(http.MethodGet, "/api/engine/stats?project_path="+projDir, nil)
+	reqProjStats.Host = "127.0.0.1:7830"
+	recProjStats := httptest.NewRecorder()
+	h.ServeHTTP(recProjStats, reqProjStats)
+	require.Equal(t, http.StatusOK, recProjStats.Code)
+	var projStatsResp engineStatsAPIResponse
+	require.NoError(t, json.Unmarshal(recProjStats.Body.Bytes(), &projStatsResp))
+	assert.Equal(t, mockEngine.URL, projStatsResp.EngineURL)
+	assert.Equal(t, safeRepoSlug(projDir), projStatsResp.ProjectRepoID)
+
+	reqPrewarm := httptest.NewRequest(http.MethodPost, "/api/engine/prewarm", strings.NewReader(`{"project_path":`+mustJSON(t, projDir)+`}`))
+	reqPrewarm.Host = "127.0.0.1:7830"
+	recPrewarm := httptest.NewRecorder()
+	h.ServeHTTP(recPrewarm, reqPrewarm)
+	require.Equal(t, http.StatusOK, recPrewarm.Code)
+	var prewarmResp enginePrewarmAPIResponse
+	require.NoError(t, json.Unmarshal(recPrewarm.Body.Bytes(), &prewarmResp))
+	assert.Equal(t, "ok", prewarmResp.Status)
+	assert.True(t, prewarmResp.Connected)
+	assert.Equal(t, 44, prewarmResp.TotalEntries)
+	assert.GreaterOrEqual(t, prewarmResp.TextsSent, 1)
+
+	reqReset := httptest.NewRequest(http.MethodPost, "/api/engine/reset", strings.NewReader(`{"repo_id":"demo","clear_entries":true}`))
+	reqReset.Host = "127.0.0.1:7830"
+	recReset := httptest.NewRecorder()
+	h.ServeHTTP(recReset, reqReset)
+	require.Equal(t, http.StatusOK, recReset.Code)
+	var resetResp engineResetResponse
+	require.NoError(t, json.Unmarshal(recReset.Body.Bytes(), &resetResp))
+	assert.Equal(t, "ok", resetResp.Status)
+	assert.True(t, resetResp.Connected)
+	assert.Equal(t, 1, resetResp.TablesReset)
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	require.NoError(t, err)
+	return string(b)
 }

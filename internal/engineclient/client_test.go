@@ -82,4 +82,47 @@ func TestFeatureDragonflyEngineFlagAndStandaloneSafety(t *testing.T) {
 		assert.False(t, st2.Connected)
 		assert.Equal(t, int32(1), calls.Load())
 	})
+
+	t.Run("GetStats sends rich analytics query params and ResetStats posts safely", func(t *testing.T) {
+		var gotStatsQuery string
+		var gotResetPath string
+		var gotResetQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch {
+			case r.Method == http.MethodGet && r.URL.Path == "/admin/api/ngram/stats":
+				gotStatsQuery = r.URL.RawQuery
+				_, _ = w.Write([]byte(`{"totals":{"requests_served":3},"repos":[]}`))
+			case r.Method == http.MethodPost && r.URL.Path == "/admin/api/ngram/stats/reset":
+				gotResetPath = r.URL.Path
+				gotResetQuery = r.URL.RawQuery
+				_, _ = w.Write([]byte(`{"status":"ok","tables_reset":2}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer srv.Close()
+
+		c := New(Config{Enabled: true, BaseURL: srv.URL, Timeout: time.Second})
+		st, err := c.GetStats(context.Background(), "demo-repo")
+		require.NoError(t, err)
+		assert.True(t, st.Connected)
+		assert.Contains(t, gotStatsQuery, "top_k=15")
+		assert.Contains(t, gotStatsQuery, "include_recent=true")
+		assert.Contains(t, gotStatsQuery, "include_disk=true")
+		assert.Contains(t, gotStatsQuery, "repo_id=demo-repo")
+
+		rr, err := c.ResetStats(context.Background(), "demo-repo", true)
+		require.NoError(t, err)
+		assert.Equal(t, "ok", rr.Status)
+		assert.Equal(t, 2, rr.TablesReset)
+		assert.Equal(t, "/admin/api/ngram/stats/reset", gotResetPath)
+		assert.Contains(t, gotResetQuery, "repo_id=demo-repo")
+		assert.Contains(t, gotResetQuery, "clear_entries=true")
+
+		cOff := New(Config{Enabled: false, BaseURL: srv.URL})
+		rrOff, err := cOff.ResetStats(context.Background(), "demo-repo", false)
+		require.NoError(t, err)
+		assert.Empty(t, rrOff.Status)
+	})
 }

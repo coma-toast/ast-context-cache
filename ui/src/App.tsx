@@ -97,7 +97,7 @@ const TAB_HINTS: Record<TabId, string> = {
   overview: 'Server and embedder health, activity, the last 7 days, virtual context, and file watchers',
   memory: 'Knowledge base explorer, timeline, preferences, virtual context, and cached docs',
   activity: 'Query volume and token savings over time',
-  analytics: 'Tool performance, symbol mix, and import graph',
+  analytics: 'Dragonfly Engine speculative speedup, tool performance, symbol mix, and import graph',
   recent: 'MCP calls, indexing events, and server logs',
   settings: 'Embedding, watchers, retention, projects, and agent integration',
 }
@@ -470,6 +470,7 @@ function DashboardInner() {
                 projectPath={pid}
                 onChanged={() => load(['stats', 'weeklyDigest', 'featureCoverage', 'contextSessions', 'indexHealth'])}
                 onHandoffsChanged={() => load(['handoffTrees', 'stats'])}
+                onOpenEngineAnalytics={() => handleTabChange('analytics')}
               />
               {indexHealth && (
                 <WatchersPanel
@@ -514,7 +515,7 @@ function DashboardInner() {
           )}
           {tab === 'analytics' && (
             <ErrorBoundary label="Analytics" onRetry={() => load(['tools', 'symbolKinds', 'languageStats', 'topImports'])}>
-              <AnalyticsTab tools={tools} symbols={symbols} languages={languages} imports={imports} />
+              <AnalyticsTab tools={tools} symbols={symbols} languages={languages} imports={imports} projectPath={pid} />
             </ErrorBoundary>
           )}
           {tab === 'recent' && (

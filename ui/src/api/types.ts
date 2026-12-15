@@ -1289,3 +1289,218 @@ export interface HostDiskTestResult {
   error?: string
   hint?: string
 }
+
+export interface EngineOrderStat {
+  entries?: number
+  proposals?: number
+  hits?: number
+  full_accepts?: number
+  misses?: number
+  proposed_tokens?: number
+  accepted_tokens?: number
+  acceptance_rate?: number
+  accept_rate?: number
+  avg_accepted_length?: number
+}
+
+export interface EngineComparison {
+  repo_ngram_cycles?: number
+  repo_ngram_drafted?: number
+  repo_ngram_accepted?: number
+  repo_ngram_accept_rate?: number
+  repo_ngram_avg_per_cycle?: number
+  context_copy_cycles?: number
+  context_copy_drafted?: number
+  context_copy_accepted?: number
+  context_copy_accept_rate?: number
+  context_copy_avg_per_cycle?: number
+  mtp_head_cycles?: number
+  mtp_head_drafted?: number
+  mtp_head_accepted?: number
+  mtp_head_accept_rate?: number
+  mtp_head_avg_per_cycle?: number
+  delta_tok_per_cycle_vs_mtp?: number
+  net_tokens_vs_mtp?: number
+  verdict?: 'helping' | 'neutral' | 'overhead' | 'warming_up' | string
+}
+
+export interface EnginePerformance {
+  avg_tps?: number
+  avg_ttft_s?: number
+  avg_ingest_ms?: number
+  total_generation_duration_s?: number
+  total_prompt_chunks?: number
+  deduped_prompt_chunks?: number
+  prompt_chunk_dedup_rate?: number
+  total_ast_drafts?: number
+  deduped_ast_drafts?: number
+  ast_draft_dedup_rate?: number
+}
+
+export interface EngineAdaptive {
+  short_turn_skips?: number
+  cooldown_skips?: number
+  max_budget_reached?: number
+  max_streak_reached?: number
+}
+
+export interface EngineTTLHealth {
+  base_ttl_s?: number
+  max_ttl_s?: number
+  live_entries?: number
+  boosted_entries?: number
+  boosted_share?: number
+  avg_ttl_s?: number
+  max_active_ttl_s?: number
+  avg_remaining_ttl_s?: number
+  ttl_extensions?: number
+  expired_pruned?: number
+  miss_pruned?: number
+  evictions?: number
+}
+
+export interface EngineTopEntry {
+  repo_id?: string
+  key_len: number
+  cont_len: number
+  key_tokens: number[]
+  continuation_tokens: number[]
+  key_text?: string
+  continuation_text?: string
+  occurrences: number
+  hits: number
+  accepted_tokens: number
+  proposed_tokens: number
+  accept_rate: number
+  consecutive_misses: number
+  ttl_s: number
+  remaining_ttl_s: number
+  priority_score: number
+}
+
+export interface EngineRecentRequest {
+  timestamp?: number
+  repo_id?: string
+  cycles?: number
+  completion_tokens?: number
+  prompt_tokens?: number
+  cached_tokens?: number
+  generation_duration?: number
+  ttft_s?: number
+  tps?: number
+  ingest_ms?: number
+  prompt_chunks_new?: number
+  prompt_chunks_deduped?: number
+  ast_drafts_new?: number
+  ast_drafts_deduped?: number
+  adaptive_draft?: boolean
+  adaptive_short_skips?: number
+  adaptive_cooldown_skips?: number
+  peak_draft_budget?: number
+  max_streak?: number
+  tok_per_cycle?: number
+  repo_ngram_cycles?: number
+  repo_ngram_drafted?: number
+  repo_ngram_accepted?: number
+  repo_ngram_full_accepts?: number
+  repo_ngram_accept_rate?: number
+  repo_ngram_token_share?: number
+  repo_ngram_avg_per_cycle?: number
+  context_copy_cycles?: number
+  context_copy_drafted?: number
+  context_copy_accepted?: number
+  context_copy_avg_per_cycle?: number
+  mtp_head_cycles?: number
+  mtp_head_drafted?: number
+  mtp_head_accepted?: number
+  mtp_head_avg_per_cycle?: number
+  delta_tok_per_cycle_vs_mtp?: number
+  net_tokens_vs_mtp?: number
+}
+
+export interface EngineRepoReport {
+  repo_id?: string
+  vocab_key?: string
+  total_entries?: number
+  unique_keys?: number
+  requests_served?: number
+  total_completion_tokens?: number
+  total_ingests?: number
+  total_lookups?: number
+  lookup_matches?: number
+  lookup_hit_rate?: number
+  hit_rate?: number
+  verify_cycles?: number
+  total_hits?: number
+  full_accepts?: number
+  partial_accepts?: number
+  total_misses?: number
+  wide_proposals?: number
+  narrow_proposals?: number
+  verify_hit_rate?: number
+  total_proposed_tokens?: number
+  total_accepted_tokens?: number
+  token_accept_rate?: number
+  saved_decode_steps?: number
+  avg_draft_length?: number
+  avg_accepted_length?: number
+  repo_ngram_token_share?: number
+  performance?: EnginePerformance
+  adaptive?: EngineAdaptive
+  comparison?: EngineComparison
+  by_order?: Record<string, EngineOrderStat>
+  ttl_health?: EngineTTLHealth
+  top_entries?: EngineTopEntry[]
+  recent_requests?: EngineRecentRequest[]
+}
+
+export interface EngineStatsTotals extends EngineRepoReport {
+  repo_count?: number
+  entries?: number
+  hits?: number
+  accepted_tokens?: number
+  proposed_tokens?: number
+  hit_rate?: number
+  ttl_extensions?: number
+  miss_pruned?: number
+  evictions?: number
+  expired_pruned?: number
+  boosted_entries?: number
+  live_entries?: number
+  boosted_share?: number
+}
+
+export interface EngineStatsResponse {
+  enabled: boolean
+  connected: boolean
+  mode?: string
+  engine_url?: string
+  has_api_key?: boolean
+  selected_repo_id?: string
+  project_repo_id?: string
+  totals?: EngineStatsTotals
+  repos?: EngineRepoReport[]
+  loaded_vocabs?: Record<string, string>
+  error?: string
+}
+
+export interface EngineResetResponse {
+  enabled: boolean
+  connected: boolean
+  status: string
+  tables_reset: number
+  error?: string
+}
+
+export interface EnginePrewarmResponse {
+  enabled: boolean
+  connected: boolean
+  status: string
+  repo_id?: string
+  texts_sent: number
+  entries_added: number
+  ingested_entries: number
+  total_entries: number
+  duration_ms: number
+  error?: string
+}

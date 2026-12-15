@@ -45,6 +45,7 @@ export function OverviewTab({
   projectPath,
   onChanged,
   onHandoffsChanged,
+  onOpenEngineAnalytics,
 }: {
   stats: Stats | null
   weeklyDigest?: WeeklyDigest | null
@@ -60,6 +61,7 @@ export function OverviewTab({
   onChanged?: () => void
   /** Reloads the handoff trees after a flush. */
   onHandoffsChanged?: () => void
+  onOpenEngineAnalytics?: () => void
 }) {
   if (!stats) return <Typography color="text.secondary">Loading stats…</Typography>
 
@@ -71,7 +73,7 @@ export function OverviewTab({
   return (
     <>
       <RecoveryBanner />
-      <DragonflyEngineCard />
+      <DragonflyEngineCard projectPath={projectPath} onOpenAnalytics={onOpenEngineAnalytics} />
       <Box sx={{ mb: 3 }}>
       <SectionHeader title="Activity" hint="Big number is today · bar compares today with the 30-day daily average" />
       <Grid container spacing={2} sx={{ mb: 2 }}>

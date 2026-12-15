@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	defaultTimeout          = 2 * time.Second
+	defaultTimeout          = 5 * time.Second
 	defaultFailureThreshold = 3
 	defaultCooldown         = 30 * time.Second
 )
@@ -63,6 +63,12 @@ type PrewarmResponse struct {
 	EntriesAdded    int    `json:"entries_added"`
 	IngestedEntries int    `json:"ingested_entries"`
 	TotalEntries    int    `json:"total_entries"`
+}
+
+// ResetResponse is returned by POST /admin/api/ngram/stats/reset.
+type ResetResponse struct {
+	Status      string `json:"status"`
+	TablesReset int    `json:"tables_reset"`
 }
 
 // Client talks to Dragonfly Engine over HTTP with circuit-breaker protection.
@@ -127,10 +133,14 @@ func (c *Client) GetStats(ctx context.Context, repoID string) (StatsResponse, er
 	if !c.Enabled() || c.circuitOpen(time.Now()) {
 		return StatsResponse{Connected: false, Mode: "standalone"}, nil
 	}
-	endpoint := c.cfg.BaseURL + "/admin/api/ngram/stats"
+	q := url.Values{}
+	q.Set("top_k", "15")
+	q.Set("include_recent", "true")
+	q.Set("include_disk", "true")
 	if repoID != "" {
-		endpoint += "?repo_id=" + url.QueryEscape(repoID)
+		q.Set("repo_id", repoID)
 	}
+	endpoint := c.cfg.BaseURL + "/admin/api/ngram/stats?" + q.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return StatsResponse{Connected: false, Mode: "standalone"}, nil
@@ -162,6 +172,54 @@ func (c *Client) GetStats(ctx context.Context, repoID string) (StatsResponse, er
 	parsed.Connected = true
 	parsed.Mode = "connected"
 	return parsed, nil
+}
+
+// ResetStats resets dynamic per-repo N-gram analytics counters (and optionally
+// clears stored N-gram entries). When disabled or unreachable, it returns an
+// empty ResetResponse and nil error.
+func (c *Client) ResetStats(ctx context.Context, repoID string, clearEntries bool) (ResetResponse, error) {
+	if !c.Enabled() || c.circuitOpen(time.Now()) {
+		return ResetResponse{}, nil
+	}
+	q := url.Values{}
+	if repoID != "" {
+		q.Set("repo_id", repoID)
+	}
+	if clearEntries {
+		q.Set("clear_entries", "true")
+	} else {
+		q.Set("clear_entries", "false")
+	}
+	endpoint := c.cfg.BaseURL + "/admin/api/ngram/stats/reset?" + q.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, nil)
+	if err != nil {
+		return ResetResponse{}, nil
+	}
+	if c.cfg.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+c.cfg.APIKey)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		c.recordFailure(time.Now())
+		return ResetResponse{}, nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		c.recordFailure(time.Now())
+		return ResetResponse{}, nil
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		c.recordFailure(time.Now())
+		return ResetResponse{}, nil
+	}
+	var out ResetResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		c.recordFailure(time.Now())
+		return ResetResponse{}, nil
+	}
+	c.recordSuccess()
+	return out, nil
 }
 
 // Prewarm sends non-destructive N-gram seed texts/sequences to Dragonfly Engine.
