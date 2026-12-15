@@ -47,7 +47,7 @@ var (
 	}
 )
 
-func needsSplitMigration(usagePath, indexPath string) bool {
+func needsSplitMigration(usagePath, idxPath string) bool {
 	usageConn, err := sql.Open("sqlite3", usagePath+"?mode=ro&_journal_mode=WAL&_busy_timeout=5000")
 	if err != nil {
 		return false
@@ -61,10 +61,10 @@ func needsSplitMigration(usagePath, indexPath string) bool {
 	if err := usageConn.QueryRow(countSymbolsQuery).Scan(&usageSymbols); err != nil || usageSymbols == 0 {
 		return false
 	}
-	if !indexHasSymbols(indexPath) {
+	if !indexHasSymbols(idxPath) {
 		return true
 	}
-	indexConn, err := sql.Open("sqlite3", indexPath+"?mode=ro&_journal_mode=WAL&_busy_timeout=5000")
+	indexConn, err := sql.Open("sqlite3", idxPath+"?mode=ro&_journal_mode=WAL&_busy_timeout=5000")
 	if err != nil {
 		return true
 	}
@@ -77,7 +77,7 @@ func needsSplitMigration(usagePath, indexPath string) bool {
 		return false
 	}
 	logger.Warn("Resuming incomplete split migration", "usage_symbols", usageSymbols, "index_symbols", indexSymbols)
-	removePartialDB(indexPath)
+	removePartialDB(idxPath)
 	removePartialDB(contextDBPath())
 	return true
 }
@@ -88,11 +88,11 @@ func removePartialDB(path string) {
 	os.Remove(path + "-shm")
 }
 
-func indexHasSymbols(indexPath string) bool {
-	if _, err := os.Stat(indexPath); err != nil {
+func indexHasSymbols(idxPath string) bool {
+	if _, err := os.Stat(idxPath); err != nil {
 		return false
 	}
-	conn, err := sql.Open("sqlite3", indexPath+"?mode=ro&_journal_mode=WAL&_busy_timeout=5000")
+	conn, err := sql.Open("sqlite3", idxPath+"?mode=ro&_journal_mode=WAL&_busy_timeout=5000")
 	if err != nil {
 		return false
 	}
@@ -102,20 +102,20 @@ func indexHasSymbols(indexPath string) bool {
 	return err == nil && n > 0
 }
 
-func migrateSplitDB(usagePath, indexPath, contextPath string) error {
+func migrateSplitDB(usagePath, idxPath, ctxPath string) error {
 	logger.Info("Migrating monolithic database to index.db and context.db", "path", usagePath)
 	startup.SetMessage("Migrating database (index tables)…")
 
-	idx, err := openSplitPool(indexPath)
+	idx, err := openSplitPool(idxPath)
 	if err != nil {
-		return fmtOpenErr("index", indexPath, err)
+		return fmtOpenErr("index", idxPath, err)
 	}
 	defer idx.Close()
 	initIndexSchema(idx)
 
-	ctxDB, err := openSplitPool(contextPath)
+	ctxDB, err := openSplitPool(ctxPath)
 	if err != nil {
-		return fmtOpenErr("context", contextPath, err)
+		return fmtOpenErr("context", ctxPath, err)
 	}
 	defer ctxDB.Close()
 	initContextSchema(ctxDB)
@@ -146,7 +146,7 @@ func migrateSplitDB(usagePath, indexPath, contextPath string) error {
 	}
 	backfillSessionDedupFields(usage, idx)
 
-	logger.Info("Split migration complete", "index_path", indexPath, "context_path", contextPath)
+	logger.Info("Split migration complete", "index_path", idxPath, "context_path", ctxPath)
 	return nil
 }
 
@@ -220,7 +220,7 @@ func trimMonolithicTables(usage *sql.DB) error {
 	return nil
 }
 
-func backfillSessionDedupFields(usage, index *sql.DB) {
+func backfillSessionDedupFields(usage, idx *sql.DB) {
 	rows, err := usage.Query(selectSessionsMissingSymbolQuery)
 	if err != nil {
 		return
@@ -239,7 +239,7 @@ func backfillSessionDedupFields(usage, index *sql.DB) {
 	for _, r := range pending {
 		var name, file string
 		var startLine int
-		if index.QueryRow(selectSymbolForSessionBackfillQuery, r.symID).Scan(&name, &file, &startLine) != nil {
+		if idx.QueryRow(selectSymbolForSessionBackfillQuery, r.symID).Scan(&name, &file, &startLine) != nil {
 			continue
 		}
 		usage.Exec(updateSessionSymbolFieldsQuery, name, startLine, file, r.id)

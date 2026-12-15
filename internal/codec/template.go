@@ -316,9 +316,9 @@ func tokenizeCandidateBlock(blk string) (parsedCandidate, bool) {
 			justClosedRecv = false
 			if end, ok := scanQuotedString(blk, i, '"'); ok && end-i <= 80 && !strings.ContainsRune(blk[i:end], '\n') {
 				flushLit()
-				val := blk[i:end]
+				value := blk[i:end]
 				segs = append(segs, tmplSeg{slotKind: 'S'})
-				slotValues = append(slotValues, val)
+				slotValues = append(slotValues, value)
 				slotKinds = append(slotKinds, 'S')
 				skel.WriteString(coarseStringPlaceholder)
 				i = end
@@ -335,9 +335,9 @@ func tokenizeCandidateBlock(blk string) (parsedCandidate, bool) {
 			justClosedRecv = false
 			if end, ok := scanBacktickString(blk, i); ok && end-i <= 80 && !strings.ContainsRune(blk[i:end], '\n') {
 				flushLit()
-				val := blk[i:end]
+				value := blk[i:end]
 				segs = append(segs, tmplSeg{slotKind: 'S'})
-				slotValues = append(slotValues, val)
+				slotValues = append(slotValues, value)
 				slotKinds = append(slotKinds, 'S')
 				skel.WriteString(coarseStringPlaceholder)
 				i = end
@@ -354,9 +354,9 @@ func tokenizeCandidateBlock(blk string) (parsedCandidate, bool) {
 			justClosedRecv = false
 			end := scanNumberEnd(blk, i)
 			flushLit()
-			val := blk[i:end]
+			value := blk[i:end]
 			segs = append(segs, tmplSeg{slotKind: 'N'})
-			slotValues = append(slotValues, val)
+			slotValues = append(slotValues, value)
 			slotKinds = append(slotKinds, 'N')
 			skel.WriteString(coarseNumPlaceholder)
 			i = end
@@ -365,7 +365,7 @@ func tokenizeCandidateBlock(blk string) (parsedCandidate, bool) {
 		// Identifier / selector.
 		if isIdentStartByte(b) && (i == 0 || (!isIdentByte(blk[i-1]) && blk[i-1] != '.')) {
 			end := scanSelectorEnd(blk, i)
-			val := blk[i:end]
+			value := blk[i:end]
 			isCallTarget := end < len(blk) && blk[end] == '('
 			isDeclTarget := isCallTarget && !inRecvParen &&
 				(prevWord == "func" || prevWord == "def" || prevWord == "function" || justClosedRecv)
@@ -376,18 +376,18 @@ func tokenizeCandidateBlock(blk string) (parsedCandidate, bool) {
 				justClosedRecv = false
 				flushLit()
 				segs = append(segs, tmplSeg{slotKind: 'I'})
-				slotValues = append(slotValues, val)
+				slotValues = append(slotValues, value)
 				slotKinds = append(slotKinds, 'I')
 				skel.WriteString(coarseIdentPlaceholder)
 				i = end
 				continue
 			}
 			// Freeze keywords, receiver-inner types, and normal call targets (e.g. fmt.Errorf().
-			if inRecvParen || isCallTarget || templateFrozenKeywords[val] {
-				litBuf.WriteString(val)
+			if inRecvParen || isCallTarget || templateFrozenKeywords[value] {
+				litBuf.WriteString(value)
 				if !inRecvParen {
-					prevWord = val
-					sawFuncKeyword = val == "func"
+					prevWord = value
+					sawFuncKeyword = value == "func"
 					justClosedRecv = false
 				}
 				i = end
@@ -398,7 +398,7 @@ func tokenizeCandidateBlock(blk string) (parsedCandidate, bool) {
 			justClosedRecv = false
 			flushLit()
 			segs = append(segs, tmplSeg{slotKind: 'I'})
-			slotValues = append(slotValues, val)
+			slotValues = append(slotValues, value)
 			slotKinds = append(slotKinds, 'I')
 			skel.WriteString(coarseIdentPlaceholder)
 			i = end
@@ -519,12 +519,12 @@ func specializeGroup(occs []parsedCandidate, opts MineOptions) (string, int, boo
 		ph := slotToPlaceholder[slotIdx]
 		if ph == 0 {
 			// Freeze constant value back into template literal.
-			val := base.slotValues[slotIdx]
-			tmplBuilder.WriteString(val)
+			value := base.slotValues[slotIdx]
+			tmplBuilder.WriteString(value)
 			if fixedJoin.Len() > 0 {
 				fixedJoin.WriteByte(' ')
 			}
-			fixedJoin.WriteString(val)
+			fixedJoin.WriteString(value)
 		} else {
 			if si == 0 && tmplBuilder.Len() == 0 {
 				startsWithSlot = true
@@ -647,18 +647,18 @@ func (ct *compiledTemplate) matchFrom(text string, startPos, cur, slotIdx int, a
 	prevVal := args[ph]
 
 	for _, end := range ends {
-		val := text[cur:end]
-		if !validTemplateArgValue(val) {
+		value := text[cur:end]
+		if !validTemplateArgValue(value) {
 			continue
 		}
-		if hadPrev && prevVal != val {
+		if hadPrev && prevVal != value {
 			continue
 		}
 		if nextLit != "" && !strings.HasPrefix(text[end:], nextLit) {
 			continue
 		}
 		if !hadPrev {
-			args[ph] = val
+			args[ph] = value
 			set[ph] = true
 		}
 		finalEnd, ok := ct.matchFrom(text, startPos, end+len(nextLit), slotIdx+1, args, set)
@@ -673,11 +673,11 @@ func (ct *compiledTemplate) matchFrom(text string, startPos, cur, slotIdx int, a
 	return 0, false
 }
 
-func validTemplateArgValue(val string) bool {
-	if val == "" || len(val) > 120 {
+func validTemplateArgValue(value string) bool {
+	if value == "" || len(value) > 120 {
 		return false
 	}
-	if strings.ContainsRune(val, '\n') || strings.ContainsRune(val, '\x00') || containsEscapeOrPool(val) {
+	if strings.ContainsRune(value, '\n') || strings.ContainsRune(value, '\x00') || containsEscapeOrPool(value) {
 		return false
 	}
 	return true

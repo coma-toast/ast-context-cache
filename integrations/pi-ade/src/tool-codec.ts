@@ -158,11 +158,11 @@ export async function handleToolResult(
     isError?: boolean;
   },
   client: AstClient,
-  config: ToolCodecConfig,
+  cfg: ToolCodecConfig,
   stats: AdeStats,
   draftBuffer?: string[]
 ): Promise<{ content: Array<{ type: string; text?: string; [k: string]: unknown }> } | undefined> {
-  if (event.isError || isAstToolName(event.toolName) || !config.targetTools.has(event.toolName.toLowerCase())) {
+  if (event.isError || isAstToolName(event.toolName) || !cfg.targetTools.has(event.toolName.toLowerCase())) {
     return undefined;
   }
 
@@ -198,7 +198,7 @@ export async function handleToolResult(
     if (event.input.file) paths.push(String(event.input.file));
   }
 
-  if (config.enableOffload && combined.length > config.offloadChars) {
+  if (cfg.enableOffload && combined.length > cfg.offloadChars) {
     const stored = await client.storeContext(
       combined,
       `${event.toolName}:${target.slice(0, 80)}`,
@@ -219,8 +219,8 @@ export async function handleToolResult(
         content: [{ type: "text", text }, ...nonTextParts]
       };
     }
-  } else if (config.enableEncode && combined.length >= config.minEncodeChars) {
-    const res = await client.encode(combined, paths, config.templatesOnly);
+  } else if (cfg.enableEncode && combined.length >= cfg.minEncodeChars) {
+    const res = await client.encode(combined, paths, cfg.templatesOnly);
     if (res && res.enabled && res.changed && res.text) {
       let outText = res.text;
       if (res.delta_legend) {

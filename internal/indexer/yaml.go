@@ -335,18 +335,18 @@ func extractYAMLImports(root *sitter.Node, content []byte) []string {
 func walkYAMLMappings(node *sitter.Node, content []byte, fn func(key, value string)) {
 	if node.Type() == "block_mapping_pair" {
 		key := yamlPairKey(node, content)
-		val := ""
+		value := ""
 		for i := 0; i < int(node.NamedChildCount()); i++ {
 			child := node.NamedChild(i)
 			if child.Type() == "flow_node" {
 				text := extractScalarText(child, content)
 				if text != key {
-					val = text
+					value = text
 					break
 				}
 			}
 		}
-		fn(key, val)
+		fn(key, value)
 	}
 	for i := 0; i < int(node.NamedChildCount()); i++ {
 		walkYAMLMappings(node.NamedChild(i), content, fn)

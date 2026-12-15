@@ -133,7 +133,7 @@ export class AstClient {
   /**
    * Initializes the client with configuration, falling back to environment variables.
    */
-  constructor(config: AstClientConfig = {}) {
+  constructor(cfg: AstClientConfig = {}) {
     const rawBaseUrl = process.env.AST_CODEC_API_BASE ||
                        (process.env.AST_MCP_URL?.replace(/\/mcp$/, ""));
 
@@ -147,13 +147,13 @@ export class AstClient {
     this.timeoutMs = (!isNaN(timeout) && timeout > 0) ? timeout : 1500;
     this.snapshotTtlMs = 5000;
 
-    if (config.baseUrl !== undefined) this.baseUrl = config.baseUrl;
-    if (config.mcpUrl !== undefined) this.mcpUrl = config.mcpUrl;
-    if (config.sessionId !== undefined) this.sessionId = config.sessionId;
-    if (config.projectPath !== undefined) this.projectPath = config.projectPath;
-    if (config.token !== undefined) this.token = config.token;
-    if (config.timeoutMs !== undefined) this.timeoutMs = config.timeoutMs;
-    if (config.snapshotTtlMs !== undefined) this.snapshotTtlMs = config.snapshotTtlMs;
+    if (cfg.baseUrl !== undefined) this.baseUrl = cfg.baseUrl;
+    if (cfg.mcpUrl !== undefined) this.mcpUrl = cfg.mcpUrl;
+    if (cfg.sessionId !== undefined) this.sessionId = cfg.sessionId;
+    if (cfg.projectPath !== undefined) this.projectPath = cfg.projectPath;
+    if (cfg.token !== undefined) this.token = cfg.token;
+    if (cfg.timeoutMs !== undefined) this.timeoutMs = cfg.timeoutMs;
+    if (cfg.snapshotTtlMs !== undefined) this.snapshotTtlMs = cfg.snapshotTtlMs;
   }
 
   private getHeaders(): Record<string, string> {

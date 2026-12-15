@@ -294,9 +294,9 @@ func extractImports(node *sitter.Node, content []byte, lang string) []string {
 				for i := 0; i < int(node.NamedChildCount()); i++ {
 					child := node.NamedChild(i)
 					if child.Type() == "word" || child.Type() == "string" {
-						val := strings.Trim(child.Content(content), "'\"")
-						if val != name {
-							imports = append(imports, val)
+						value := strings.Trim(child.Content(content), "'\"")
+						if value != name {
+							imports = append(imports, value)
 						}
 					}
 				}

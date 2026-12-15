@@ -162,7 +162,7 @@ class StreamingDecoder:
             has_templates = False
             for entry in snap.get("entries") or []:
                 sym = entry.get("symbol", "")
-                val = entry.get("value", "")
+                value = entry.get("value", "")
                 kind = entry.get("kind", "")
                 arity = int(entry.get("arity") or 0)
                 if not sym:
@@ -171,11 +171,11 @@ class StreamingDecoder:
                     self.root.insert(sigil + sym, sym, 0)
                     self.sub_root.insert(sigil + sym, sym, 0)
                 if kind == "template" and arity > 0:
-                    self.root.insert(sym, val, arity)
+                    self.root.insert(sym, value, arity)
                     has_templates = True
                 else:
-                    self.root.insert(sym, val, 0)
-                    self.sub_root.insert(sym, val, 0)
+                    self.root.insert(sym, value, 0)
+                    self.sub_root.insert(sym, value, 0)
             if not has_templates:
                 self.sub_root = None
 
@@ -474,9 +474,9 @@ def extract_session_id(data: Dict[str, Any]) -> str:
     meta = data.get("metadata")
     if isinstance(meta, dict):
         for mk in ("session_id", "ast_session_id", "trace_id"):
-            val = meta.get(mk)
-            if isinstance(val, str) and val.strip():
-                return val.strip()
+            value = meta.get(mk)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
     user = data.get("user")
     if isinstance(user, str) and user.strip():
         return user.strip()

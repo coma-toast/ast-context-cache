@@ -45,15 +45,15 @@ func (l *Loader) Validate(cfg *Config) error {
 
 func (l *Loader) applyEnvOverrides(cfg *Config) {
 	for _, kv := range os.Environ() {
-		key, val, ok := strings.Cut(kv, "=")
+		key, value, ok := strings.Cut(kv, "=")
 		if !ok || !strings.HasPrefix(key, l.EnvPrefix) {
 			continue
 		}
 		switch strings.TrimPrefix(key, l.EnvPrefix) {
 		case "LISTEN_ADDR":
-			cfg.ListenAddr = val
+			cfg.ListenAddr = value
 		case "RATE_LIMIT_RPS":
-			if n, err := strconv.Atoi(val); err == nil {
+			if n, err := strconv.Atoi(value); err == nil {
 				cfg.RateLimitRPS = n
 			}
 		}

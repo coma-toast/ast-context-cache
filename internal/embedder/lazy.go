@@ -151,8 +151,8 @@ func (le *LazyEmbedder) Stop() {
 }
 
 func (le *LazyEmbedder) idleTimeout() time.Duration {
-	val := db.GetSetting("idle_unload_minutes", "1")
-	mins, err := strconv.Atoi(val)
+	value := db.GetSetting("idle_unload_minutes", "1")
+	mins, err := strconv.Atoi(value)
 	if err != nil || mins < 0 {
 		mins = 1
 	}

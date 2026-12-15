@@ -496,11 +496,11 @@ func detectTemplateArity(tmpl string) int {
 	return maxSlot
 }
 
-func (cb *Codebook) register(kind Kind, sym, val string, origTok, symTok, seen int) Entry {
+func (cb *Codebook) register(kind Kind, sym, value string, origTok, symTok, seen int) Entry {
 	return cb.registerEntry(Entry{
 		ID:         len(cb.entries) + 1,
 		Symbol:     sym,
-		Value:      val,
+		Value:      value,
 		Kind:       kind,
 		OrigTokens: origTok,
 		SymTokens:  symTok,
@@ -508,11 +508,11 @@ func (cb *Codebook) register(kind Kind, sym, val string, origTok, symTok, seen i
 	})
 }
 
-func (cb *Codebook) registerTemplate(sym, val string, arity, origTok, symTok, seen int) Entry {
+func (cb *Codebook) registerTemplate(sym, value string, arity, origTok, symTok, seen int) Entry {
 	return cb.registerEntry(Entry{
 		ID:         len(cb.entries) + 1,
 		Symbol:     sym,
-		Value:      val,
+		Value:      value,
 		Kind:       KindTemplate,
 		Arity:      arity,
 		OrigTokens: origTok,
@@ -539,7 +539,7 @@ func (cb *Codebook) registerEntry(e Entry) Entry {
 	return e
 }
 
-func (cb *Codebook) previewSymbol(kind Kind, val string) string {
+func (cb *Codebook) previewSymbol(kind Kind, value string) string {
 	useSingle := cb.alphabet == AlphabetCircledSingle || (cb.alphabet == AlphabetHybrid && (kind == KindMacro || kind == KindTemplate))
 	if useSingle {
 		for i := cb.singleIdx; i < len(singleTokenPool); i++ {
@@ -551,14 +551,14 @@ func (cb *Codebook) previewSymbol(kind Kind, val string) string {
 		return cb.nextSectionMacro()
 	}
 	if kind == KindPath {
-		return cb.nextSectionPath(val)
+		return cb.nextSectionPath(value)
 	}
 	return cb.nextSectionMacro()
 }
 
 // nextSectionPath assigns a prefix-free §[a-z][a-z0-9] mnemonic derived from val's path segments.
-func (cb *Codebook) nextSectionPath(val string) string {
-	cands := pathMnemonicCandidates(val)
+func (cb *Codebook) nextSectionPath(value string) string {
+	cands := pathMnemonicCandidates(value)
 	for _, c := range cands {
 		sym := cb.escapeSigil + c
 		if _, used := cb.bySymbol[sym]; !used {
@@ -611,8 +611,8 @@ func (cb *Codebook) nextSectionMacro() string {
 	return ""
 }
 
-func pathMnemonicCandidates(val string) []string {
-	rawSegs := strings.Split(filepath.ToSlash(val), "/")
+func pathMnemonicCandidates(value string) []string {
+	rawSegs := strings.Split(filepath.ToSlash(value), "/")
 	filtered := make([]string, 0, len(rawSegs))
 	for _, s := range rawSegs {
 		clean := asciiLowerAlphaNum(s)
@@ -805,13 +805,13 @@ func countNonOverlapping(docs []string, sub string) int {
 	return n
 }
 
-func maskValue(docs []string, val string) {
+func maskValue(docs []string, value string) {
 	for d := range docs {
 		doc := docs[d]
 		var b strings.Builder
 		changed := false
 		for i := 0; i < len(doc); {
-			idx := strings.Index(doc[i:], val)
+			idx := strings.Index(doc[i:], value)
 			if idx < 0 {
 				if changed {
 					b.WriteString(doc[i:])
@@ -819,7 +819,7 @@ func maskValue(docs []string, val string) {
 				break
 			}
 			pos := i + idx
-			if !validMacroBoundary(doc, pos, len(val)) {
+			if !validMacroBoundary(doc, pos, len(value)) {
 				if changed {
 					b.WriteString(doc[i : pos+1])
 				}
@@ -832,7 +832,7 @@ func maskValue(docs []string, val string) {
 			}
 			b.WriteString(doc[i:pos])
 			b.WriteByte('\x00')
-			i = pos + len(val)
+			i = pos + len(value)
 		}
 		if changed {
 			docs[d] = b.String()

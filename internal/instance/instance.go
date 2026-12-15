@@ -106,23 +106,23 @@ func FallbackScope(dataDir string) string {
 // override on a non-empty setting beats flag and env. If the result is empty, the
 // scope falls back to a hash of the data directory.
 func Resolve(name string, override bool, dataDir string) Name {
-	src, val := SourceSettings, strings.TrimSpace(name)
+	src, value := SourceSettings, strings.TrimSpace(name)
 	if ext, extSrc := External(); ext != "" {
-		if override && val != "" {
+		if override && value != "" {
 			src = SourceOverride
 		} else {
-			src, val = extSrc, ext
+			src, value = extSrc, ext
 		}
 	}
 
-	scope := Slugify(val)
+	scope := Slugify(value)
 	if scope == "" {
 		src = SourceDefault
 		scope = FallbackScope(dataDir)
 	}
 
 	return Name{
-		Value:  val,
+		Value:  value,
 		Scope:  scope,
 		Source: src,
 	}

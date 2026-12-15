@@ -71,9 +71,9 @@ export async function handleBeforeAgentStart(
   event: { systemPrompt: string },
   client: AstClient,
   state: CacheCompactionState,
-  config: CacheCompactionConfig
+  cfg: CacheCompactionConfig
 ): Promise<{ systemPrompt: string } | undefined> {
-  if (!state.memoryFetched && config.pinMemory) {
+  if (!state.memoryFetched && cfg.pinMemory) {
     state.memoryFetched = true;
     
     try {
@@ -122,7 +122,7 @@ export async function handleTurnEndPrune(
   },
   ctx: { getContextUsage?: () => { percent?: number | null } | undefined },
   client: AstClient,
-  config: CacheCompactionConfig,
+  cfg: CacheCompactionConfig,
   stats: AdeStats,
   state?: CacheCompactionState
 ): Promise<{ 
@@ -134,12 +134,12 @@ export async function handleTurnEndPrune(
     } 
   }> 
 } | undefined> {
-  if (!config.enablePrune) {
+  if (!cfg.enablePrune) {
     return undefined;
   }
 
   const usage = ctx.getContextUsage?.();
-  if (!usage || usage.percent == null || usage.percent < config.prunePct) {
+  if (!usage || usage.percent == null || usage.percent < cfg.prunePct) {
     return undefined;
   }
 
@@ -149,7 +149,7 @@ export async function handleTurnEndPrune(
   }
 
   // Protect the last N entries
-  const protectCount = Math.min(config.keepRecent, entries.length);
+  const protectCount = Math.min(cfg.keepRecent, entries.length);
   const candidates = entries.slice(0, entries.length - protectCount);
 
   const edits: Array<{
@@ -191,7 +191,7 @@ export async function handleTurnEndPrune(
       continue;
     }
 
-    if (text.length <= config.pruneMinChars) {
+    if (text.length <= cfg.pruneMinChars) {
       continue;
     }
 

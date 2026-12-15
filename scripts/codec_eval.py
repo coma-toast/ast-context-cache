@@ -70,9 +70,9 @@ class StreamingDecoder:
                 self.root.insert(sigil + g, g)
         for entry in snapshot.get("entries") or []:
             sym = entry.get("symbol", "")
-            val = entry.get("value", "")
+            value = entry.get("value", "")
             if sym:
-                self.root.insert(sym, val)
+                self.root.insert(sym, value)
         self.cur = self.root
         self.buf = bytearray()
 

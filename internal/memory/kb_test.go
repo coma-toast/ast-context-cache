@@ -203,12 +203,12 @@ func TestKBSupersessionRules(t *testing.T) {
 func TestKBSecretRedactionOnStoreAndUpdate(t *testing.T) {
 	dbtest.Init(t)
 
-	rawToken := "ghp_1234567890abcdefghij1234567890"
+	rawTok := "ghp_1234567890abcdefghij1234567890"
 	res, err := Store(StoreInput{
 		Kind:       KindConfigChange,
 		Target:     "github.token",
-		AfterValue: "Bearer " + rawToken,
-		Body:       "Configured secret token " + rawToken,
+		AfterValue: "Bearer " + rawTok,
+		Body:       "Configured secret token " + rawTok,
 	})
 	require.NoError(t, err)
 	assert.NotEmpty(t, res.Warnings)
@@ -217,13 +217,13 @@ func TestKBSecretRedactionOnStoreAndUpdate(t *testing.T) {
 
 	e, err := entryByRef(res.Ref)
 	require.NoError(t, err)
-	assert.NotContains(t, e.AfterValue, rawToken)
-	assert.NotContains(t, e.Body, rawToken)
+	assert.NotContains(t, e.AfterValue, rawTok)
+	assert.NotContains(t, e.Body, rawTok)
 
 	// FTS must not contain raw secret either.
-	var ftsCnt int
-	require.NoError(t, db.ContextDB.QueryRow(`SELECT COUNT(*) FROM structured_memory_kb_fts WHERE structured_memory_kb_fts MATCH ?`, rawToken).Scan(&ftsCnt))
-	assert.Zero(t, ftsCnt)
+	var ftsCount int
+	require.NoError(t, db.ContextDB.QueryRow(`SELECT COUNT(*) FROM structured_memory_kb_fts WHERE structured_memory_kb_fts MATCH ?`, rawTok).Scan(&ftsCount))
+	assert.Zero(t, ftsCount)
 
 	// UpdateEntry also redacts secrets.
 	newSecret := "sk-proj-abcdefghijklmnopqrstuvwxyz123456"

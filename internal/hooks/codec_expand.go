@@ -62,12 +62,12 @@ func (h *Handler) preToolUseCodecExpand(ctx context.Context, in *Input) (*Output
 	updated := make(map[string]json.RawMessage, len(in.ToolInput))
 	anyChanged := false
 	for k, raw := range in.ToolInput {
-		var val any
-		if err := json.Unmarshal(raw, &val); err != nil {
+		var value any
+		if err := json.Unmarshal(raw, &value); err != nil {
 			updated[k] = raw
 			continue
 		}
-		decoded, changed := codec.DecodeJSONValue(cb, val)
+		decoded, changed := codec.DecodeJSONValue(cb, value)
 		if !changed {
 			updated[k] = raw
 			continue

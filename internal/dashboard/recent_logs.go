@@ -155,12 +155,12 @@ func parseJSONLogLine(raw, s string) (components.RecentLogLine, bool) {
 		if err != nil || !ok {
 			return components.RecentLogLine{}, false
 		}
-		var val json.RawMessage
-		if err := dec.Decode(&val); err != nil {
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
 			return components.RecentLogLine{}, false
 		}
 		var str string
-		isStr := json.Unmarshal(val, &str) == nil
+		isStr := json.Unmarshal(value, &str) == nil
 		switch {
 		case key == slog.TimeKey && isStr:
 			line.Timestamp = str
@@ -171,7 +171,7 @@ func parseJSONLogLine(raw, s string) (components.RecentLogLine, bool) {
 		case isStr:
 			attrs = append(attrs, key+"="+quoteLogValue(str))
 		default:
-			attrs = append(attrs, key+"="+string(val))
+			attrs = append(attrs, key+"="+string(value))
 		}
 	}
 	if !recognized {
@@ -194,24 +194,24 @@ func parseTextLogLine(raw, s string) (components.RecentLogLine, bool) {
 			return components.RecentLogLine{}, false
 		}
 		key, rest := s[:eq], s[eq+1:]
-		val, tokenLen := rest, len(rest)
+		value, tokenLen := rest, len(rest)
 		if strings.HasPrefix(rest, `"`) {
 			quoted, err := strconv.QuotedPrefix(rest)
 			if err != nil {
 				return components.RecentLogLine{}, false
 			}
-			val, _ = strconv.Unquote(quoted)
+			value, _ = strconv.Unquote(quoted)
 			tokenLen = len(quoted)
 		} else if sp := strings.IndexByte(rest, ' '); sp >= 0 {
-			val, tokenLen = rest[:sp], sp
+			value, tokenLen = rest[:sp], sp
 		}
 		switch key {
 		case slog.TimeKey:
-			line.Timestamp = val
+			line.Timestamp = value
 		case slog.LevelKey:
-			line.Level, recognized = normalizeLogLevel(val), true
+			line.Level, recognized = normalizeLogLevel(value), true
 		case slog.MessageKey:
-			msg, recognized = val, true
+			msg, recognized = value, true
 		default:
 			attrs = append(attrs, key+"="+rest[:tokenLen])
 		}

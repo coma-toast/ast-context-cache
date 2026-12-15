@@ -106,7 +106,7 @@ func TreeViews(limit int) ([]TreeView, error) {
 	}
 	limit = min(limit, MaxTreeViewLimit)
 	lim := LoadLimits()
-	trees, index, err := readTreeViews(limit, lim)
+	trees, idx, err := readTreeViews(limit, lim)
 	if err != nil {
 		return nil, err
 	}
@@ -122,16 +122,16 @@ func TreeViews(limit int) ([]TreeView, error) {
 		return nil, err
 	}
 	for k, n := range held {
-		if i, ok := index[k.tree]; ok {
+		if i, ok := idx[k.tree]; ok {
 			trees[i].ActiveClaims += n
 		}
 	}
 	for k, n := range queued {
-		if i, ok := index[k.tree]; ok {
+		if i, ok := idx[k.tree]; ok {
 			trees[i].QueuedClaims += n
 		}
 	}
-	handoffAt, err := readHandoffViews(limit, trees, index)
+	handoffAt, err := readHandoffViews(limit, trees, idx)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +151,7 @@ func readTreeViews(limit int, lim Limits) ([]TreeView, map[TreeID]int, error) {
 	}
 	defer rows.Close()
 	trees := []TreeView{}
-	index := map[TreeID]int{}
+	idx := map[TreeID]int{}
 	now := nowFunc()
 	for rows.Next() {
 		v := TreeView{TokensMax: lim.TreeMaxTokens, EntriesMax: lim.TreeMaxEntries, Handoffs: []HandoffView{}}
@@ -162,14 +162,14 @@ func readTreeViews(limit int, lim Limits) ([]TreeView, map[TreeID]int, error) {
 			exp := at.Add(lim.TTL())
 			v.ExpiresAt, v.Expired = sqlTime(exp), !now.Before(exp)
 		}
-		index[v.TreeID] = len(trees)
+		idx[v.TreeID] = len(trees)
 		trees = append(trees, v)
 	}
-	return trees, index, rows.Err()
+	return trees, idx, rows.Err()
 }
 
 // readHandoffViews attaches each tree's handoffs and returns where each handoff landed.
-func readHandoffViews(limit int, trees []TreeView, index map[TreeID]int) (map[HandoffRef][2]int, error) {
+func readHandoffViews(limit int, trees []TreeView, idx map[TreeID]int) (map[HandoffRef][2]int, error) {
 	rows, err := db.ContextDB.Query(selectHandoffViewsQuery, limit)
 	if err != nil {
 		return nil, errs.WrapMessage("failed to list handoffs", err)
@@ -182,7 +182,7 @@ func readHandoffViews(limit int, trees []TreeView, index map[TreeID]int) (map[Ha
 		if err := rows.Scan(&h.Ref, &tree, &h.ParentSessionID, &h.ParentChildSessionID, &h.Depth, &h.Mode, &h.Label, &h.CreatedAt); err != nil {
 			return nil, errs.WrapMessage("failed to read handoff", err)
 		}
-		i, ok := index[tree]
+		i, ok := idx[tree]
 		if !ok {
 			continue
 		}

@@ -65,8 +65,8 @@ var reloadEmbedder = embedder.Reload
 type settingsView map[string]string
 
 func (v settingsView) get(key, def string) string {
-	if val, ok := v[key]; ok {
-		return strings.TrimSpace(val)
+	if value, ok := v[key]; ok {
+		return strings.TrimSpace(value)
 	}
 	return db.GetSetting(key, def)
 }
