@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/contextnotes"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
-	"github.com/coma-toast/ast-context-cache/internal/errs"
-	"github.com/coma-toast/ast-context-cache/internal/memory"
+	"github.com/coma-toast/dragonfly/internal/contextnotes"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/memory"
 )
 
 // tokensOf returns text of exactly n o200k tokens ("word", n-2 " word", "."), with no

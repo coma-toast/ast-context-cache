@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 func storeFacts(t *testing.T, sessionID string, n int) []string {

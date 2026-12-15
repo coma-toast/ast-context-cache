@@ -3,9 +3,9 @@ package docs
 import (
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
-	"github.com/coma-toast/ast-context-cache/internal/search"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/search"
 )
 
 // Doc section vectors live in index.db. Removing a source while a WAL quiesce

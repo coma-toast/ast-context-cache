@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/version"
+	"github.com/coma-toast/dragonfly/internal/version"
 )
 
 // One /mcp endpoint serves two protocol eras (docs/spikes/mcp-protocol-versions.md):

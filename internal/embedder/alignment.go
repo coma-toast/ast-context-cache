@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 // Alignment compares the running embedder (process start) with effective settings (env + DB).

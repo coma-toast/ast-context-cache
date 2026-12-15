@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/selfupdate"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/selfupdate"
 )
 
 func TestHandleUpdateCheckRejectsPost(t *testing.T) {

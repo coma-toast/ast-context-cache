@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/search"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/search"
 )
 
 const plaintextMaxBytes = 2 << 20 // 2 MiB per file for FTS

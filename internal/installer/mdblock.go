@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // Markdown blocks are delimited by version-stamped markers (IN-10). The sha in the begin marker

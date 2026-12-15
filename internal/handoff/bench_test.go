@@ -9,10 +9,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	astcontext "github.com/coma-toast/ast-context-cache/internal/context"
-	"github.com/coma-toast/ast-context-cache/internal/contextnotes"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/trail"
+	astcontext "github.com/coma-toast/dragonfly/internal/context"
+	"github.com/coma-toast/dragonfly/internal/contextnotes"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/trail"
 )
 
 // The NFR-1 fixture: a parent whose snapshot lands just under the default tree cap (64k

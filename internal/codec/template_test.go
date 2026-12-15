@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/tokens"
+	"github.com/coma-toast/dragonfly/internal/tokens"
 )
 
 func TestTemplateMiningAndLosslessRoundtrip(t *testing.T) {

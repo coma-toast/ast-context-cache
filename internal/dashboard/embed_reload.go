@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/realtime"
 )
 
 func appendReloadFields(out map[string]interface{}) {

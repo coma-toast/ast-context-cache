@@ -9,9 +9,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/watcher"
 )
 
 // testNow is the injected clock: every test resolves and sweeps at this instant.

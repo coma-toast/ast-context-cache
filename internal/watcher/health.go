@@ -5,7 +5,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/sys"
+	"github.com/coma-toast/dragonfly/internal/sys"
 )
 
 // catchUpAfterLostEvents is how long scheduleCatchUp waits for a burst of

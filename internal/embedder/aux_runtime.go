@@ -4,7 +4,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 const embedAuxBackendSetting = "EMBED_AUX_BACKEND"

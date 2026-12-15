@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/search"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/search"
 )
 
 const insertFishSymbolQuery = "INSERT INTO symbols (name, kind, file, start_line, end_line, code, fqn, project_path, embed_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"

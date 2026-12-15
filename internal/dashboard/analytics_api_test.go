@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 const insertAnalyticsRow = `INSERT INTO queries (timestamp, tool_name, session_id, project_path, tokens_saved, duration_ms, error, arguments)

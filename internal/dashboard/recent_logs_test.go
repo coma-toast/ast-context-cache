@@ -13,10 +13,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/dashboard/components"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
-	"github.com/coma-toast/ast-context-cache/internal/logging"
+	"github.com/coma-toast/dragonfly/internal/dashboard/components"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/logging"
 )
 
 func TestParseLogLine(t *testing.T) {

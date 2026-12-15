@@ -8,14 +8,14 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/coma-toast/ast-context-cache/internal/contextnotes"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/docs"
-	"github.com/coma-toast/ast-context-cache/internal/errs"
-	"github.com/coma-toast/ast-context-cache/internal/handoff"
-	"github.com/coma-toast/ast-context-cache/internal/mcp"
-	"github.com/coma-toast/ast-context-cache/internal/memory"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/contextnotes"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/docs"
+	"github.com/coma-toast/dragonfly/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/handoff"
+	"github.com/coma-toast/dragonfly/internal/mcp"
+	"github.com/coma-toast/dragonfly/internal/memory"
+	"github.com/coma-toast/dragonfly/internal/realtime"
 )
 
 const (

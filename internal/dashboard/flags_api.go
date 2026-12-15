@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
-	"github.com/coma-toast/ast-context-cache/internal/flags"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/flags"
+	"github.com/coma-toast/dragonfly/internal/realtime"
 )
 
 // flagSettingKeyMsg is the generic settings POST's answer for a flag key, so feature flags have

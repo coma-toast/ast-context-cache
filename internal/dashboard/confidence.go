@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/coverage"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/embedqueue"
+	"github.com/coma-toast/dragonfly/internal/coverage"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/embedqueue"
 )
 
 // tokensPerRoundEstimate is the naïve context budget used for rounds-avoided heuristic.

@@ -3,8 +3,8 @@ package context
 import (
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 const deleteSessionReturnedQueryPrefix = `DELETE FROM sessions WHERE session_id IN (`

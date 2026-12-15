@@ -6,13 +6,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/context"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
-	"github.com/coma-toast/ast-context-cache/internal/errs"
-	"github.com/coma-toast/ast-context-cache/internal/memory"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
-	"github.com/coma-toast/ast-context-cache/internal/sys"
+	"github.com/coma-toast/dragonfly/internal/context"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/memory"
+	"github.com/coma-toast/dragonfly/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/sys"
 )
 
 // parseTTL converts a TTL string ("Nd", "Nh", "Nm", or plain days) into days, hours

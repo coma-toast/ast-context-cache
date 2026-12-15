@@ -5,8 +5,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/projectlinks"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/projectlinks"
 )
 
 // Status is everything the surfaces (index_status, dashboard, CLI) show about one

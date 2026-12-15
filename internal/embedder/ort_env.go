@@ -9,9 +9,9 @@ import (
 
 	ort "github.com/yalue/onnxruntime_go"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/errs"
-	"github.com/coma-toast/ast-context-cache/internal/ortinstall"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/ortinstall"
 )
 
 // Where the ONNX Runtime library path came from (ResolveORTLib).

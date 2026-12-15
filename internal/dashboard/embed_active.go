@@ -1,11 +1,11 @@
 package dashboard
 
 import (
-	"github.com/coma-toast/ast-context-cache/internal/dashboard/components"
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
-	"github.com/coma-toast/ast-context-cache/internal/embedqueue"
-	"github.com/coma-toast/ast-context-cache/internal/mcp"
-	"github.com/coma-toast/ast-context-cache/internal/startup"
+	"github.com/coma-toast/dragonfly/internal/dashboard/components"
+	"github.com/coma-toast/dragonfly/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/embedqueue"
+	"github.com/coma-toast/dragonfly/internal/mcp"
+	"github.com/coma-toast/dragonfly/internal/startup"
 )
 
 func applyActiveEmbedder(h *components.IndexHealth) {

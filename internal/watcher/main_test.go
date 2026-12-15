@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 // TestMain opens the db pools once for the whole package. Tests used to point

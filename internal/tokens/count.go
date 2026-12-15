@@ -10,7 +10,7 @@ import (
 
 	"github.com/cespare/xxhash/v2"
 
-	"github.com/coma-toast/ast-context-cache/internal/logging"
+	"github.com/coma-toast/dragonfly/internal/logging"
 )
 
 const (

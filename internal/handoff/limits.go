@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 // Settings keys for the handoff limits. Each can be overridden by the environment variable

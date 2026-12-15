@@ -5,10 +5,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/cache"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/indexer"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/cache"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/indexer"
+	"github.com/coma-toast/dragonfly/internal/realtime"
 )
 
 const (

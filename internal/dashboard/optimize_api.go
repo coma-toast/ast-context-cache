@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/flags"
-	"github.com/coma-toast/ast-context-cache/internal/indexer"
-	"github.com/coma-toast/ast-context-cache/internal/memory"
-	"github.com/coma-toast/ast-context-cache/internal/ngramopt"
+	"github.com/coma-toast/dragonfly/internal/flags"
+	"github.com/coma-toast/dragonfly/internal/indexer"
+	"github.com/coma-toast/dragonfly/internal/memory"
+	"github.com/coma-toast/dragonfly/internal/ngramopt"
 )
 
 var (

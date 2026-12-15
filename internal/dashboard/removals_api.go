@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/coma-toast/ast-context-cache/internal/purge"
+	"github.com/coma-toast/dragonfly/internal/purge"
 )
 
 // handleRemovals reports index removals: the ones queued or running, with their

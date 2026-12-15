@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
-	"github.com/coma-toast/ast-context-cache/internal/repokey"
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
+	"github.com/coma-toast/dragonfly/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/repokey"
+	"github.com/coma-toast/dragonfly/internal/watcher"
 	"gopkg.in/yaml.v3"
 )
 

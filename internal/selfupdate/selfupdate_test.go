@@ -21,7 +21,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/version"
+	"github.com/coma-toast/dragonfly/internal/version"
 )
 
 // fakeRelease serves a release the way github.com does (releases/latest
@@ -334,4 +334,49 @@ func TestRateLimitedIgnoresOrdinaryForbidden(t *testing.T) {
 	err := rateLimited(resp)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "next check after")
+}
+
+func TestDefaultReleaseURLsPointToDragonfly(t *testing.T) {
+	assert.Equal(t, "https://github.com/coma-toast/dragonfly/releases", ReleasesURL)
+	assert.Equal(t, "https://api.github.com/repos/coma-toast/dragonfly/releases/latest", LatestReleaseURL)
+}
+
+func TestCheckFollowsRepoRenameRedirect(t *testing.T) {
+	runningAs(t, "4.0.6", "release")
+	t.Setenv("AST_GITHUB_TOKEN", "")
+	t.Setenv("GITHUB_TOKEN", "")
+
+	archive := []byte("x")
+	sum := sha256.Sum256(archive)
+	checksum := hex.EncodeToString(sum[:])
+	name := assetName("4.0.7")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case "/old/releases/latest":
+			http.Redirect(w, req, "/new/releases/latest", http.StatusMovedPermanently)
+		case "/new/releases/latest":
+			http.Redirect(w, req, "/new/releases/tag/v4.0.7", http.StatusFound)
+		case "/new/releases/download/v4.0.7/" + checksumName:
+			fmt.Fprintf(w, "%s  %s\n", checksum, name)
+		case "/new/releases/download/v4.0.7/" + name:
+			if req.Method == http.MethodHead {
+				return
+			}
+			w.Write(archive)
+		default:
+			http.NotFound(w, req)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	prevWeb := ReleasesURL
+	ReleasesURL = srv.URL + "/old/releases"
+	t.Cleanup(func() { ReleasesURL = prevWeb })
+
+	c := Check(true)
+	assert.Empty(t, c.Error)
+	assert.True(t, c.UpdateAvailable)
+	assert.Equal(t, "4.0.7", c.LatestVersion)
+	assert.Equal(t, srv.URL+"/new/releases/tag/v4.0.7", c.ReleaseURL)
 }

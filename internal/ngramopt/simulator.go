@@ -9,7 +9,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/coma-toast/ast-context-cache/internal/engineclient"
+	"github.com/coma-toast/dragonfly/internal/engineclient"
 )
 
 // ClusterKind identifies the optimization family of a CandidateCluster.

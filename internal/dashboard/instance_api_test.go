@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
-	"github.com/coma-toast/ast-context-cache/internal/httpguard"
-	"github.com/coma-toast/ast-context-cache/internal/instance"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/httpguard"
+	"github.com/coma-toast/dragonfly/internal/instance"
 )
 
 // No t.Parallel: the db pools, the instance flag name and the current name are package globals.

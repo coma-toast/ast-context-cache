@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/coma-toast/ast-context-cache/internal/codec"
+	"github.com/coma-toast/dragonfly/internal/codec"
 )
 
 // EventPreToolUseCodecExpand is the PreToolUse hook event that expands symbol-space

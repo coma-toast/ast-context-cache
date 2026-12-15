@@ -3,8 +3,8 @@ package indexer
 import (
 	"sync"
 
-	"github.com/coma-toast/ast-context-cache/internal/cache"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/cache"
+	"github.com/coma-toast/dragonfly/internal/realtime"
 )
 
 var (

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // InitUsage opens only the usage pool (settings, installer state) for short-lived CLI commands

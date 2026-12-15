@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/codescripts"
+	"github.com/coma-toast/dragonfly/internal/codescripts"
 	"github.com/fsnotify/fsnotify"
 )
 

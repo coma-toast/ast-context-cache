@@ -3,7 +3,7 @@ package installer
 import (
 	"os"
 
-	"github.com/coma-toast/ast-context-cache/rules"
+	"github.com/coma-toast/dragonfly/rules"
 )
 
 // openCodeSpec: MCP under the "mcp" key of ~/.config/opencode/opencode.jsonc (or .json) as a

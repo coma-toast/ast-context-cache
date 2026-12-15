@@ -1,6 +1,6 @@
 package embedder
 
-import "github.com/coma-toast/ast-context-cache/internal/db/dbtest"
+import "github.com/coma-toast/dragonfly/internal/db/dbtest"
 
 // A test that calls Reload starts the connectivity probe, which runs until
 // stopped and reads settings and package vars later tests set.

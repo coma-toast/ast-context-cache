@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 // Filter fragments for symbolFilterSQL, using alias s for the symbols table.

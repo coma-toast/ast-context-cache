@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/contextnotes"
+	"github.com/coma-toast/dragonfly/internal/contextnotes"
 )
 
 // The stub grammars documented in docs/stubs.md (DR-4); a producer that drifts from them

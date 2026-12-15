@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
-	"github.com/coma-toast/ast-context-cache/internal/projectmeta"
-	"github.com/coma-toast/ast-context-cache/internal/purge"
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/projectmeta"
+	"github.com/coma-toast/dragonfly/internal/purge"
+	"github.com/coma-toast/dragonfly/internal/watcher"
 )
 
 // The Watchers panel's delete button (handleDeleteWatcher -> deleteProjectData)

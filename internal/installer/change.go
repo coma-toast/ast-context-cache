@@ -13,8 +13,8 @@ import (
 
 	"github.com/pmezard/go-difflib/difflib"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // ChangeKind says what applying a FileChange does to its file.

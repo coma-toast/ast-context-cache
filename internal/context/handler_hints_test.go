@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/codescripts"
+	"github.com/coma-toast/dragonfly/internal/codescripts"
 )
 
 func TestAttachHintsOnResponse(t *testing.T) {

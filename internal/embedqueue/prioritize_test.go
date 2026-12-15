@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/embedder"
 )
 
 func TestEnsureProjectEmbeddings_drainsLowQueueForProject(t *testing.T) {

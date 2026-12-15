@@ -7,15 +7,15 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/cache"
-	"github.com/coma-toast/ast-context-cache/internal/dashboard/components"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/embedqueue"
-	"github.com/coma-toast/ast-context-cache/internal/instance"
-	"github.com/coma-toast/ast-context-cache/internal/mcp"
-	"github.com/coma-toast/ast-context-cache/internal/startup"
-	"github.com/coma-toast/ast-context-cache/internal/sys"
-	"github.com/coma-toast/ast-context-cache/internal/version"
+	"github.com/coma-toast/dragonfly/internal/cache"
+	"github.com/coma-toast/dragonfly/internal/dashboard/components"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/embedqueue"
+	"github.com/coma-toast/dragonfly/internal/instance"
+	"github.com/coma-toast/dragonfly/internal/mcp"
+	"github.com/coma-toast/dragonfly/internal/startup"
+	"github.com/coma-toast/dragonfly/internal/sys"
+	"github.com/coma-toast/dragonfly/internal/version"
 )
 
 const (

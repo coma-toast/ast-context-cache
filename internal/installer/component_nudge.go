@@ -8,8 +8,8 @@ import (
 
 	"github.com/tailscale/hujson"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
-	"github.com/coma-toast/ast-context-cache/internal/hooks"
+	"github.com/coma-toast/dragonfly/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/hooks"
 )
 
 // The search-first nudge outside Claude Code: an OpenCode plugin file and a Cursor preToolUse

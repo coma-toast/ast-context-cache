@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
 )
 
 var fixtureUntil = time.Date(2026, 10, 28, 12, 0, 0, 0, time.Local)

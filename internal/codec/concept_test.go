@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/tokens"
+	"github.com/coma-toast/dragonfly/internal/tokens"
 )
 
 // fakeConceptEmbedder is a pure-Go offline semantic embedder for unit tests inside internal/codec

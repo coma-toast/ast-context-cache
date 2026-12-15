@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 // A purge removes symbols one of two ways: through the per-row delete triggers

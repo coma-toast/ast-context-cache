@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 func waitLiveZero(t *testing.T, live *atomic.Int64) {

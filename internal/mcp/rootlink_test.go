@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
 )
 
 // JD-254: index_files with a project_path that is a symlink to a directory indexed

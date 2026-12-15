@@ -1,4 +1,5 @@
-import type { AdeStats, AstClient } from "./ast-client.ts";
+import type { DragonflyClient, DragonflyPiStats } from "./dragonfly-client.ts";
+import { getEnv } from "./env.ts";
 
 /**
  * Default codec tools list.
@@ -6,9 +7,9 @@ import type { AdeStats, AstClient } from "./ast-client.ts";
 export const DEFAULT_CODEC_TOOLS = new Set(["read", "bash", "grep", "find", "ls"]);
 
 /**
- * Bare core AST tool names that should be excluded from codec processing.
+ * Bare core Dragonfly MCP tool names excluded from codec processing.
  */
-const BARE_AST_TOOLS = new Set([
+const BARE_DRAGONFLY_TOOLS = new Set([
   "get_context_capsule",
   "search_semantic",
   "get_file_context",
@@ -21,6 +22,9 @@ const BARE_AST_TOOLS = new Set([
   "index_files",
   "search_docs",
   "fetch_doc",
+  "add_doc_source",
+  "remove_doc_source",
+  "update_doc_source",
   "list_doc_sources",
   "retrieve",
   "cache_summary",
@@ -30,6 +34,11 @@ const BARE_AST_TOOLS = new Set([
   "list_context",
   "search_context",
   "flush_context",
+  "define_context_fn",
+  "apply_context_fn",
+  "list_context_fns",
+  "get_pinned_note",
+  "report_kv_repair_event",
   "store_memory",
   "recall_memory",
   "forget_memory",
@@ -38,27 +47,39 @@ const BARE_AST_TOOLS = new Set([
   "scratchpad",
   "analyze_dead_code",
   "analyze_complexity",
+  "set_project_retention",
+  "optimize_repo",
+  "get_draft_context",
   "execute_code"
 ]);
 
 /**
- * Checks if a tool name is an AST tool.
+ * Checks if a tool name belongs to Dragonfly (or legacy ast-context-cache).
  */
-export function isAstToolName(toolName: string): boolean {
+export function isDragonflyToolName(toolName: string): boolean {
   if (!toolName) return false;
   const lower = toolName.toLowerCase();
-  if (lower.startsWith("mcp__ast-context-cache__") || lower.startsWith("mcp__ast_context_cache__")) {
+  if (
+    lower.startsWith("mcp__dragonfly__") ||
+    lower.startsWith("dragonfly__") ||
+    lower.startsWith("dragonfly:") ||
+    lower.startsWith("dragonfly/") ||
+    lower.startsWith("mcp__ast-context-cache__") ||
+    lower.startsWith("mcp__ast_context_cache__")
+  ) {
     return true;
   }
   if (lower.includes("ast-context-cache") || lower.includes("ast_context_cache")) {
     return true;
   }
-  // Check bare core tool names
-  if (BARE_AST_TOOLS.has(lower)) {
-    return true;
-  }
-  return false;
+  const bare = lower.split("__").pop()!.split(":").pop()!.split("/").pop()!;
+  return BARE_DRAGONFLY_TOOLS.has(bare);
 }
+
+/**
+ * Backward-compatible alias for isDragonflyToolName.
+ */
+export const isAstToolName = isDragonflyToolName;
 
 /**
  * Recursively checks if a value contains non-ASCII characters or \u escapes.
@@ -104,9 +125,9 @@ export interface ToolCodecConfig {
  * Loads tool codec configuration from environment variables.
  */
 export function loadToolCodecConfig(env: Record<string, string | undefined> = process.env): ToolCodecConfig {
-  const offloadChars = parseInt(env.AST_ADE_OFFLOAD_CHARS || "", 10);
-  const minEncodeChars = parseInt(env.AST_ADE_MIN_ENCODE_CHARS || "", 10);
-  const templatesOnlyEnv = env.AST_ADE_TEMPLATES_ONLY;
+  const offloadChars = parseInt(getEnv(env, "DRAGONFLY_PI_OFFLOAD_CHARS", "AST_ADE_OFFLOAD_CHARS") || "", 10);
+  const minEncodeChars = parseInt(getEnv(env, "DRAGONFLY_PI_MIN_ENCODE_CHARS", "AST_ADE_MIN_ENCODE_CHARS") || "", 10);
+  const templatesOnlyEnv = getEnv(env, "DRAGONFLY_PI_TEMPLATES_ONLY", "AST_ADE_TEMPLATES_ONLY");
 
   return {
     offloadChars: !isNaN(offloadChars) && offloadChars > 0 ? offloadChars : 6000,
@@ -157,12 +178,12 @@ export async function handleToolResult(
     content?: Array<{ type: string; text?: string; [k: string]: unknown }>;
     isError?: boolean;
   },
-  client: AstClient,
+  client: DragonflyClient,
   cfg: ToolCodecConfig,
-  stats: AdeStats,
+  stats: DragonflyPiStats,
   draftBuffer?: string[]
 ): Promise<{ content: Array<{ type: string; text?: string; [k: string]: unknown }> } | undefined> {
-  if (event.isError || isAstToolName(event.toolName) || !cfg.targetTools.has(event.toolName.toLowerCase())) {
+  if (event.isError || isDragonflyToolName(event.toolName) || !cfg.targetTools.has(event.toolName.toLowerCase())) {
     return undefined;
   }
 
@@ -202,7 +223,7 @@ export async function handleToolResult(
     const stored = await client.storeContext(
       combined,
       `${event.toolName}:${target.slice(0, 80)}`,
-      ["pi-ade", "tool-offload", event.toolName]
+      ["dragonfly-pi", "tool-offload", event.toolName]
     );
 
     if (stored && stored.ref) {
@@ -245,10 +266,10 @@ export async function handleToolResult(
  */
 export async function handleToolCall(
   event: { toolName: string; input?: Record<string, unknown> },
-  client: AstClient,
-  stats: AdeStats
+  client: DragonflyClient,
+  stats: DragonflyPiStats
 ): Promise<void> {
-  if (isAstToolName(event.toolName) || !event.input || !hasNonAsciiOrUnicodeEscape(event.input)) {
+  if (isDragonflyToolName(event.toolName) || !event.input || !hasNonAsciiOrUnicodeEscape(event.input)) {
     return;
   }
 

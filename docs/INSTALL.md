@@ -9,8 +9,8 @@
 ## Quick install
 
 ```bash
-git clone https://github.com/coma-toast/ast-context-cache.git
-cd ast-context-cache
+git clone https://github.com/coma-toast/dragonfly.git
+cd dragonfly
 make setup
 make run
 ```
@@ -19,7 +19,7 @@ make run
 
 ## Install from a release
 
-Every merge to `main` publishes a [GitHub release](https://github.com/coma-toast/ast-context-cache/releases) with prebuilt binaries for macOS (Apple Silicon) and Linux (arm64), plus `checksums.txt`. Each archive holds `ast-mcp` and these docs.
+Every merge to `main` publishes a [GitHub release](https://github.com/coma-toast/dragonfly/releases) with prebuilt binaries for macOS (Apple Silicon) and Linux (arm64), plus `checksums.txt`. Each archive holds `ast-mcp` and these docs.
 
 ```bash
 tar -xzf ast-context-cache_<version>_darwin_arm64.tar.gz

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/trail"
+	"github.com/coma-toast/dragonfly/internal/trail"
 )
 
 // latencyIterations is how many timed calls each budget's p95 is taken over.

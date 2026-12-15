@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // HTTPEmbedder calls a service that matches ast-mcp’s POST /embed JSON: request {"texts":[...]} response {"embeddings":[[...float32]...]}.

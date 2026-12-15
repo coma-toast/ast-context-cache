@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/projectlinks"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/projectlinks"
 )
 
 // TestScopedCountAndSearchResolveScopeOnce guards against the per-entry project_links

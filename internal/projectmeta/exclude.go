@@ -6,9 +6,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/ignorepatterns"
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/ignorepatterns"
+	"github.com/coma-toast/dragonfly/internal/watcher"
 )
 
 const excludeSettingKey = "project_exclude_paths"

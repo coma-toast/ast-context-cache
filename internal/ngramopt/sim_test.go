@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/engineclient"
+	"github.com/coma-toast/dragonfly/internal/engineclient"
 )
 
 func TestSelectCanonicalAndCollisionGuard(t *testing.T) {

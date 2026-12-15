@@ -3,7 +3,7 @@ package dashboard
 import (
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/embedder"
 )
 
 func TestValidateAuxONNXProviderSetting(t *testing.T) {

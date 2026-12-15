@@ -10,12 +10,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	astcontext "github.com/coma-toast/ast-context-cache/internal/context"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
-	"github.com/coma-toast/ast-context-cache/internal/indexer"
-	"github.com/coma-toast/ast-context-cache/internal/search"
-	"github.com/coma-toast/ast-context-cache/internal/trail"
+	astcontext "github.com/coma-toast/dragonfly/internal/context"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/indexer"
+	"github.com/coma-toast/dragonfly/internal/search"
+	"github.com/coma-toast/dragonfly/internal/trail"
 )
 
 // fixtureSource is the indexed file the pointer tests point into. Alpha is lines 3-5, Beta

@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/codec"
-	"github.com/coma-toast/ast-context-cache/internal/flags"
+	"github.com/coma-toast/dragonfly/internal/codec"
+	"github.com/coma-toast/dragonfly/internal/flags"
 )
 
 // decodeCodecArgs decodes symbol-encoded MCP arguments in place when feature_symbol_codec is

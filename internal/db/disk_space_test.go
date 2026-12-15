@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/logging"
+	"github.com/coma-toast/dragonfly/internal/logging"
 )
 
 func fakeFree(free uint64, err error) func(string) (uint64, error) {

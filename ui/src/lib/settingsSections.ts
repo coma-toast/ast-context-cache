@@ -138,7 +138,7 @@ export const storageSaved = (data: SettingsData): Record<string, string> => ({
 export const HOST_DISK_KEY = 'host_disk_health_url'
 
 /** The full setup guide, linked from the Host disks card. */
-export const HOST_DISK_DOC_URL = 'https://github.com/coma-toast/ast-context-cache/blob/main/docs/host-disk-health.md'
+export const HOST_DISK_DOC_URL = 'https://github.com/coma-toast/dragonfly/blob/main/docs/host-disk-health.md'
 
 export const hostDiskSaved = (data: SettingsData): Record<string, string> => ({
   [HOST_DISK_KEY]: data.HostDiskHealthURL ?? '',

@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
 )
 
 func TestStorePersistenceAcrossRestart(t *testing.T) {
@@ -32,12 +32,12 @@ func TestStorePersistenceAcrossRestart(t *testing.T) {
 	}
 	doc1 := strings.Join([]string{
 		`### internal/dashboard/components/metrics.go:1-20`,
-		"\t\"github.com/coma-toast/ast-context-cache/internal/db\"",
-		"\t\"github.com/coma-toast/ast-context-cache/internal/errs\"",
+		"\t\"github.com/coma-toast/dragonfly/internal/db\"",
+		"\t\"github.com/coma-toast/dragonfly/internal/errs\"",
 		"\tif err != nil {\n\t\treturn nil, errs.WrapMessage(\"failed query\", err)\n\t}",
 		`### internal/dashboard/components/health.go:1-20`,
-		"\t\"github.com/coma-toast/ast-context-cache/internal/db\"",
-		"\t\"github.com/coma-toast/ast-context-cache/internal/errs\"",
+		"\t\"github.com/coma-toast/dragonfly/internal/db\"",
+		"\t\"github.com/coma-toast/dragonfly/internal/errs\"",
 		"\tif err != nil {\n\t\treturn nil, errs.WrapMessage(\"failed query\", err)\n\t}",
 	}, "\n")
 
@@ -161,7 +161,7 @@ func TestStoreConcurrentAccessRace(t *testing.T) {
 		"internal/dashboard/components/memory.go",
 		"internal/dashboard/components/settings.go",
 	}
-	doc := "\t\"github.com/coma-toast/ast-context-cache/internal/db\"\n\t\"github.com/coma-toast/ast-context-cache/internal/db\"\n"
+	doc := "\t\"github.com/coma-toast/dragonfly/internal/db\"\n\t\"github.com/coma-toast/dragonfly/internal/db\"\n"
 
 	var wg sync.WaitGroup
 	for g := 0; g < 6; g++ {

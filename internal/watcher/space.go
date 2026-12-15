@@ -1,7 +1,7 @@
 package watcher
 
 import (
-	"github.com/coma-toast/ast-context-cache/internal/projectlinks"
+	"github.com/coma-toast/dragonfly/internal/projectlinks"
 )
 
 // watchSpace handles a watcher request for a wtg space root. The root is never

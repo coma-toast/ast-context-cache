@@ -1,6 +1,6 @@
 package handoff
 
-import "github.com/coma-toast/ast-context-cache/internal/db"
+import "github.com/coma-toast/dragonfly/internal/db"
 
 const (
 	selectChildLineageQuery = `SELECT h.parent_session_id, COALESCE(c.project_path, h.project_path, '')

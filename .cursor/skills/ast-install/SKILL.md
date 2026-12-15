@@ -17,8 +17,8 @@ Use this skill when the user asks to:
 
 ### 1. Clone and Setup
 ```bash
-git clone https://github.com/coma-toast/ast-context-cache.git
-cd ast-context-cache
+git clone https://github.com/coma-toast/dragonfly.git
+cd dragonfly
 make setup
 ```
 

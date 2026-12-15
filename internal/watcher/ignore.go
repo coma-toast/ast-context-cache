@@ -1,7 +1,7 @@
 package watcher
 
 import (
-	"github.com/coma-toast/ast-context-cache/internal/ignorepatterns"
+	"github.com/coma-toast/dragonfly/internal/ignorepatterns"
 )
 
 // EnsureDefaultIgnoreGlobs seeds default watcher ignore patterns when unset.

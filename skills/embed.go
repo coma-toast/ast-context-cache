@@ -6,7 +6,7 @@ import (
 	"embed"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 //go:embed agents/SKILL.md install/SKILL.md usage/SKILL.md operator/SKILL.md

@@ -9,7 +9,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/coma-toast/ast-context-cache/internal/httpguard"
+	"github.com/coma-toast/dragonfly/internal/httpguard"
 )
 
 // ─── WebSocket hub ────────────────────────────────────────────────────

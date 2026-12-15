@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/coma-toast/ast-context-cache/internal/tokens"
+	"github.com/coma-toast/dragonfly/internal/tokens"
 )
 
 // Codebook holds an append-only, prefix-free table of path and macro symbol mappings.

@@ -6,7 +6,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/realtime"
 )
 
 // driveMonitorInterval is how often the data directory's reachability is checked.

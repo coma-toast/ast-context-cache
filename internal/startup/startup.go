@@ -3,7 +3,7 @@ package startup
 import (
 	"sync"
 
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/realtime"
 )
 
 type Phase string

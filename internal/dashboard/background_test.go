@@ -1,8 +1,8 @@
 package dashboard
 
 import (
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/watcher"
 )
 
 // Handlers refresh the projects cache in the background, reading the db pools

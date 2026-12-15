@@ -1,6 +1,6 @@
 package components
 
-import "github.com/coma-toast/ast-context-cache/internal/startup"
+import "github.com/coma-toast/dragonfly/internal/startup"
 
 func (h IndexHealth) StartupMessage() string {
 	if !startup.Starting() {

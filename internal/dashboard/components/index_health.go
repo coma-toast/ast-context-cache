@@ -3,7 +3,7 @@ package components
 import (
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/sys"
+	"github.com/coma-toast/dragonfly/internal/sys"
 )
 
 type EmbedActivityItem struct {

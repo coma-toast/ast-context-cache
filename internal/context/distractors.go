@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/render"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/render"
 )
 
 const (

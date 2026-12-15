@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/flags"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/flags"
+	"github.com/coma-toast/dragonfly/internal/realtime"
 )
 
 // Server-to-client delivery for both eras. A legacy client opens GET /mcp with its

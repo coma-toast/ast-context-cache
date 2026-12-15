@@ -5,11 +5,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/memory"
-	"github.com/coma-toast/ast-context-cache/internal/purge"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
-	"github.com/coma-toast/ast-context-cache/internal/search"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/memory"
+	"github.com/coma-toast/dragonfly/internal/purge"
+	"github.com/coma-toast/dragonfly/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/search"
 )
 
 // PruneSnapshot is a point-in-time view of a database prune for the dashboard.

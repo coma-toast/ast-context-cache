@@ -6,8 +6,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
-	"github.com/coma-toast/ast-context-cache/internal/startup"
+	"github.com/coma-toast/dragonfly/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/startup"
 )
 
 const (

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // OllamaEmbedder uses Ollama’s POST /api/embed. Default model nomic-embed-text is 768-dim, matching the vector store.
