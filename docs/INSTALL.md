@@ -19,7 +19,7 @@ make run
 
 ## Install from a release
 
-Every merge to `main` publishes a [GitHub release](https://github.com/coma-toast/dragonfly/releases) with prebuilt binaries for macOS (Apple Silicon) and Linux (arm64), plus `checksums.txt`. Each archive holds `ast-mcp` and these docs.
+Every merge to `main` publishes a [GitHub release](https://github.com/coma-toast/dragonfly/releases) with prebuilt binaries for macOS (Apple Silicon) and Linux (amd64 and arm64), plus `checksums.txt`. Each archive holds `ast-mcp` and these docs.
 
 ```bash
 tar -xzf ast-context-cache_<version>_darwin_arm64.tar.gz
@@ -31,6 +31,14 @@ The binary needs no build tools. The local ONNX embedding backend also needs the
 ### Updating
 
 Dashboard **Settings → Updates** compares the running build with the latest release. **Update** downloads the archive for this platform, checks it against `checksums.txt`, and replaces `ast-mcp` in place, keeping the old binary as `ast-mcp.prev`; **Restart now** then switches over to the path ast-mcp was started from (resolved at startup, so it never re-runs `ast-mcp.prev`). A build from source is offered the release too, with a warning, since its version number may not match its code. If a supervisor rebuilds ast-mcp from source on restart (for example an mcp-local `build_command`), remove that step, or it will overwrite the installed release.
+
+**Upgrading `≤ v5.0.43` across the `ast-context-cache` → `dragonfly` repo rename:** Pre-`v5.0.44` builds stop at the first redirect on the old repo URL and report `"GitHub releases did not point to a latest release"`. Bridge once onto `v5.0.44+` using [`scripts/update.sh`](../scripts/update.sh) (downloads, SHA-256 checks, backs up to `ast-mcp.prev`, and swaps in place):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/coma-toast/dragonfly/main/scripts/update.sh | bash -s -- --target /path/to/ast-mcp
+```
+
+Alternatively, start the existing `≤ v5.0.43` server once with `AST_GITHUB_TOKEN` (or `GITHUB_TOKEN`) set so **Settings → Updates** uses the GitHub API endpoint (which follows the repo-rename redirect), install `v5.0.44+`, restart, and unset the token. See [MIGRATING.md](MIGRATING.md#upgrading-across-the-dragonfly-rename--v5043--v5044).
 
 ### Restarting
 
