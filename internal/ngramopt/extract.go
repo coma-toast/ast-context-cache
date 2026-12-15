@@ -122,7 +122,7 @@ func extractFile(f FileScanEntry, src []byte) FileParseSummary {
 
 	sl := sitterLangFor(f.Language)
 	if sl == nil || f.ParserMode != "ast" {
-		summary.Idioms = extractTokenOnlyIdioms(f, src)
+		summary.Idioms = extractTokenOnlyIdioms(f, src, nil)
 		return summary
 	}
 
@@ -130,7 +130,7 @@ func extractFile(f FileScanEntry, src []byte) FileParseSummary {
 	parser.SetLanguage(sl)
 	tree, err := parser.ParseCtx(context.Background(), nil, src)
 	if err != nil || tree == nil {
-		summary.Idioms = extractTokenOnlyIdioms(f, src)
+		summary.Idioms = extractTokenOnlyIdioms(f, src, nil)
 		return summary
 	}
 	defer tree.Close()
@@ -163,11 +163,39 @@ func extractFile(f FileScanEntry, src []byte) FileParseSummary {
 		}
 		summary.ScopeNames[scopeID] = names
 	}
-	summary.Idioms = append(summary.Idioms, extractTokenOnlyIdioms(f, src)...)
+	summary.Idioms = append(summary.Idioms, extractTokenOnlyIdioms(f, src, collectExcludedIdiomSpans(root))...)
 	return summary
 }
 
-func extractTokenOnlyIdioms(f FileScanEntry, src []byte) []BoilerplateIdiom {
+func collectExcludedIdiomSpans(root *sitter.Node) []byteSpan {
+	if root == nil {
+		return nil
+	}
+	var spans []byteSpan
+	walkAST(root, func(c *sitter.Node) bool {
+		switch c.Type() {
+		case "string", "template_string", "regex",
+			"interpreted_string_literal", "raw_string_literal", "rune_literal",
+			"string_literal", "char_literal",
+			"comment", "line_comment", "block_comment":
+			spans = append(spans, byteSpan{start: int(c.StartByte()), end: int(c.EndByte())})
+			return false
+		}
+		return true
+	})
+	return spans
+}
+
+func lineOverlapsExcluded(excluded []byteSpan, start, end int) bool {
+	for _, sp := range excluded {
+		if start < sp.end && sp.start < end {
+			return true
+		}
+	}
+	return false
+}
+
+func extractTokenOnlyIdioms(f FileScanEntry, src []byte, excluded []byteSpan) []BoilerplateIdiom {
 	var idioms []BoilerplateIdiom
 	lines := strings.Split(string(src), "\n")
 	offset := 0
@@ -175,8 +203,11 @@ func extractTokenOnlyIdioms(f FileScanEntry, src []byte) []BoilerplateIdiom {
 		wsLen := len(raw) - len(strings.TrimLeft(raw, " \t"))
 		leadingWS := raw[:wsLen]
 		rawLine := strings.TrimRight(raw[wsLen:], "\r")
+		startByte := offset + wsLen
+		endByte := startByte + len(rawLine)
 		trimmed := strings.TrimSpace(rawLine)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "//") {
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "//") ||
+			lineOverlapsExcluded(excluded, startByte, endByte) {
 			offset += len(raw) + 1
 			continue
 		}
@@ -194,8 +225,8 @@ func extractTokenOnlyIdioms(f FileScanEntry, src []byte) []BoilerplateIdiom {
 				Normalized: normalizeIdiomLine(trimmed),
 				RawLine:    rawLine,
 				LeadingWS:  leadingWS,
-				StartByte:  offset + wsLen,
-				EndByte:    offset + wsLen + len(rawLine),
+				StartByte:  startByte,
+				EndByte:    endByte,
 				Line:       idx + 1,
 			})
 		}

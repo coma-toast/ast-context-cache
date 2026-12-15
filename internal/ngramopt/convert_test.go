@@ -254,3 +254,41 @@ func Run() string { return FetchUser("a") + GetAccount("b") }
 	}
 	assert.True(t, foundExportedSig, "expected exported signature_drift cluster with declaration + call-site edits")
 }
+
+func TestBoilerplateSkipsRawStringsAndLargeRepoScopedSeedScoring(t *testing.T) {
+	// 1. Raw string literal containing `if err!=nil{` must never produce a boilerplate_idiom edit.
+	repo := t.TempDir()
+	src := "package strguard\n\nconst sample = `if err!=nil{\n\treturn nil\n}`\n\nfunc f1(err error) error {\n\tif err != nil {\n\t\treturn err\n\t}\n\treturn nil\n}\n\nfunc f2(err error) error {\n\tif err!=nil{\n\t\treturn err\n\t}\n\treturn nil\n}\n"
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "str.go"), []byte(src), 0o644))
+
+	tok, err := NewTokenizer(TokenizerConfig{Mode: "offline"})
+	require.NoError(t, err)
+	res, err := ExtractRepo(repo, ScanOptions{CacheDir: t.TempDir()})
+	require.NoError(t, err)
+	clusters := DetectClusters(*res, res.Config, tok, nil)
+	for _, c := range clusters {
+		if c.Kind != ClusterBoilerplateIdiom {
+			continue
+		}
+		for _, ed := range c.Edits {
+			assert.Greater(t, ed.Line, 5, "raw string line 3 must never be edited")
+		}
+	}
+
+	// 2. Large repo (>30 files) uses parallel scoped-seed scoring and keeps positive-gain clusters.
+	bigRepo := t.TempDir()
+	for i := 0; i < 36; i++ {
+		name := filepath.Join(bigRepo, strings.ReplaceAll("peer_X.go", "X", itoa(i)))
+		content := "package big\nfunc peer" + itoa(i) + "(config int) int { return config + config + 1 }\n"
+		require.NoError(t, os.WriteFile(name, []byte(content), 0o644))
+	}
+	target := "package big\nfunc targetA(cfg int) int { return cfg + cfg + 1 }\nfunc targetB(cfg int) int { return cfg + cfg + 1 }\n"
+	require.NoError(t, os.WriteFile(filepath.Join(bigRepo, "target.go"), []byte(target), 0o644))
+
+	bigRes, err := ExtractRepo(bigRepo, ScanOptions{CacheDir: t.TempDir()})
+	require.NoError(t, err)
+	bigClusters := DetectClusters(*bigRes, bigRes.Config, tok, nil)
+	rep := ScoreAndRank(bigClusters, *bigRes, tok, nil)
+	assert.NotEmpty(t, rep.Clusters)
+	assert.Greater(t, rep.TotalSavedSteps, 0)
+}

@@ -590,7 +590,7 @@ func isIdentByte(ch byte) bool {
 func detectBoilerplateIdioms(res ExtractResult, cfg RepoOptConfig, tok Tokenizer, used map[string][]byteSpan) []CandidateCluster {
 	byEquiv := map[string][]BoilerplateIdiom{}
 	for _, idm := range res.Idioms {
-		if idm.RawLine == "" || idm.StartByte >= idm.EndByte {
+		if idm.Language == "text" || idm.RawLine == "" || idm.StartByte >= idm.EndByte {
 			continue
 		}
 		if overlapsUsed(used, idm.File, idm.StartByte, idm.EndByte) {
