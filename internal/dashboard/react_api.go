@@ -156,11 +156,13 @@ func handleDashboardSettingsJSON(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(data)
 }
 
-// redactEmbedSecrets swaps the embed bearer and API key for set markers: the browser never
+// redactEmbedSecrets swaps the embed bearer and API keys for set markers: the browser never
 // receives them, and the Settings form leaves a blank secret unchanged.
 func redactEmbedSecrets(data *components.SettingsData) {
 	data.EmbedHTTPBearerSet, data.EmbedOpenAIAPIKeySet = data.EmbedHTTPBearer != "", data.EmbedOpenAIAPIKey != ""
 	data.EmbedHTTPBearer, data.EmbedOpenAIAPIKey = "", ""
+	data.DragonflyEngineAPIKeySet = data.DragonflyEngineAPIKey != ""
+	data.DragonflyEngineAPIKey = ""
 }
 
 func handleDashboardRecentSplitJSON(w http.ResponseWriter, r *http.Request) {

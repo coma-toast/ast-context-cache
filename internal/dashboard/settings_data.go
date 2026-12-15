@@ -96,6 +96,8 @@ func buildSettingsData(opts settingsBuildOpts) components.SettingsData {
 		EmbedAuxBackend:          strings.TrimSpace(db.GetSetting("EMBED_AUX_BACKEND", "onnx")),
 		DataDir:                  db.GetDataDir(),
 		DataDirSize:              dataDirSize(),
+		DragonflyEngineURL:       settings["dragonfly_engine_url"],
+		DragonflyEngineAPIKey:    settings["dragonfly_engine_api_key"],
 	}
 	if data.EmbedAuxBackend == "" {
 		data.EmbedAuxBackend = "onnx"

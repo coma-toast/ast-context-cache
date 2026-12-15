@@ -21,10 +21,12 @@ export function DragonflyEngineCard({
   initialStats,
   projectPath,
   onOpenAnalytics,
+  onOpenSettings,
 }: {
   initialStats?: EngineStatsResponse
   projectPath?: string
   onOpenAnalytics?: () => void
+  onOpenSettings?: () => void
 } = {}) {
   const [stats, setStats] = useState<EngineStatsResponse | null>(initialStats ?? null)
 
@@ -49,6 +51,7 @@ export function DragonflyEngineCard({
   }, [initialStats, projectPath])
 
   if (!stats || !stats.enabled) {
+    const configureHandler = onOpenSettings ?? onOpenAnalytics
     return (
       <Card variant="outlined" sx={{ mb: 2 }}>
         <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
@@ -58,8 +61,8 @@ export function DragonflyEngineCard({
             </Typography>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <Chip size="small" label="Standalone" variant="outlined" />
-              {onOpenAnalytics && (
-                <Button size="small" onClick={onOpenAnalytics}>
+              {configureHandler && (
+                <Button size="small" onClick={configureHandler}>
                   Configure
                 </Button>
               )}

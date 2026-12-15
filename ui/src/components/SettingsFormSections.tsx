@@ -93,7 +93,7 @@ const DraftSwitch = ({ draft, k, label }: { draft: SettingsDraft; k: string; lab
  * A write-only secret: the field starts blank and blank means unchanged. When one is stored,
  * Clear marks it for removal on Save.
  */
-const SecretField = ({ draft, k, label, saved }: { draft: SettingsDraft; k: string; label: string; saved: Record<string, string> }) => {
+export const SecretField = ({ draft, k, label, saved }: { draft: SettingsDraft; k: string; label: string; saved: Record<string, string> }) => {
   const cleared = saved[k] === SECRET_SET && !draft.secretSet(k) && draft.value(k) === ''
   const helper = cleared ? 'Removed when you save' : draft.secretSet(k) ? 'Saved. Leave blank to keep it, or type a new one.' : 'Not set'
   return (

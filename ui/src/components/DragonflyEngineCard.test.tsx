@@ -131,4 +131,67 @@ describe('DragonflyEngineCard', () => {
     expect(text).toContain('3-gram')
     expect(text).toContain('8-gram')
   })
+
+  it('routes Configure to onOpenSettings first, falling back to onOpenAnalytics, and routes Engine analytics to onOpenAnalytics', async () => {
+    const onOpenSettings = vi.fn()
+    const onOpenAnalytics = vi.fn()
+
+    await act(async () => {
+      root.render(
+        <ThemeProvider theme={dashboardTheme}>
+          <DragonflyEngineCard
+            initialStats={{ enabled: false, connected: false }}
+            onOpenSettings={onOpenSettings}
+            onOpenAnalytics={onOpenAnalytics}
+          />
+        </ThemeProvider>,
+      )
+    })
+
+    const cfgBtn1 = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Configure')
+    expect(cfgBtn1).toBeTruthy()
+    await act(async () => {
+      cfgBtn1?.click()
+    })
+    expect(onOpenSettings).toHaveBeenCalledTimes(1)
+    expect(onOpenAnalytics).not.toHaveBeenCalled()
+
+    await act(async () => {
+      root.render(
+        <ThemeProvider theme={dashboardTheme}>
+          <DragonflyEngineCard
+            initialStats={{ enabled: false, connected: false }}
+            onOpenAnalytics={onOpenAnalytics}
+          />
+        </ThemeProvider>,
+      )
+    })
+
+    const cfgBtn2 = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Configure')
+    expect(cfgBtn2).toBeTruthy()
+    await act(async () => {
+      cfgBtn2?.click()
+    })
+    expect(onOpenAnalytics).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      root.render(
+        <ThemeProvider theme={dashboardTheme}>
+          <DragonflyEngineCard
+            initialStats={{ enabled: true, connected: true, mode: 'dynamic' }}
+            onOpenSettings={onOpenSettings}
+            onOpenAnalytics={onOpenAnalytics}
+          />
+        </ThemeProvider>,
+      )
+    })
+
+    const analyticsBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Engine analytics')
+    expect(analyticsBtn).toBeTruthy()
+    await act(async () => {
+      analyticsBtn?.click()
+    })
+    expect(onOpenAnalytics).toHaveBeenCalledTimes(2)
+    expect(onOpenSettings).toHaveBeenCalledTimes(1)
+  })
 })

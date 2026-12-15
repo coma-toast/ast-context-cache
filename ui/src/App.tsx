@@ -313,6 +313,20 @@ function DashboardInner() {
     [memorySubTab, selectedKBRef, syncHistory],
   )
 
+  const openEngineSettings = useCallback(() => {
+    setTab('settings')
+    setMobileOpen(false)
+    if (typeof window !== 'undefined') {
+      const base = buildUrlForState('settings', memorySubTab, selectedKBRef).split('#')[0]
+      const target = `${base}#settings-engine`
+      const current = `${window.location.pathname}${window.location.search}${window.location.hash}`
+      if (target !== current) {
+        window.history.pushState(null, '', target)
+      }
+      window.dispatchEvent(new Event('hashchange'))
+    }
+  }, [memorySubTab, selectedKBRef])
+
   const handleSubTabChange = useCallback(
     (nextSub: MemorySubTab) => {
       setMemorySubTab(nextSub)
@@ -502,6 +516,7 @@ function DashboardInner() {
                 onChanged={() => load(['stats', 'weeklyDigest', 'featureCoverage', 'contextSessions', 'indexHealth'])}
                 onHandoffsChanged={() => load(['handoffTrees', 'stats'])}
                 onOpenEngineAnalytics={() => handleTabChange('analytics')}
+                onOpenEngineSettings={openEngineSettings}
               />
               {indexHealth && (
                 <WatchersPanel
@@ -548,7 +563,7 @@ function DashboardInner() {
             <ErrorBoundary label="Analytics">
               <AnalyticsTab projectId={pid} />
               <Box sx={{ mt: 3 }}>
-                <DragonflyEngineAnalytics projectPath={pid} />
+                <DragonflyEngineAnalytics projectPath={pid} onOpenSettings={openEngineSettings} />
                 <CodebaseOptimizerPanel projectPath={pid} />
               </Box>
             </ErrorBoundary>
