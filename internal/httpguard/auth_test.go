@@ -1,6 +1,7 @@
 package httpguard
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -438,4 +439,40 @@ func TestLoginTitleUsesInstanceName(t *testing.T) {
 	body := rr.Body.String()
 	assert.Contains(t, body, "jd &lt;b&gt;bold&lt;/b&gt; · Dragonfly login", "title includes the escaped name")
 	assert.NotContains(t, body, "<b>bold</b>", "name must be HTML-escaped")
+}
+
+func TestUnixSocketAuth(t *testing.T) {
+	assert.False(t, IsUnixSocket(nil))
+	assert.False(t, IsUnixSocket(httptest.NewRequest(http.MethodGet, "/mcp", nil)))
+
+	ctx := WithUnixSocket(context.Background())
+	reqWithCtx := httptest.NewRequest(http.MethodPost, "/mcp", nil).WithContext(ctx)
+	reqWithCtx.RemoteAddr = "@"
+	assert.True(t, IsUnixSocket(reqWithCtx))
+
+	withToken(t, testToken)
+
+	t.Run("Authorized bypasses bearer token on unix socket", func(t *testing.T) {
+		assert.True(t, Authorized(reqWithCtx))
+
+		tcpReq := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		tcpReq.RemoteAddr = tailnetAddr
+		assert.False(t, Authorized(tcpReq), "non-unix non-loopback TCP request still requires token")
+	})
+
+	t.Run("WrapUnixSocket marks request for RequireMCPAuth", func(t *testing.T) {
+		h := RequireMCPAuth(okHandler(), "/health")
+
+		unixReq := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		unixReq.RemoteAddr = "@"
+		rr := httptest.NewRecorder()
+		WrapUnixSocket(h).ServeHTTP(rr, unixReq)
+		assert.Equal(t, http.StatusOK, rr.Code)
+
+		tcpReq := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		tcpReq.RemoteAddr = tailnetAddr
+		rrTCP := httptest.NewRecorder()
+		h.ServeHTTP(rrTCP, tcpReq)
+		assert.Equal(t, http.StatusUnauthorized, rrTCP.Code)
+	})
 }

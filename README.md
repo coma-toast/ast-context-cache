@@ -79,7 +79,7 @@ git clone https://github.com/coma-toast/dragonfly.git && cd dragonfly
 make setup && make run
 ```
 
-Servers bind to loopback only (`http://127.0.0.1:7821/mcp` and `http://127.0.0.1:7830`); for Tailscale/LAN access, see [remote access](docs/INSTALL.md#remote-access-tailscale).
+Servers bind to loopback only (`http://127.0.0.1:7821/mcp` and `http://127.0.0.1:7830`); for Tailscale/LAN access, see [remote access](docs/INSTALL.md#remote-access-tailscale), or for Docker/`sbx` sandboxes and federated Hub/Spoke mode see [sandbox & remote access](docs/INSTALL.md#sandbox--remote-access-docker-sbx-and-hub-mode).
 
 ### Connect your editor
 
@@ -208,6 +208,9 @@ Non-empty env vars override matching dashboard settings. Newer `DRAGONFLY_*` ali
 | `AST_LISTEN` / `AST_LISTEN_EXTRA` / `AST_TRUSTED_HOSTS` / `AST_ACCESS_TOKEN` | Bind IP, extra Tailscale/LAN IPs, allowed `Host`/`Origin`, bearer token | `127.0.0.1` / unset / unset / unset |
 | `AST_INSTANCE_NAME` / `AST_INSTANCE_FAVICON_COLOR` / `_BADGE` | Tab title, login scope, custom favicon color & 1–2 char badge | Unset (Settings value) |
 | `DRAGONFLY_MCP_PORT` (`AST_MCP_PORT`) / `AST_DASHBOARD_PORT` | MCP & dashboard HTTP ports | `7821` / `7830` |
+| `DRAGONFLY_MCP_SOCKET` / `DRAGONFLY_PATH_MAPS` | Unix domain socket listener & `guest=host` path maps (`AST_*` fallback) | Unset / unset |
+| `DRAGONFLY_HUB_URL` / `DRAGONFLY_HUB_TOKEN` / `DRAGONFLY_HUB_LOCAL_EMBED` | Pattern B hub URL, bearer token, and keep-local-embedder flag (`AST_*` fallback) | Unset / unset / `false` |
+| `DRAGONFLY_REMOTE_URL` (`AST_REMOTE_URL`) | Upstream `--remote` URL for `dragonfly proxy` | Unset |
 | `AST_LOG_FORMAT` / `AST_LOG_LEVEL` | `log/slog` format (`text`\|`json`) & level | `text` / `info` |
 | `AST_GITHUB_TOKEN` (`GITHUB_TOKEN`) | Optional GitHub token for Settings → Updates | Unset |
 | `AST_MCP_TIER` / `AST_MCP_CODE_MODE` / `DRAGONFLY_MCP_TOOLS_CONFIG` (`AST_MCP_TOOLS_CONFIG`) | Tool tier, `execute_code` switch, `tools.json` path | `complete` / on / `~/.dragonfly/tools.json` |

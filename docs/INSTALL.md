@@ -80,9 +80,15 @@ Starts the MCP server on `http://127.0.0.1:7821/mcp` and the dashboard on `http:
 
 | Flag / env | Default | Purpose |
 |---|---|---|
-| `--mcp-port` / `AST_MCP_PORT` | 7821 | MCP HTTP port. The installer CLI (`--mcp-port` default) and the Claude Code hooks read `AST_MCP_PORT` too, so one export moves the server, its registrations, and the hooks together. |
-| `--dashboard-port` / `AST_DASHBOARD_PORT` | 7830 | Dashboard HTTP port |
-| `--listen` / `AST_LISTEN` | `127.0.0.1` | Address both servers bind. The default loopback bind also listens on `[::1]`, so `http://localhost:7821/mcp` works wherever `localhost` resolves to IPv6. Docker sets `0.0.0.0` so published ports work. |
+| `--mcp-port` / `AST_MCP_PORT` | 7821 | MCP HTTP port (`DRAGONFLY_MCP_PORT` takes precedence). The installer CLI (`--mcp-port` default) and the Claude Code hooks read `AST_MCP_PORT` too, so one export moves the server, its registrations, and the hooks together. |
+| `--dashboard-port` / `AST_DASHBOARD_PORT` | 7830 | Dashboard HTTP port (`DRAGONFLY_DASHBOARD_PORT` takes precedence) |
+| `--listen` / `AST_LISTEN` | `127.0.0.1` | Address both servers bind (`DRAGONFLY_LISTEN` takes precedence). The default loopback bind also listens on `[::1]`, so `http://localhost:7821/mcp` works wherever `localhost` resolves to IPv6. Docker sets `0.0.0.0` so published ports work. |
+| `--mcp-socket` / `DRAGONFLY_MCP_SOCKET` | unset | Optional Unix domain socket path for local/sandbox MCP requests (`AST_MCP_SOCKET` fallback). Bypasses bearer auth via `WrapUnixSocket`. |
+| `--path-map` / `DRAGONFLY_PATH_MAPS` | unset | Repeatable `guest=host` path translation rules (`AST_PATH_MAPS` fallback; requests can also send `X-Dragonfly-Path-Map`). |
+| `--hub-url` / `DRAGONFLY_HUB_URL` | unset | Central Dragonfly Hub URL (`http://`, `https://`, or `unix:///abs/path.sock`; `AST_HUB_URL` fallback) for Pattern B federated mode. |
+| `--hub-token` / `DRAGONFLY_HUB_TOKEN` | unset | Bearer token for authenticating to the central Hub (`AST_HUB_TOKEN` fallback). |
+| `--hub-local-embed` / `DRAGONFLY_HUB_LOCAL_EMBED` | `false` | Keep the spoke's own embedder in Hub mode instead of automatically offloading `/embed` to the Hub. |
+| `DRAGONFLY_REMOTE_URL` / `AST_REMOTE_URL` | unset | Default `--remote` upstream URL for `dragonfly proxy`. |
 | `AST_LISTEN_EXTRA` | unset | Extra IPs both servers also listen on, comma or newline separated (for example a Tailscale IP). Overrides and locks Settings → Network access. See [Remote access](#remote-access-tailscale). |
 | `AST_TRUSTED_HOSTS` | unset | Extra hostnames (for example a MagicDNS name) accepted in `Host` and `Origin` headers. Overrides and locks the setting. |
 | `AST_ACCESS_TOKEN` | unset | Token every non-loopback client must present. Overrides and locks the setting. |
@@ -134,6 +140,56 @@ Notes:
 - Traffic is plain HTTP inside the tailnet (WireGuard encrypts it between devices). Don't expose these ports beyond networks you trust.
 - A reverse proxy on the same machine, such as `tailscale serve`, connects from loopback, so its clients skip the token. Put authentication in the proxy if you use one.
 - With `--listen 0.0.0.0` (Docker) extra addresses are not opened separately because the base bind already covers every interface; they still count as trusted hosts. Set `AST_ACCESS_TOKEN` in the environment there, since a token stored in Settings only takes effect once the databases have opened during startup.
+
+## Sandbox & remote access (Docker, sbx, and Hub mode)
+
+Dragonfly supports two remote-workspace patterns depending on where your repository files live:
+
+### Pattern A: Host server + sandbox proxy (`--mcp-socket`, `--path-map`, `dragonfly proxy`)
+
+When the host already holds the repo (for example a Docker bind mount or `sbx` microVM mounting `/Users/me/repo` at `/workspace`), run one Dragonfly server on the host and forward requests from inside the sandbox:
+
+1. **Expose a Unix socket or HTTP listener on the host** (and optionally set a default path map):
+
+   ```bash
+   dragonfly --mcp-socket /tmp/dragonfly.sock --path-map /workspace=/Users/me/repo
+   ```
+
+   Bind-mount `/tmp/dragonfly.sock` into the sandbox (or reach the host over TCP/Tailscale with `Authorization: Bearer <token>`). Unix-socket connections are marked local by `WrapUnixSocket` and skip bearer auth while keeping TCP listeners guarded.
+
+2. **Forward requests from the sandbox with `dragonfly proxy`**:
+
+   - **HTTP proxy** (default `127.0.0.1:7821` inside the sandbox, translating `/workspace` ↔ `/Users/me/repo` via `X-Dragonfly-Path-Map`):
+
+     ```bash
+     dragonfly proxy --remote unix:///run/dragonfly.sock --path-map /workspace=/Users/me/repo
+     # or over HTTP(S) with a bearer token:
+     DRAGONFLY_REMOTE_URL=https://hub.tailnet.ts.net:7821 DRAGONFLY_ACCESS_TOKEN=<token> \
+       dragonfly proxy --path-map /workspace=/Users/me/repo
+     ```
+
+   - **Stdio bridge** (`--stdio`) for MCP clients that launch a local command:
+
+     ```bash
+     dragonfly proxy --stdio --remote unix:///run/dragonfly.sock --path-map /workspace=/Users/me/repo
+     ```
+
+   On each request, Dragonfly merges `--path-map` (`DRAGONFLY_PATH_MAPS`) with `X-Dragonfly-Path-Map` headers, rewrites inbound `project_path`/`path`/`file`/`path_prefix`/`changed_files`/`pointers[].key` arguments before indexing or searching, and rewrites host paths back to guest paths in response text.
+
+### Pattern B: Federated Hub + Spoke (`--hub-url`, `--hub-token`)
+
+When a remote sandbox, VM, or laptop has its own local checkout (and no shared filesystem with your central Dragonfly host), run a local **spoke** instance backed by a central **hub**:
+
+```bash
+DRAGONFLY_HUB_TOKEN=<token> dragonfly \
+  --hub-url https://hub.tailnet.ts.net:7821 \
+  --path-map /workspace=/home/coder/repo
+```
+
+- **Local code, shared state:** Code indexing and AST search (`index_files`, `get_context_capsule`, `get_file_context`, `get_project_map`, impact tools, `retrieve` code chunks) run locally on the spoke. Stateful tools—virtual context/CLM (`store_context`, `fetch_context`, `edit_context`, …), structured memory (`store_memory`, `recall_memory`, `forget_memory`), handoffs (`handoff`, `open_handoff`, `scratchpad`), docs (`search_docs`, `fetch_doc`, …), and `search_semantic(doc_type=doc)`—forward to the hub.
+- **Hybrid `retrieve` & offload:** `retrieve` on the spoke combines local code chunks with hub `recall_memory` and `search_docs`, and oversized tool results offload to the hub via `store_context`.
+- **Automatic `/embed` offload:** Unless `EMBED_BACKEND` is already set or `--hub-local-embed` (`DRAGONFLY_HUB_LOCAL_EMBED=true`) is passed, the spoke sets `EMBED_BACKEND=http` and routes `/embed` calls (including over `unix:///...`) to the hub so the spoke never loads local ONNX Runtime or model weights.
+- **`/health` status:** Reports `"hub": {"enabled": true, "url": "..."}` and `"mcp_socket": "..."` when configured.
 
 ## Shell function (optional)
 

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	stdctx "context"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -311,12 +312,23 @@ func (r codeResult) offload(text, output string, args map[string]any, projectPat
 	if session == "" {
 		session = "offload-" + time.Now().UTC().Format(time.DateOnly)
 	}
-	stored, err := contextnotes.StoreOffload(session, projectPath, text, r.tool, args, r.target)
-	if err != nil {
-		logger.Warn("Failed to offload tool result", "tool", r.tool, "tokens", total, "error", err)
-		return text
+	var ref string
+	if hc := GetHubClient(); hc != nil {
+		var err error
+		ref, err = hc.StoreOffload(stdctx.Background(), session, projectPath, text, r.tool, r.target)
+		if err != nil {
+			logger.Warn("Failed to offload tool result to hub", "tool", r.tool, "tokens", total, "error", err)
+			return text
+		}
+	} else {
+		stored, err := contextnotes.StoreOffload(session, projectPath, text, r.tool, args, r.target)
+		if err != nil {
+			logger.Warn("Failed to offload tool result", "tool", r.tool, "tokens", total, "error", err)
+			return text
+		}
+		ref = stored.Ref
 	}
-	stub := contextnotes.OffloadStub(stored.Ref, r.tool, r.target, total)
+	stub := contextnotes.OffloadStub(ref, r.tool, r.target, total)
 	jsonStub := ""
 	if output == outputJSON {
 		jsonStub = stub

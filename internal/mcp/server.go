@@ -118,6 +118,7 @@ func handlePost(w http.ResponseWriter, r *http.Request) {
 // session, so forcing a re-initialize would only interrupt the client. A live session's
 // tools/list is frozen at first use.
 func handleLegacy(w http.ResponseWriter, r *http.Request, rpcReq JSONRPCRequest) {
+	reqOpts := extractRequestOptions(r)
 	sessionID := r.Header.Get(headerSessionID)
 	if sessionID != "" && !hub.touch(sessionID) {
 		sessionID = ""
@@ -134,7 +135,7 @@ func handleLegacy(w http.ResponseWriter, r *http.Request, rpcReq JSONRPCRequest)
 	case "ping":
 		writeRPC(w, http.StatusOK, rpcResult(rpcReq.ID, map[string]any{}))
 	default:
-		if !dispatch(w, rpcReq, sessionID) {
+		if !dispatchWithOptions(w, rpcReq, sessionID, reqOpts) {
 			writeRPC(w, http.StatusOK, rpcError(rpcReq.ID, &JSONRPCError{Code: MethodNotFound, Message: "Unknown method: " + rpcReq.Method}))
 		}
 	}
@@ -144,6 +145,7 @@ func handleLegacy(w http.ResponseWriter, r *http.Request, rpcReq JSONRPCRequest)
 // the body, then answer through the shared dispatch and add the fields this revision
 // requires. Any Mcp-Session-Id header is ignored.
 func handleModern(w http.ResponseWriter, r *http.Request, rpcReq JSONRPCRequest) {
+	reqOpts := extractRequestOptions(r)
 	if rerr, status := validateModern(r, rpcReq); rerr != nil {
 		writeRPC(w, status, rpcError(rpcReq.ID, rerr))
 		return
@@ -157,7 +159,7 @@ func handleModern(w http.ResponseWriter, r *http.Request, rpcReq JSONRPCRequest)
 		return
 	}
 	buf := newResponseBuffer()
-	if !dispatch(buf, rpcReq, "") {
+	if !dispatchWithOptions(buf, rpcReq, "", reqOpts) {
 		writeRPC(w, http.StatusNotFound, rpcError(rpcReq.ID, &JSONRPCError{Code: MethodNotFound, Message: "Unknown method: " + rpcReq.Method}))
 		return
 	}
@@ -171,6 +173,10 @@ func handleModern(w http.ResponseWriter, r *http.Request, rpcReq JSONRPCRequest)
 // dispatch answers the methods both eras share, reporting false for an unknown method.
 // sessionID is a live legacy session, whose tools/list is frozen, or "" for the live list.
 func dispatch(w http.ResponseWriter, rpcReq JSONRPCRequest, sessionID string) bool {
+	return dispatchWithOptions(w, rpcReq, sessionID, requestOptions{})
+}
+
+func dispatchWithOptions(w http.ResponseWriter, rpcReq JSONRPCRequest, sessionID string, reqOpts requestOptions) bool {
 	if startup.DataDirUnavailable() {
 		writeRPC(w, http.StatusServiceUnavailable, rpcError(rpcReq.ID, &JSONRPCError{Code: DataDirUnavailableErr, Message: "Server unavailable: data directory not accessible"}))
 		return true
@@ -183,7 +189,7 @@ func dispatch(w http.ResponseWriter, rpcReq JSONRPCRequest, sessionID string) bo
 	case "prompts/get":
 		handlePromptGet(w, rpcReq)
 	case "tools/call":
-		handleToolCall(w, rpcReq)
+		handleToolCallWithOptions(w, rpcReq, reqOpts)
 	default:
 		return false
 	}
@@ -237,6 +243,10 @@ func resultIsError(resultJSON []byte) bool {
 }
 
 func handleToolCall(w http.ResponseWriter, rpcReq JSONRPCRequest) {
+	handleToolCallWithOptions(w, rpcReq, requestOptions{})
+}
+
+func handleToolCallWithOptions(w http.ResponseWriter, rpcReq JSONRPCRequest, reqOpts requestOptions) {
 	start := time.Now()
 	cpuStart := sys.SampleCPU()
 	args := rpcReq.Params
@@ -268,6 +278,10 @@ func handleToolCall(w http.ResponseWriter, rpcReq JSONRPCRequest) {
 		return
 	}
 
+	if reqOpts.pathMap != nil && toolArgs != nil {
+		toolArgs = reqOpts.pathMap.RewriteArgs(toolArgs)
+	}
+
 	projectPath := ""
 	if toolArgs != nil {
 		if pp, ok := toolArgs["project_path"].(string); ok {
@@ -288,6 +302,11 @@ func handleToolCall(w http.ResponseWriter, rpcReq JSONRPCRequest) {
 				projectPath = watcher.NormalizeProjectPath(abs)
 			}
 		}
+	}
+
+	if hc := GetHubClient(); hc != nil && isHubForwardedTool(toolName, toolArgs) {
+		forwardToolToHub(w, rpcReq.ID, toolName, toolArgs, args, projectPath, reqOpts, hc, start, cpuStart)
+		return
 	}
 
 	// Records the call as activity, ensures the watcher, and wakes a dormant project.
@@ -714,6 +733,7 @@ func handleToolCall(w http.ResponseWriter, rpcReq JSONRPCRequest) {
 	if wakeNotice != "" {
 		content = append(content, map[string]interface{}{"type": "text", "text": wakeNotice})
 	}
+	rewriteContentText(content, reqOpts.pathMap)
 	writeToolResult(w, rpcReq.ID, content, isErr, meta)
 }
 

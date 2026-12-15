@@ -142,7 +142,7 @@ func reject(w http.ResponseWriter, r *http.Request, listen, originBody, hostBody
 		logger.Warn("Rejected request with foreign Origin", "method", r.Method, "path", r.URL.Path, "origin", origin, "host", r.Host)
 		writeForbidden(w, originBody)
 		return true
-	case !AllowHost(r.Host, listen):
+	case !IsUnixSocket(r) && !AllowHost(r.Host, listen):
 		logger.Warn("Rejected request with unexpected Host", "method", r.Method, "path", r.URL.Path, "host", r.Host, "listen", listen)
 		writeForbidden(w, hostBody)
 		return true
