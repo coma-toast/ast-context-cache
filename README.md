@@ -64,11 +64,11 @@ Responses are byte-stable: variable timings, pipeline counts, and cache hits liv
 Every merge to `main` publishes a [release](https://github.com/coma-toast/dragonfly/releases) for macOS (Apple Silicon) and Linux (`amd64`/`arm64`) — see [install from a release](docs/INSTALL.md#install-from-a-release):
 
 ```bash
-tar -xzf ast-context-cache_<version>_darwin_arm64.tar.gz
-./ast-mcp --version
+tar -xzf dragonfly_<version>_darwin_arm64.tar.gz
+./dragonfly --version
 ```
 
-The local ONNX embedder needs ONNX Runtime (`ast-mcp install --target <host> --yes` installs a checksum-verified copy under `~/.dragonfly/lib/`; [ONNX Runtime](docs/INSTALL.md#onnx-runtime)) and model files.
+The local ONNX embedder needs ONNX Runtime (`dragonfly install --target <host> --yes` installs a checksum-verified copy under `~/.dragonfly/lib/`; [ONNX Runtime](docs/INSTALL.md#onnx-runtime)) and model files.
 
 ### From source
 
@@ -84,9 +84,9 @@ Servers bind to loopback only (`http://127.0.0.1:7821/mcp` and `http://127.0.0.1
 ### Connect your editor
 
 ```bash
-ast-mcp install --target cursor --dry-run     # preview per-file diff
-ast-mcp install --target cursor --yes         # apply (pass --server-name dragonfly on new installs)
-ast-mcp verify                                # check every host
+dragonfly install --target cursor --dry-run     # preview per-file diff
+dragonfly install --target cursor --yes         # apply (pass --server-name dragonfly on new installs)
+dragonfly verify                                # check every host
 ```
 
 Supports 7 targets (`claude_code`, `cursor`, `opencode`, `codex`, `claude_desktop`, `vscode`, `jetbrains`, or `all`) and 4 components (`mcp`, `skills`, `rules`, `hooks` — including opt-in [Claude Code hooks](docs/handoff.md#claude-code-hooks)). Full CLI & host reference: [connect your agents](docs/INSTALL.md#connect-your-agents), [host integration](docs/host-integration.md), [`AGENTS.md`](AGENTS.md), and [`skills/usage/SKILL.md`](skills/usage/SKILL.md).
@@ -179,18 +179,18 @@ Screenshots render from Storybook fixtures (`make dashboard-screenshot`, `make v
 
 ### Upgrading & rename migration
 
-Settings → **Updates** installs releases in place (`ast-mcp.prev` backup), and **Restart now** quiesces and restarts (`AST_RESTART_STRATEGY`: `exec`/`spawn`/`exit`; [`docs/INSTALL.md`](docs/INSTALL.md#restarting)). From source: `git pull && make build`.
+Settings → **Updates** installs releases in place (`dragonfly.prev` backup), and **Restart now** quiesces and restarts (`AST_RESTART_STRATEGY`: `exec`/`spawn`/`exit`; [`docs/INSTALL.md`](docs/INSTALL.md#restarting)). From source: `git pull && make build`.
 
 > **Upgrading from `≤ v5.0.43` (before the `ast-context-cache` → `dragonfly` repo rename):** Run the bridge script once to update binaries and config cleanly:
 > ```bash
-> curl -fsSL https://raw.githubusercontent.com/coma-toast/dragonfly/main/scripts/update.sh | bash -s -- --target /path/to/ast-mcp
+> curl -fsSL https://raw.githubusercontent.com/coma-toast/dragonfly/main/scripts/update.sh | bash -s -- --target /path/to/dragonfly
 > ```
 > Details: [`docs/MIGRATING.md#upgrading-across-the-dragonfly-rename--v5043--v5044`](docs/MIGRATING.md#upgrading-across-the-dragonfly-rename--v5043--v5044).
 
 ### Running continuously
 
-- **Shell function:** `make install` provides `ast-mcp start | supervise | stop | restart | status | health | log | build | dash` (plus `install`/`verify` from any directory).
-- **Docker:** `docker compose -f docker/ast-mcp/compose.yml up -d --build` ([`docker/ast-mcp/README.md`](docker/ast-mcp/README.md)).
+- **Shell function:** `make install` provides `dragonfly start | supervise | stop | restart | status | health | log | build | dash` (plus `install`/`verify` from any directory, with a legacy `ast-mcp` alias).
+- **Docker:** `docker compose -f docker/dragonfly/compose.yml up -d --build` ([`docker/dragonfly/README.md`](docker/dragonfly/README.md)).
 - **Multi-server supervisor:** **[mcp-local](https://github.com/coma-toast/mcp-local)** manages several MCP servers and merges host configs.
 
 <details>
