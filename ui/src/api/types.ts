@@ -553,6 +553,10 @@ export interface SettingsData {
   InstanceFaviconExternalColor?: string
   /** Valid AST_INSTANCE_FAVICON_BADGE value, if any. */
   InstanceFaviconExternalBadge?: string
+  /** dragonfly_engine_url: oMLX base URL for Dragonfly Engine integration. */
+  DragonflyEngineURL?: string
+  /** Always empty from the dashboard API; true when dragonfly_engine_api_key is saved. */
+  DragonflyEngineAPIKeySet?: boolean
 }
 
 export interface MemoryData {

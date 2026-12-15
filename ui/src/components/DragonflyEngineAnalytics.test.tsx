@@ -25,36 +25,66 @@ afterEach(() => {
 })
 
 describe('DragonflyEngineAnalytics', () => {
-  it('renders standalone quick-connect setup when Engine is disabled', async () => {
+  it('renders standalone status without config inputs and opens Engine Settings when requested', async () => {
     vi.spyOn(api, 'engineStats').mockResolvedValue({
       enabled: false,
       connected: false,
       engine_url: 'http://127.0.0.1:8000',
     })
-    const saveSpy = vi.spyOn(api, 'saveSettings').mockResolvedValue({ status: 'ok', values: {} })
-    const flagSpy = vi.spyOn(api, 'setFlag').mockResolvedValue({ status: 'ok', flags: [] })
+    const onOpenSettings = vi.fn()
 
     await act(async () => {
       root.render(
         <ThemeProvider theme={dashboardTheme}>
-          <DragonflyEngineAnalytics projectPath="/Users/jason/big-repo" />
+          <DragonflyEngineAnalytics projectPath="/Users/jason/big-repo" onOpenSettings={onOpenSettings} />
         </ThemeProvider>,
       )
     })
 
     expect(container.textContent).toContain('Dragonfly Engine Speculative Analytics')
-    expect(container.textContent).toContain('Connect Dragonfly Engine')
-    const btn = Array.from(container.querySelectorAll('button')).find((b) =>
+    expect(container.textContent).toContain('Standalone')
+    expect(container.textContent).toContain('http://127.0.0.1:8000')
+    expect(container.querySelectorAll('input')).toHaveLength(0)
+    const connectBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Enable & Connect'),
     )
-    expect(btn).toBeTruthy()
+    expect(connectBtn).toBeUndefined()
+
+    const settingsBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Open Engine Settings'),
+    )
+    expect(settingsBtn).toBeTruthy()
+    await act(async () => {
+      settingsBtn?.click()
+    })
+    expect(onOpenSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders disconnected status with engine_url and error message', async () => {
+    vi.spyOn(api, 'engineStats').mockResolvedValue({
+      enabled: true,
+      connected: false,
+      engine_url: 'http://10.0.0.5:8000',
+      error: 'dial tcp 10.0.0.5:8000: connection refused',
+    })
+    const onOpenSettings = vi.fn()
 
     await act(async () => {
-      btn?.click()
+      root.render(
+        <ThemeProvider theme={dashboardTheme}>
+          <DragonflyEngineAnalytics projectPath="/Users/jason/big-repo" onOpenSettings={onOpenSettings} />
+        </ThemeProvider>,
+      )
     })
 
-    expect(saveSpy).toHaveBeenCalledWith({ dragonfly_engine_url: 'http://127.0.0.1:8000' })
-    expect(flagSpy).toHaveBeenCalledWith('feature_dragonfly_engine', true)
+    expect(container.textContent).toContain('Disconnected')
+    expect(container.textContent).toContain('http://10.0.0.5:8000')
+    expect(container.textContent).toContain('connection refused')
+    expect(container.querySelectorAll('input')).toHaveLength(0)
+    const settingsBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Open Engine Settings'),
+    )
+    expect(settingsBtn).toBeTruthy()
   })
 
   it('renders verdict, TPS/TTFT, decoded patterns, recent requests, and handles prewarm + reset', async () => {

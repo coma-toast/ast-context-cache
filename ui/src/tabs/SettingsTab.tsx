@@ -32,6 +32,7 @@ import { IndexRemovalsSection } from '../components/RemovalsSection'
 import { DormantProjectsSection } from '../components/RetentionSection'
 import { DormancySweepSection } from '../components/SweepSection'
 import { EmbedQueueSettingsSection } from '../components/EmbedQueueSettingsSection'
+import { DragonflyEngineSettingsSection } from '../components/DragonflyEngineSettingsSection'
 import { FeaturesSection } from '../components/FeaturesSection'
 import { HandoffSettingsSection } from '../components/HandoffSettingsSection'
 import { InstallerSection } from '../components/InstallerSection'
@@ -183,6 +184,7 @@ export function SettingsTab({
         <InstanceSettingsSection data={data} />
         <UpdatesSection />
         <FeaturesSection refreshKey={data} />
+        <DragonflyEngineSettingsSection data={data} />
         {mcpTier && (
           <Card variant="outlined" id="settings-mcp" sx={{ mb: 2, scrollMarginTop: { xs: 120, md: 120 } }}>
             <CardContent>

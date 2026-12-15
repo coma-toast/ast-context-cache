@@ -145,7 +145,7 @@ export const hostDiskSaved = (data: SettingsData): Record<string, string> => ({
 })
 
 /** The server's URL check, run before Save: empty, or http(s) with a host and no user:password. */
-export const hostDiskURLError = (value: string): string | undefined => {
+export const httpURLError = (value: string, example = 'http://192.168.1.10:9633/metrics'): string | undefined => {
   const v = value.trim()
   if (v === '') return undefined
   if (!/^https?:\/\//i.test(v)) return 'Must start with http:// or https://'
@@ -155,7 +155,22 @@ export const hostDiskURLError = (value: string): string | undefined => {
   } catch {
     return 'Not a valid URL'
   }
-  if (!u.hostname) return 'Needs a host, e.g. http://192.168.1.10:9633/metrics'
+  if (!u.hostname) return `Needs a host, e.g. ${example}`
   if (u.username || u.password) return 'Must not contain a user name or password'
   return undefined
 }
+
+/** The server's URL check for host disk health, run before Save. */
+export const hostDiskURLError = (value: string): string | undefined => httpURLError(value, 'http://192.168.1.10:9633/metrics')
+
+export const DRAGONFLY_ENGINE_URL_KEY = 'dragonfly_engine_url'
+export const DRAGONFLY_ENGINE_API_KEY = 'dragonfly_engine_api_key'
+export const DRAGONFLY_ENGINE_SECRET_KEYS = [DRAGONFLY_ENGINE_API_KEY]
+
+export const dragonflyEngineSaved = (data: SettingsData): Record<string, string> => ({
+  [DRAGONFLY_ENGINE_URL_KEY]: data.DragonflyEngineURL ?? '',
+  [DRAGONFLY_ENGINE_API_KEY]: data.DragonflyEngineAPIKeySet ? SECRET_SET : '',
+})
+
+/** Client-side URL validation for Dragonfly Engine URL before Save. */
+export const dragonflyEngineURLError = (value: string): string | undefined => httpURLError(value, 'http://127.0.0.1:8000')

@@ -17,6 +17,7 @@ import MenuIcon from '@mui/icons-material/Menu'
 import { api } from './api/client'
 import type { ContextSessionsResponse, FeatureCoverage, HandoffTreesResponse, Health, HostUsageResponse, IndexHealth, MCPTier, MemoryData, MemorySubTab, SettingsData, Stats, WeeklyDigest } from './api/types'
 import { HealthBar } from './components/HealthBar'
+import { DragonflySidebarHeader } from './components/DragonflyBrand'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ToastProvider, useToast } from './context/ToastContext'
 import { panelsToKeys, useWebSocket } from './hooks/useWebSocket'
@@ -312,6 +313,20 @@ function DashboardInner() {
     [memorySubTab, selectedKBRef, syncHistory],
   )
 
+  const openEngineSettings = useCallback(() => {
+    setTab('settings')
+    setMobileOpen(false)
+    if (typeof window !== 'undefined') {
+      const base = buildUrlForState('settings', memorySubTab, selectedKBRef).split('#')[0]
+      const target = `${base}#settings-engine`
+      const current = `${window.location.pathname}${window.location.search}${window.location.hash}`
+      if (target !== current) {
+        window.history.pushState(null, '', target)
+      }
+      window.dispatchEvent(new Event('hashchange'))
+    }
+  }, [memorySubTab, selectedKBRef])
+
   const handleSubTabChange = useCallback(
     (nextSub: MemorySubTab) => {
       setMemorySubTab(nextSub)
@@ -354,17 +369,7 @@ function DashboardInner() {
 
   const drawer = (
     <Box sx={{ width: '100%', p: 2, boxSizing: 'border-box', height: '100%' }}>
-      <Typography variant="h6" sx={{ fontWeight: 700 }} gutterBottom>
-        Dragonfly
-      </Typography>
-      {instanceName && (
-        <Typography variant="subtitle2" color="primary.main" sx={{ fontWeight: 600, mt: -1, mb: 0.5 }}>
-          {instanceName}
-        </Typography>
-      )}
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
-        Operator dashboard
-      </Typography>
+      <DragonflySidebarHeader instanceName={instanceName} />
       <List dense>
         {NAV.map((item) => (
           <ListItemButton key={item.id} selected={tab === item.id} onClick={() => handleTabChange(item.id)} aria-current={tab === item.id ? 'page' : undefined}>
@@ -511,6 +516,7 @@ function DashboardInner() {
                 onChanged={() => load(['stats', 'weeklyDigest', 'featureCoverage', 'contextSessions', 'indexHealth'])}
                 onHandoffsChanged={() => load(['handoffTrees', 'stats'])}
                 onOpenEngineAnalytics={() => handleTabChange('analytics')}
+                onOpenEngineSettings={openEngineSettings}
               />
               {indexHealth && (
                 <WatchersPanel
@@ -557,7 +563,7 @@ function DashboardInner() {
             <ErrorBoundary label="Analytics">
               <AnalyticsTab projectId={pid} />
               <Box sx={{ mt: 3 }}>
-                <DragonflyEngineAnalytics projectPath={pid} />
+                <DragonflyEngineAnalytics projectPath={pid} onOpenSettings={openEngineSettings} />
                 <CodebaseOptimizerPanel projectPath={pid} />
               </Box>
             </ErrorBoundary>

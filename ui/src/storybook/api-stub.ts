@@ -134,4 +134,5 @@ export const api = {
   updateStatus: async () => fixtureUpdateStatus,
   restartNow: noop,
   installONNXRuntime: noop,
+  engineStats: async () => ({ enabled: false, connected: false }),
 }

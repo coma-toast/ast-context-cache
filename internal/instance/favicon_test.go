@@ -204,7 +204,9 @@ func TestFaviconVersionChanges(t *testing.T) {
 func TestRenderFaviconSVG(t *testing.T) {
 	plain := string(RenderFaviconSVG("#123456", ""))
 	assert.Contains(t, plain, `fill="#123456"`)
+	assert.Contains(t, plain, `<circle cx="24" cy="14"`)
 	assert.NotContains(t, plain, "<text")
+	require.NoError(t, CheckSafeSVG([]byte(plain)), "plain rendered favicons pass the upload check")
 	badged := string(RenderFaviconSVG("#ffff00", "日"))
 	assert.Contains(t, badged, `>日</text>`)
 	assert.Contains(t, badged, `fill="#111"`, "dark text on a light badge")
