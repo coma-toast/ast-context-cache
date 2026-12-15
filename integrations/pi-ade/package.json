@@ -1,14 +1,15 @@
 {
-  "name": "@ast-context-cache/pi-ade",
+  "name": "@dragonfly/pi",
   "version": "0.1.0",
+  "description": "Dragonfly extension for Pi — code intelligence, symbol codec, virtual context, memory pinning, and Dragonfly Engine controls",
   "private": true,
   "type": "module",
   "keywords": ["pi-package"],
   "pi": {
-    "extensions": ["./extensions/ast-ade.ts"]
+    "extensions": ["./extensions/dragonfly.ts"]
   },
   "scripts": {
-    "test": "node --test tests/ast-ade.test.ts"
+    "test": "node --test tests/dragonfly.test.ts"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",

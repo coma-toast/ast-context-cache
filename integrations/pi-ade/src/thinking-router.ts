@@ -1,10 +1,12 @@
+import { getEnv } from "./env.ts";
+
 /**
  * Available thinking levels.
  */
 export type ThinkingLevelString = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
 
 /**
- * Configuration for the thinking router and optional oMLX engine controls.
+ * Configuration for the thinking router and optional Dragonfly Engine (oMLX) controls.
  */
 export interface ThinkingRouterConfig {
   enabled: boolean;
@@ -49,34 +51,48 @@ function parsePositiveFloat(raw: string | undefined): number | undefined {
  */
 export function loadThinkingRouterConfig(env: Record<string, string | undefined> = process.env): ThinkingRouterConfig {
   const cfg: ThinkingRouterConfig = {
-    enabled: env.AST_ADE_ADAPTIVE_THINKING === "true",
-    errorThreshold: parseInt(env.AST_ADE_ADAPTIVE_ERROR_THRESHOLD || "2", 10),
-    maxThinking: (env.AST_ADE_ADAPTIVE_MAX_THINKING as ThinkingLevelString) || "medium",
-    qwenThinkingGuard: env.AST_ADE_QWEN_THINKING_GUARD !== "false",
-    astDraftContext: env.AST_ADE_DRAFT_CONTEXT === "true"
+    enabled: getEnv(env, "DRAGONFLY_PI_ADAPTIVE_THINKING", "AST_ADE_ADAPTIVE_THINKING") === "true",
+    errorThreshold: parseInt(
+      getEnv(env, "DRAGONFLY_PI_ADAPTIVE_ERROR_THRESHOLD", "AST_ADE_ADAPTIVE_ERROR_THRESHOLD") || "2",
+      10
+    ),
+    maxThinking:
+      (getEnv(env, "DRAGONFLY_PI_ADAPTIVE_MAX_THINKING", "AST_ADE_ADAPTIVE_MAX_THINKING") as ThinkingLevelString) ||
+      "medium",
+    qwenThinkingGuard:
+      getEnv(env, "DRAGONFLY_PI_QWEN_THINKING_GUARD", "AST_ADE_QWEN_THINKING_GUARD") !== "false",
+    astDraftContext: getEnv(env, "DRAGONFLY_PI_DRAFT_CONTEXT", "AST_ADE_DRAFT_CONTEXT") === "true"
   };
 
-  const thinkingBudget = parsePositiveInt(env.AST_ADE_THINKING_BUDGET);
+  const thinkingBudget = parsePositiveInt(getEnv(env, "DRAGONFLY_PI_THINKING_BUDGET", "AST_ADE_THINKING_BUDGET"));
   if (thinkingBudget !== undefined) cfg.thinkingBudget = thinkingBudget;
 
-  const noRepeatNgramSize = parsePositiveInt(env.AST_ADE_NO_REPEAT_NGRAM);
+  const noRepeatNgramSize = parsePositiveInt(
+    getEnv(env, "DRAGONFLY_PI_NO_REPEAT_NGRAM", "AST_ADE_NO_REPEAT_NGRAM")
+  );
   if (noRepeatNgramSize !== undefined) cfg.noRepeatNgramSize = noRepeatNgramSize;
 
-  const ngramWindow = parsePositiveInt(env.AST_ADE_NGRAM_WINDOW);
+  const ngramWindow = parsePositiveInt(getEnv(env, "DRAGONFLY_PI_NGRAM_WINDOW", "AST_ADE_NGRAM_WINDOW"));
   if (ngramWindow !== undefined) cfg.ngramWindow = ngramWindow;
 
-  if (env.AST_ADE_SPECPREFILL === "true") {
+  if (getEnv(env, "DRAGONFLY_PI_SPECPREFILL", "AST_ADE_SPECPREFILL") === "true") {
     cfg.specprefill = true;
-    const keepPct = parsePositiveFloat(env.AST_ADE_SPECPREFILL_KEEP_PCT);
+    const keepPct = parsePositiveFloat(
+      getEnv(env, "DRAGONFLY_PI_SPECPREFILL_KEEP_PCT", "AST_ADE_SPECPREFILL_KEEP_PCT")
+    );
     if (keepPct !== undefined) cfg.specprefillKeepPct = keepPct;
-    const threshold = parsePositiveInt(env.AST_ADE_SPECPREFILL_THRESHOLD);
+    const threshold = parsePositiveInt(
+      getEnv(env, "DRAGONFLY_PI_SPECPREFILL_THRESHOLD", "AST_ADE_SPECPREFILL_THRESHOLD")
+    );
     if (threshold !== undefined) cfg.specprefillThreshold = threshold;
   }
 
-  const cachePinPrefixTokens = parsePositiveInt(env.AST_ADE_CACHE_PIN_PREFIX_TOKENS);
+  const cachePinPrefixTokens = parsePositiveInt(
+    getEnv(env, "DRAGONFLY_PI_CACHE_PIN_PREFIX_TOKENS", "AST_ADE_CACHE_PIN_PREFIX_TOKENS")
+  );
   if (cachePinPrefixTokens !== undefined) {
     cfg.cachePinPrefixTokens = cachePinPrefixTokens;
-    const ttl = parsePositiveFloat(env.AST_ADE_CACHE_PIN_TTL_S);
+    const ttl = parsePositiveFloat(getEnv(env, "DRAGONFLY_PI_CACHE_PIN_TTL_S", "AST_ADE_CACHE_PIN_TTL_S"));
     if (ttl !== undefined) cfg.cachePinTtlS = ttl;
   }
 
@@ -103,6 +119,8 @@ export function handleBeforeProviderHeaders(
   sessionId: string
 ): void {
   if (event?.headers && sessionId) {
+    event.headers["x-dragonfly-session-id"] = sessionId;
+    // Keep legacy header for LiteLLM symbol_codec_callback.py compatibility.
     event.headers["x-ast-session-id"] = sessionId;
   }
 }
@@ -134,8 +152,8 @@ function boundDraftTexts(draftTexts: readonly string[] | undefined): string[] {
 
 /**
  * Modifies the provider request payload with the Qwen thinking guard and
- * opt-in oMLX parameters (thinking_budget, no_repeat_ngram_size, specprefill,
- * cache_pin_prefix_tokens, ast_draft_texts). Returns undefined if unchanged.
+ * opt-in Dragonfly Engine (oMLX) parameters (thinking_budget, no_repeat_ngram_size,
+ * specprefill, cache_pin_prefix_tokens, ast_draft_texts). Returns undefined if unchanged.
  */
 export function handleBeforeProviderRequest(
   event: { payload: unknown },

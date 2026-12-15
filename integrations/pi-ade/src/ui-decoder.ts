@@ -1,4 +1,4 @@
-import type { AstClient, AdeStats, CodecSnapshotData, CodecStatsResponse } from "./ast-client.ts";
+import type { DragonflyClient, DragonflyPiStats, CodecSnapshotData, CodecStatsResponse } from "./dragonfly-client.ts";
 import type { CacheCompactionState } from "./cache-and-compaction.ts";
 import type { AdaptiveThinkingState } from "./thinking-router.ts";
 
@@ -242,19 +242,19 @@ export function createMarkdownTransformer(
 }
 
 /**
- * Formats AST status information for display.
+ * Formats Dragonfly status information for display.
  */
-export function formatAstStatus(
-  client: AstClient,
+export function formatDragonflyStatus(
+  client: DragonflyClient,
   state: CacheCompactionState,
   thinkingState: AdaptiveThinkingState,
-  stats: AdeStats,
+  stats: DragonflyPiStats,
   codecStats?: CodecStatsResponse | null
 ): string {
   const lines: string[] = [];
 
-  lines.push("AST Context Cache Status");
-  lines.push("========================");
+  lines.push("Dragonfly Status");
+  lines.push("================");
   lines.push(`Server: ${client.baseUrl}`);
   lines.push(`Session: ${client.sessionId}`);
   lines.push(`Project: ${client.projectPath}`);
@@ -302,3 +302,8 @@ export function formatAstStatus(
 
   return lines.join("\n");
 }
+
+/**
+ * Backward-compatible alias for formatDragonflyStatus.
+ */
+export const formatAstStatus = formatDragonflyStatus;

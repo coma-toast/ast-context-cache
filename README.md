@@ -148,6 +148,7 @@ To address the fixed `3..8-gram` TPS drop and `7.01s` indexed TTFT spike, we add
 Around those:
 
 - **Agent installer**: `ast-mcp install` or the dashboard registers the server, skills, rules, and optional hooks for 7 hosts (Claude Code, Cursor, OpenCode, Codex, Claude Desktop, VS Code, JetBrains), with a preview diff, backups, and merge-only edits.
+- **Pi integration (`@dragonfly/pi`)**: Optional Pi coding-agent extension in [`integrations/pi-ade`](integrations/pi-ade/README.md) adding symbol codec expansion, automatic tool offload/pruning, byte-stable pinned memory, and Dragonfly Engine request knobs.
 - **Operator dashboard** on port **7830**: tokens saved, index and embedding health, memory, handoff trees, settings, and one-click updates from GitHub releases.
 - **Local-first**: SQLite under `~/.astcache/`, local ONNX embeddings or your own backend (Ollama, OpenAI-compatible, Docker Model Runner).
 
