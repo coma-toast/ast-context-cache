@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -28,6 +29,7 @@ import (
 	"github.com/coma-toast/dragonfly/internal/flags"
 	"github.com/coma-toast/dragonfly/internal/handoff"
 	"github.com/coma-toast/dragonfly/internal/httpguard"
+	"github.com/coma-toast/dragonfly/internal/hubclient"
 	"github.com/coma-toast/dragonfly/internal/indexer"
 	"github.com/coma-toast/dragonfly/internal/installer"
 	"github.com/coma-toast/dragonfly/internal/instance"
@@ -36,6 +38,7 @@ import (
 	"github.com/coma-toast/dragonfly/internal/mcp"
 	"github.com/coma-toast/dragonfly/internal/memory"
 	"github.com/coma-toast/dragonfly/internal/netlisten"
+	"github.com/coma-toast/dragonfly/internal/pathmap"
 	"github.com/coma-toast/dragonfly/internal/projectlinks"
 	"github.com/coma-toast/dragonfly/internal/projectmeta"
 	"github.com/coma-toast/dragonfly/internal/purge"
@@ -93,6 +96,10 @@ const (
 var (
 	startTime = time.Now()
 	exiting   = atomic.Bool{}
+
+	unixSocketMu   sync.Mutex
+	unixSocketSrv  *http.Server
+	unixSocketPath string
 )
 
 func GetStartTime() time.Time {
@@ -117,9 +124,42 @@ func main() {
 		}
 	}
 	flag.StringVar(&listenAddr, "listen", listenAddr, "Host/IP for the MCP and dashboard servers to bind (default: from AST_LISTEN env or [IPV4_REDACTED])")
+	mcpSocketFlag := flag.String("mcp-socket", firstNonEmptyEnv("DRAGONFLY_MCP_SOCKET", "AST_MCP_SOCKET"), "Unix domain socket path for local MCP requests (env DRAGONFLY_MCP_SOCKET / AST_MCP_SOCKET)")
+	var pathMapFlags stringSliceFlag
+	flag.Var(&pathMapFlags, "path-map", "Guest=host path mapping rules (repeatable; env DRAGONFLY_PATH_MAPS / AST_PATH_MAPS)")
+	hubURLFlag := flag.String("hub-url", firstNonEmptyEnv("DRAGONFLY_HUB_URL", "AST_HUB_URL"), "Central Dragonfly hub URL for Pattern B federated mode (env DRAGONFLY_HUB_URL / AST_HUB_URL)")
+	// Keep secret token flag default empty so PrintDefaults never prints a secret from env.
+	hubTokenFlag := flag.String("hub-token", "", "Bearer token for central Dragonfly hub (env DRAGONFLY_HUB_TOKEN / AST_HUB_TOKEN)")
+	hubLocalEmbedFlag := flag.Bool("hub-local-embed", envBool("DRAGONFLY_HUB_LOCAL_EMBED", "AST_HUB_LOCAL_EMBED"), "Keep local embedder in hub mode instead of offloading /embed to hub (env DRAGONFLY_HUB_LOCAL_EMBED / AST_HUB_LOCAL_EMBED)")
 	flag.Parse()
 	// JoinHostPort adds IPv6 brackets itself; "[::1]" would otherwise become "[[::1]]:7821".
 	listenAddr = strings.Trim(strings.TrimSpace(listenAddr), "[]")
+	mcpSocket := strings.TrimSpace(*mcpSocketFlag)
+	defaultMapper, err := resolveDefaultPathMap(pathMapFlags)
+	if err != nil {
+		logger.Error("Invalid --path-map configuration", "error", err)
+		os.Exit(1)
+	}
+	mcp.SetDefaultPathMap(defaultMapper)
+	defaultPathMapRaw := defaultMapper.FormatHeader()
+
+	hubURL := strings.TrimSpace(*hubURLFlag)
+	hubToken := strings.TrimSpace(*hubTokenFlag)
+	if hubToken == "" {
+		hubToken = firstNonEmptyEnv("DRAGONFLY_HUB_TOKEN", "AST_HUB_TOKEN")
+	}
+	if hubURL != "" {
+		if err := configureHubMode(hubURL, hubToken, defaultPathMapRaw, *hubLocalEmbedFlag); err != nil {
+			logger.Error("Invalid hub configuration", "error", err)
+			os.Exit(1)
+		}
+	}
+	if mcpSocket != "" {
+		if err := validateMCPSocketPath(mcpSocket); err != nil {
+			logger.Error("Invalid --mcp-socket path", "path", mcpSocket, "error", err)
+			os.Exit(1)
+		}
+	}
 	readRestartedFrom()
 	// Cancelled on SIGINT/SIGTERM so background loops stop before the final flush.
 	ctx, cancel := context.WithCancel(context.Background())
@@ -245,12 +285,20 @@ func main() {
 		mcpSrv := &http.Server{Addr: net.JoinHostPort(listenAddr, strconv.Itoa(mcpPort)), Handler: httpguard.RequireMCPAuth(mcpMux, "/health")}
 		// Shutdown waits for idle connections, which open SSE streams never become.
 		mcpSrv.RegisterOnShutdown(mcp.CloseStreams)
+		mcpSrv.RegisterOnShutdown(closeMCPUnixSocketServer)
 		db.RestartProcess = restartProcess(mcpSrv, dashSrv, cancel)
 		netlisten.Register(netlisten.NewManager("mcp", mcpSrv, mcpPort), dashListeners)
 		if cfg := netlisten.Apply(); len(cfg.ExtraAddrs) > 0 && cfg.Token == "" {
 			logger.Warn("Extra listen addresses have no access token; anyone who can reach them can use the server", "extra", cfg.ExtraAddrs)
 		}
 		netlisten.StartRetry(ctx, extraListenRetry)
+
+		if mcpSocket != "" {
+			if err := startMCPUnixSocketServer(mcpSocket, mcpSrv); err != nil {
+				logger.Error("Failed to start MCP unix socket server", "path", mcpSocket, "error", err)
+				os.Exit(1)
+			}
+		}
 
 		go func() {
 			logger.Info("Starting MCP server", "url", serverURL(mcpPort)+"/mcp")
@@ -271,6 +319,7 @@ func main() {
 		exiting.Store(true)
 		logger.Info("Shutting down")
 		cancel()
+		closeMCPUnixSocketServer()
 		netlisten.CloseAll()
 		db.RequestShutdown()
 		flushWriteBuffers(shutdownFlushTimeout)
@@ -576,6 +625,15 @@ func buildHealthPayload() map[string]interface{} {
 	}
 	addORTHealth(payload, embedder.ONNXRuntimeStatus(), embedder.AuxBackend())
 	payload["aux"] = auxHealth()
+	if hc := mcp.GetHubClient(); hc != nil {
+		payload["hub"] = map[string]interface{}{
+			"enabled": true,
+			"url":     hc.URL(),
+		}
+	}
+	if sock := activeMCPSocket(); sock != "" {
+		payload["mcp_socket"] = sock
+	}
 	return payload
 }
 
@@ -750,4 +808,138 @@ func maybeStartPinnedWatcher(projectPath string) {
 		return
 	}
 	go watcher.EnsureWatcher(projectPath)
+}
+
+func envBool(keys ...string) bool {
+	v := firstNonEmptyEnv(keys...)
+	if v == "" {
+		return false
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		logger.Warn("Ignoring invalid boolean env", "value", v)
+		return false
+	}
+	return b
+}
+
+func resolveDefaultPathMap(flagValues []string) (*pathmap.Mapper, error) {
+	var mapper *pathmap.Mapper
+	if envRaw := firstNonEmptyEnv("DRAGONFLY_PATH_MAPS", "AST_PATH_MAPS", "DRAGONFLY_PATH_MAP", "AST_PATH_MAP"); envRaw != "" {
+		m, err := pathmap.Parse(envRaw)
+		if err != nil {
+			return nil, err
+		}
+		mapper = pathmap.Merge(mapper, m)
+	}
+	for _, raw := range flagValues {
+		m, err := pathmap.Parse(raw)
+		if err != nil {
+			return nil, err
+		}
+		mapper = pathmap.Merge(mapper, m)
+	}
+	return mapper, nil
+}
+
+func configureHubMode(hubURL, hubToken, defaultPathMapRaw string, hubLocalEmbed bool) error {
+	hc, err := hubclient.New(hubclient.Config{
+		URL:     hubURL,
+		Token:   hubToken,
+		PathMap: defaultPathMapRaw,
+	})
+	if err != nil {
+		return err
+	}
+	mcp.SetHubClient(hc)
+	logger.Info("Federated hub mode enabled", "hub_url", hc.URL())
+	if strings.TrimSpace(os.Getenv("EMBED_BACKEND")) == "" && !hubLocalEmbed {
+		os.Setenv("EMBED_BACKEND", "http")
+		if hc.IsUnixSocket() {
+			os.Setenv("EMBED_HTTP_URL", hc.URL())
+		} else {
+			os.Setenv("EMBED_HTTP_URL", hc.EmbedURL())
+		}
+		if hc.Token() != "" {
+			os.Setenv("EMBED_HTTP_BEARER", hc.Token())
+		}
+	}
+	return nil
+}
+
+func validateMCPSocketPath(sockPath string) error {
+	info, err := os.Lstat(sockPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if info.Mode()&os.ModeSocket == 0 {
+		return fmt.Errorf("existing file %q is not a Unix socket", sockPath)
+	}
+	return nil
+}
+
+func startMCPUnixSocketServer(sockPath string, mcpSrv *http.Server) error {
+	if err := validateMCPSocketPath(sockPath); err != nil {
+		return err
+	}
+	if err := os.Remove(sockPath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(sockPath), 0o755); err != nil {
+		return err
+	}
+	unixLn, err := net.Listen("unix", sockPath)
+	if err != nil {
+		return err
+	}
+	if err := os.Chmod(sockPath, 0o660); err != nil {
+		logger.Warn("Failed to chmod MCP unix socket", "socket", sockPath, "error", err)
+	}
+	unixSrv := &http.Server{Handler: httpguard.WrapUnixSocket(mcpSrv.Handler)}
+	unixSrv.RegisterOnShutdown(mcp.CloseStreams)
+
+	unixSocketMu.Lock()
+	unixSocketSrv = unixSrv
+	unixSocketPath = sockPath
+	unixSocketMu.Unlock()
+
+	go func() {
+		logger.Info("Starting MCP unix socket server", "socket", sockPath)
+		if err := unixSrv.Serve(unixLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Error("MCP unix socket server failed", "socket", sockPath, "error", err)
+			os.Exit(1)
+		}
+	}()
+	return nil
+}
+
+func closeMCPUnixSocketServer() {
+	unixSocketMu.Lock()
+	srv := unixSocketSrv
+	sock := unixSocketPath
+	unixSocketSrv = nil
+	unixSocketPath = ""
+	unixSocketMu.Unlock()
+
+	if srv != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), shutdownFlushTimeout)
+		defer cancel()
+		if err := srv.Shutdown(ctx); err != nil {
+			_ = srv.Close()
+		}
+	}
+	if sock != "" {
+		if info, err := os.Lstat(sock); err == nil && info.Mode()&os.ModeSocket != 0 {
+			_ = os.Remove(sock)
+		}
+	}
+}
+
+func activeMCPSocket() string {
+	unixSocketMu.Lock()
+	defer unixSocketMu.Unlock()
+	return unixSocketPath
 }

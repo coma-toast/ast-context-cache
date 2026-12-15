@@ -188,3 +188,54 @@ func forbiddenMessage(origin string) string {
 	}
 	return "forbidden host"
 }
+
+func TestUnixSocketGuard(t *testing.T) {
+	t.Parallel()
+
+	t.Run("MCPMiddleware skips AllowHost but enforces AllowOrigin", func(t *testing.T) {
+		t.Parallel()
+		base := MCPMiddleware("127.0.0.1", okHandler())
+		unixHandler := WrapUnixSocket(base)
+
+		// Arbitrary Host over Unix socket succeeds.
+		rr := httptest.NewRecorder()
+		unixHandler.ServeHTTP(rr, newRequest(http.MethodPost, "unix", ""))
+		assert.Equal(t, http.StatusOK, rr.Code)
+
+		// Loopback Origin with arbitrary Host over Unix socket succeeds.
+		rr = httptest.NewRecorder()
+		unixHandler.ServeHTTP(rr, newRequest(http.MethodPost, "remote.internal:7821", "http://localhost:7830"))
+		assert.Equal(t, http.StatusOK, rr.Code)
+
+		// Foreign Origin over Unix socket is still blocked.
+		rr = httptest.NewRecorder()
+		unixHandler.ServeHTTP(rr, newRequest(http.MethodPost, "unix", "http://evil.example"))
+		require.Equal(t, http.StatusForbidden, rr.Code)
+		assert.JSONEq(t, `{"jsonrpc":"2.0","error":{"code":-32600,"message":"forbidden origin"}}`, rr.Body.String())
+
+		// Non-wrapped TCP request with arbitrary Host is still blocked.
+		rr = httptest.NewRecorder()
+		base.ServeHTTP(rr, newRequest(http.MethodPost, "evil.example:7821", ""))
+		require.Equal(t, http.StatusForbidden, rr.Code)
+		assert.JSONEq(t, `{"jsonrpc":"2.0","error":{"code":-32600,"message":"forbidden host"}}`, rr.Body.String())
+	})
+
+	t.Run("Middleware skips AllowHost on write but enforces AllowOrigin", func(t *testing.T) {
+		t.Parallel()
+		base := Middleware("127.0.0.1", okHandler())
+		unixHandler := WrapUnixSocket(base)
+
+		rr := httptest.NewRecorder()
+		req := newRequest(http.MethodPost, "unix", "")
+		req.RemoteAddr = "@"
+		unixHandler.ServeHTTP(rr, req)
+		assert.Equal(t, http.StatusOK, rr.Code)
+
+		rr = httptest.NewRecorder()
+		reqForeign := newRequest(http.MethodPost, "unix", "http://evil.example")
+		reqForeign.RemoteAddr = "@"
+		unixHandler.ServeHTTP(rr, reqForeign)
+		require.Equal(t, http.StatusForbidden, rr.Code)
+		assert.JSONEq(t, `{"error":"forbidden origin"}`, rr.Body.String())
+	})
+}

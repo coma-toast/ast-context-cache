@@ -1,6 +1,7 @@
 package httpguard
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -75,12 +76,41 @@ func IsLoopbackRemote(remoteAddr string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// unixSocketContextKey marks requests accepted on a local Unix domain socket.
+type contextKey int
+
+const unixSocketContextKey contextKey = iota
+
+// WithUnixSocket returns a child of ctx marked as arriving over a local Unix domain socket.
+func WithUnixSocket(ctx context.Context) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, unixSocketContextKey, true)
+}
+
+// IsUnixSocket reports whether r arrived over a local Unix domain socket.
+func IsUnixSocket(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	v, _ := r.Context().Value(unixSocketContextKey).(bool)
+	return v
+}
+
+// WrapUnixSocket marks every request passed to next as arriving over a local Unix domain socket.
+func WrapUnixSocket(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(WithUnixSocket(r.Context())))
+	})
+}
+
 // Authorized reports whether r may proceed: no token is configured, r comes from a
-// loopback address, or it carries "Authorization: Bearer <token>" or a valid
-// session cookie.
+// local Unix domain socket or loopback address, or it carries "Authorization: Bearer <token>"
+// or a valid session cookie.
 func Authorized(r *http.Request) bool {
 	st := access.Load()
-	if st == nil || IsLoopbackRemote(r.RemoteAddr) {
+	if st == nil || IsUnixSocket(r) || IsLoopbackRemote(r.RemoteAddr) {
 		return true
 	}
 	if tok, ok := bearerToken(r); ok && tokenEqual(tok, st.token) {

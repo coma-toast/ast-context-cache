@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	stdctx "context"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -15,6 +16,7 @@ import (
 	"github.com/coma-toast/dragonfly/internal/embedqueue"
 	"github.com/coma-toast/dragonfly/internal/flags"
 	"github.com/coma-toast/dragonfly/internal/handoff"
+	"github.com/coma-toast/dragonfly/internal/hubclient"
 	"github.com/coma-toast/dragonfly/internal/memory"
 	"github.com/coma-toast/dragonfly/internal/projectlinks"
 	"github.com/coma-toast/dragonfly/internal/render"
@@ -181,11 +183,19 @@ func HandleRetrieve(args map[string]interface{}, projectPath string) map[string]
 		if memBudget < 200 {
 			memBudget = 200
 		}
-		if memRes, err := memory.Recall(memory.RecallInput{
+		var memText string
+		var memTokens, memLines int
+		if hc := GetHubClient(); hc != nil {
+			if formatted, lines, tokensUsed, err := hc.RecallMemory(stdctx.Background(), query, sessionID, projectPath, memBudget); err == nil {
+				memText = formatted
+				memTokens = tokensUsed
+				memLines = lines
+			}
+		} else if memRes, err := memory.Recall(memory.RecallInput{
 			Query: query, SessionID: sessionID, ProjectPath: projectPath,
 			TokenBudget: memBudget, IncludeRepoSiblings: true,
 		}, GetEmbedder()); err == nil {
-			memText := memRes.Formatted
+			memText = memRes.Formatted
 			if memText == "" && len(memRes.Lines) > 0 {
 				var lines []string
 				for _, l := range memRes.Lines {
@@ -195,14 +205,16 @@ func HandleRetrieve(args map[string]interface{}, projectPath string) map[string]
 				}
 				memText = strings.Join(lines, "\n")
 			}
-			if memText != "" {
-				memoryPreamble = "## Agent memory\n" + memText + "\n\n"
-				memoryTokens = memRes.TokensUsed
-				memoryLines = len(memRes.Lines)
-				tokenBudget -= memoryTokens
-				if tokenBudget < 800 {
-					tokenBudget = 800
-				}
+			memTokens = memRes.TokensUsed
+			memLines = len(memRes.Lines)
+		}
+		if memText != "" {
+			memoryPreamble = "## Agent memory\n" + memText + "\n\n"
+			memoryTokens = memTokens
+			memoryLines = memLines
+			tokenBudget -= memoryTokens
+			if tokenBudget < 800 {
+				tokenBudget = 800
 			}
 		}
 	}
@@ -219,7 +231,11 @@ func HandleRetrieve(args map[string]interface{}, projectPath string) map[string]
 	var docsMs float64
 	if includeDocs {
 		tDocs := time.Now()
-		docChunks, docCount = retrieveDocs(query, limit/2)
+		if hc := GetHubClient(); hc != nil {
+			docChunks, docCount = retrieveDocsFromHub(hc, query, limit/2)
+		} else {
+			docChunks, docCount = retrieveDocs(query, limit/2)
+		}
 		docsMs = float64(time.Since(tDocs).Milliseconds())
 	}
 
@@ -513,6 +529,26 @@ func retrieveDocs(query string, limit int) ([]RetrieveChunk, int) {
 			Score:   score,
 			Source:  "docs",
 			Content: s.Entry.Content,
+		})
+	}
+	return chunks, len(chunks)
+}
+
+func retrieveDocsFromHub(hc *hubclient.Client, query string, limit int) ([]RetrieveChunk, int) {
+	hits, err := hc.SearchDocs(stdctx.Background(), query, limit)
+	if err != nil {
+		return nil, 0
+	}
+	chunks := make([]RetrieveChunk, 0, len(hits))
+	for _, h := range hits {
+		chunks = append(chunks, RetrieveChunk{
+			Type:    "doc",
+			Name:    h.Title,
+			Kind:    "documentation",
+			File:    h.Path,
+			Score:   h.Score,
+			Source:  "doc",
+			Content: h.Content,
 		})
 	}
 	return chunks, len(chunks)

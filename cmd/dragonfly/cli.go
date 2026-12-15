@@ -60,6 +60,9 @@ func runCLIWithProg(prog string, args []string, stdout, stderr io.Writer) (int, 
 	case "retention":
 		setupCLILogging(stderr)
 		return runRetention(args[1:], stdout, stderr), true
+	case "proxy":
+		setupCLILogging(stderr)
+		return runProxy(args[1:], os.Stdin, stdout, stderr), true
 	}
 	return exitOK, false
 }
