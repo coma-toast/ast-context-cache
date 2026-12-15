@@ -103,7 +103,7 @@ func TestCLIVerifyReportsONNXRuntime(t *testing.T) {
 	var res cliOutput
 	require.NoError(t, json.Unmarshal([]byte(out), &res))
 	assert.Contains(t, strings.Join(res.Warnings, "\n"), "aux embedder unavailable")
-	assert.Equal(t, "ONNX Runtime: 1.31.0 at /x/libonnxruntime.so (managed); 1.32.0 available via `ast-mcp install --target <host> --yes`",
+	assert.Equal(t, "ONNX Runtime: 1.31.0 at /x/libonnxruntime.so (managed); 1.32.0 available via `dragonfly install --target <host> --yes`",
 		ortStatusLine(embedder.ORTStatus{Available: true, Version: "1.31.0", Path: "/x/libonnxruntime.so", Source: "managed", Pinned: "1.32.0", UpdateAvailable: true}))
 }
 

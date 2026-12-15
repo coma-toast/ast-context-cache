@@ -33,6 +33,7 @@ type fakeRelease struct {
 	archive   []byte
 	checksum  string // overrides the archive's real sha256 when set
 	noAsset   bool
+	legacy    bool          // serve legacy ast-context-cache_* asset instead of dragonfly_*
 	gate      chan struct{} // the archive download waits on it when set
 	rateLimit bool          // releases/latest answers like an exhausted GitHub rate limit
 }
@@ -70,6 +71,9 @@ func serve(t *testing.T, r fakeRelease) *fakeGitHub {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		r := *f.release.Load()
 		name := assetName(r.tag[1:])
+		if r.legacy {
+			name = legacyAssetName(r.tag[1:])
+		}
 		sum := sha256.Sum256(r.archive)
 		checksum := hex.EncodeToString(sum[:])
 		if r.checksum != "" {
@@ -193,8 +197,8 @@ func TestCheckReportsMissingPlatformBuild(t *testing.T) {
 func TestStartInstallsReleaseAndKeepsPrevious(t *testing.T) {
 	runningAs(t, "4.0.6", "release")
 	resetSnapshot(t)
-	serve(t, fakeRelease{tag: "v4.0.7", archive: tarGz(t, map[string]string{"README.md": "docs", "ast-mcp": "new binary"})})
-	exe := filepath.Join(t.TempDir(), "ast-mcp")
+	serve(t, fakeRelease{tag: "v4.0.7", archive: tarGz(t, map[string]string{"README.md": "docs", "dragonfly": "new binary"})})
+	exe := filepath.Join(t.TempDir(), "dragonfly")
 	require.NoError(t, os.WriteFile(exe, []byte("old binary"), 0o755))
 
 	started, msg := Start(exe)
@@ -214,15 +218,72 @@ func TestStartInstallsReleaseAndKeepsPrevious(t *testing.T) {
 	prev, err := os.ReadFile(exe + ".prev")
 	require.NoError(t, err)
 	assert.Equal(t, "old binary", string(prev))
-	leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(exe), ".ast-mcp-download-*"))
+	leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(exe), ".dragonfly-download-*"))
 	assert.Empty(t, leftovers)
+}
+
+func TestStartInstallsLegacyArchiveFallback(t *testing.T) {
+	runningAs(t, "4.0.6", "release")
+	resetSnapshot(t)
+	serve(t, fakeRelease{
+		tag:     "v4.0.7",
+		legacy:  true,
+		archive: tarGz(t, map[string]string{"README.md": "docs", "ast-mcp": "legacy binary"}),
+	})
+	c := Check(true)
+	require.Empty(t, c.Error)
+	assert.True(t, c.UpdateAvailable)
+	assert.Equal(t, legacyAssetName("4.0.7"), c.AssetName)
+
+	exe := filepath.Join(t.TempDir(), "dragonfly")
+	require.NoError(t, os.WriteFile(exe, []byte("old binary"), 0o755))
+	started, msg := Start(exe)
+	require.True(t, started, msg)
+	s := waitDone(t)
+	require.Empty(t, s.Error)
+	assert.True(t, s.Done)
+	got, err := os.ReadFile(exe)
+	require.NoError(t, err)
+	assert.Equal(t, "legacy binary", string(got))
+}
+
+func TestStartThroughSymlinkUpdatesTargetAndPreservesSymlink(t *testing.T) {
+	runningAs(t, "4.0.6", "release")
+	resetSnapshot(t)
+	serve(t, fakeRelease{tag: "v4.0.7", archive: tarGz(t, map[string]string{"dragonfly": "new binary"})})
+
+	dir := t.TempDir()
+	target := filepath.Join(dir, "dragonfly")
+	require.NoError(t, os.WriteFile(target, []byte("old binary"), 0o755))
+	alias := filepath.Join(dir, "ast-mcp")
+	require.NoError(t, os.Symlink("dragonfly", alias))
+
+	started, msg := Start(alias)
+	require.True(t, started, msg)
+	s := waitDone(t)
+	require.Empty(t, s.Error)
+	assert.True(t, s.Done)
+
+	info, err := os.Lstat(alias)
+	require.NoError(t, err)
+	assert.NotZero(t, info.Mode()&os.ModeSymlink, "ast-mcp symlink must remain a symlink")
+	linkDest, err := os.Readlink(alias)
+	require.NoError(t, err)
+	assert.Equal(t, "dragonfly", linkDest)
+
+	got, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Equal(t, "new binary", string(got))
+	prev, err := os.ReadFile(target + ".prev")
+	require.NoError(t, err)
+	assert.Equal(t, "old binary", string(prev))
 }
 
 func TestStartRejectsChecksumMismatch(t *testing.T) {
 	runningAs(t, "4.0.6", "release")
 	resetSnapshot(t)
-	serve(t, fakeRelease{tag: "v4.0.7", archive: tarGz(t, map[string]string{"ast-mcp": "tampered"}), checksum: hex.EncodeToString(make([]byte, 32))})
-	exe := filepath.Join(t.TempDir(), "ast-mcp")
+	serve(t, fakeRelease{tag: "v4.0.7", archive: tarGz(t, map[string]string{"dragonfly": "tampered"}), checksum: hex.EncodeToString(make([]byte, 32))})
+	exe := filepath.Join(t.TempDir(), "dragonfly")
 	require.NoError(t, os.WriteFile(exe, []byte("old binary"), 0o755))
 
 	started, msg := Start(exe)
@@ -239,13 +300,13 @@ func TestStartRejectsArchiveWithoutBinary(t *testing.T) {
 	runningAs(t, "4.0.6", "release")
 	resetSnapshot(t)
 	serve(t, fakeRelease{tag: "v4.0.7", archive: tarGz(t, map[string]string{"README.md": "docs"})})
-	exe := filepath.Join(t.TempDir(), "ast-mcp")
+	exe := filepath.Join(t.TempDir(), "dragonfly")
 	require.NoError(t, os.WriteFile(exe, []byte("old binary"), 0o755))
 
 	started, _ := Start(exe)
 	require.True(t, started)
 	s := waitDone(t)
-	assert.Contains(t, s.Error, "no ast-mcp binary")
+	assert.Contains(t, s.Error, "no dragonfly (or ast-mcp) binary")
 	got, _ := os.ReadFile(exe)
 	assert.Equal(t, "old binary", string(got))
 	assert.NoFileExists(t, exe+".next")
@@ -255,7 +316,7 @@ func TestStartRefusesWhenAlreadyUpToDate(t *testing.T) {
 	runningAs(t, "4.0.7", "release")
 	resetSnapshot(t)
 	serve(t, fakeRelease{tag: "v4.0.7", archive: []byte("x")})
-	started, msg := Start(filepath.Join(t.TempDir(), "ast-mcp"))
+	started, msg := Start(filepath.Join(t.TempDir(), "dragonfly"))
 	assert.False(t, started)
 	assert.Equal(t, "already up to date", msg)
 	assert.False(t, GetSnapshot().Active)
@@ -267,8 +328,8 @@ func TestStartIsExclusiveUnderConcurrency(t *testing.T) {
 	// The download waits until every Start has returned, so none of them can
 	// see the first update finished and start a second.
 	gate := make(chan struct{})
-	serve(t, fakeRelease{tag: "v4.0.7", archive: tarGz(t, map[string]string{"ast-mcp": "new"}), gate: gate})
-	exe := filepath.Join(t.TempDir(), "ast-mcp")
+	serve(t, fakeRelease{tag: "v4.0.7", archive: tarGz(t, map[string]string{"dragonfly": "new"}), gate: gate})
+	exe := filepath.Join(t.TempDir(), "dragonfly")
 	require.NoError(t, os.WriteFile(exe, []byte("old"), 0o755))
 	var wg sync.WaitGroup
 	var mu sync.Mutex

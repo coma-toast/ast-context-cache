@@ -188,7 +188,7 @@ FORCE:
 
 build: download-model download-tokenizer-lib ui-build internal/version/VERSION
 	@echo "Building $(BINARY) (with $(LEGACY_BINARY) alias)..."
-	$(CGO_FLAGS) go build -tags sqlite_fts5 -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/ast-mcp/
+	$(CGO_FLAGS) go build -tags sqlite_fts5 -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/dragonfly/
 	ln -sf $(BINARY) $(LEGACY_BINARY)
 	@echo "$(ORT_DYLIB)" > $(BINARY).ortlib
 	@echo "$(ORT_DYLIB)" > $(LEGACY_BINARY).ortlib
@@ -265,48 +265,55 @@ install:
 	ORT="$(ORT_DYLIB)"; \
 	if [ -d "$$HOME/.config/fish/functions" ]; then \
 		sed -e "s|__AST_DIR__|$$AST_DIR|g" -e "s|__ORT_LIB__|$$ORT|g" \
-			scripts/ast-mcp.fish > "$$HOME/.config/fish/functions/ast-mcp.fish"; \
-		echo "  fish: installed to ~/.config/fish/functions/ast-mcp.fish"; \
+			scripts/dragonfly.fish > "$$HOME/.config/fish/functions/dragonfly.fish"; \
+		printf 'function ast-mcp --description "Legacy alias for dragonfly"\n    dragonfly $$argv\nend\n' \
+			> "$$HOME/.config/fish/functions/ast-mcp.fish"; \
+		echo "  fish: installed to ~/.config/fish/functions/dragonfly.fish (and ast-mcp wrapper)"; \
 	else \
 		echo "  fish: skipped (no ~/.config/fish/functions/)"; \
 	fi; \
-	BASH_RC="$$HOME/.bashrc"; \
-	if [ -f "$$BASH_RC" ]; then \
-		MARKER="# ast-mcp-function"; \
-		if grep -q "$$MARKER" "$$BASH_RC" 2>/dev/null; then \
-			echo "  bash: already in ~/.bashrc"; \
-		else \
-			echo "" >> "$$BASH_RC"; \
-			echo "$$MARKER" >> "$$BASH_RC"; \
-			sed -e "s|__AST_DIR__|$$AST_DIR|g" -e "s|__ORT_LIB__|$$ORT|g" \
-				scripts/ast-mcp.bash >> "$$BASH_RC"; \
-			echo "  bash: appended to ~/.bashrc (source it or open a new terminal)"; \
+	for rc in "$$HOME/.bashrc" "$$HOME/.zshrc"; do \
+		if [ -f "$$rc" ]; then \
+			if grep -q "# ast-mcp-function" "$$rc" 2>/dev/null; then \
+				sed -i.bak '/# ast-mcp-function/,/^$$/d' "$$rc"; \
+				rm -f "$$rc.bak"; \
+				echo "  removed legacy # ast-mcp-function from $$rc"; \
+			fi; \
+			MARKER="# dragonfly-function"; \
+			if grep -q "$$MARKER" "$$rc" 2>/dev/null; then \
+				echo "  already in $$rc"; \
+			else \
+				echo "" >> "$$rc"; \
+				echo "$$MARKER" >> "$$rc"; \
+				sed -e "s|__AST_DIR__|$$AST_DIR|g" -e "s|__ORT_LIB__|$$ORT|g" \
+					scripts/dragonfly.bash >> "$$rc"; \
+				echo "  appended to $$rc (source it or open a new terminal)"; \
+			fi; \
 		fi; \
-	fi; \
-	ZSH_RC="$$HOME/.zshrc"; \
-	if [ -f "$$ZSH_RC" ]; then \
-		MARKER="# ast-mcp-function"; \
-		if grep -q "$$MARKER" "$$ZSH_RC" 2>/dev/null; then \
-			echo "  zsh: already in ~/.zshrc"; \
-		else \
-			echo "" >> "$$ZSH_RC"; \
-			echo "$$MARKER" >> "$$ZSH_RC"; \
-			sed -e "s|__AST_DIR__|$$AST_DIR|g" -e "s|__ORT_LIB__|$$ORT|g" \
-				scripts/ast-mcp.bash >> "$$ZSH_RC"; \
-			echo "  zsh: appended to ~/.zshrc (source it or open a new terminal)"; \
-		fi; \
-	fi
-	@echo "Done. Usage: ast-mcp start|stop|restart|status|health"
+	done
+	@echo "Done. Usage: dragonfly start|stop|restart|status|health (ast-mcp remains an alias)"
 
 uninstall:
 	@echo "Removing shell functions..."
-	@rm -f "$$HOME/.config/fish/functions/ast-mcp.fish" 2>/dev/null && \
-		echo "  fish: removed" || echo "  fish: not found"
-	@for rc in "$$HOME/.bashrc" "$$HOME/.zshrc"; do \
-		if [ -f "$$rc" ] && grep -q "# ast-mcp-function" "$$rc" 2>/dev/null; then \
-			sed -i.bak '/# ast-mcp-function/,/^$$/d' "$$rc"; \
-			rm -f "$$rc.bak"; \
-			echo "  removed from $$rc"; \
+	@removed=0; \
+	for f in "$$HOME/.config/fish/functions/dragonfly.fish" "$$HOME/.config/fish/functions/ast-mcp.fish"; do \
+		if [ -f "$$f" ]; then \
+			rm -f "$$f"; \
+			removed=1; \
 		fi; \
+	done; \
+	if [ "$$removed" = 1 ]; then \
+		echo "  fish: removed"; \
+	else \
+		echo "  fish: not found"; \
+	fi
+	@for rc in "$$HOME/.bashrc" "$$HOME/.zshrc"; do \
+		for marker in "# dragonfly-function" "# ast-mcp-function"; do \
+			if [ -f "$$rc" ] && grep -q "$$marker" "$$rc" 2>/dev/null; then \
+				sed -i.bak "/$$marker/,/^$$/d" "$$rc"; \
+				rm -f "$$rc.bak"; \
+				echo "  removed $$marker from $$rc"; \
+			fi; \
+		done; \
 	done
 	@echo "Done."

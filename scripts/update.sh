@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Update an existing Dragonfly (ast-mcp) release binary directly from GitHub
-# releases, bypassing the pre-v5.0.44 self-updater's single-redirect limit
-# after the coma-toast/ast-context-cache -> coma-toast/dragonfly repo rename.
+# Update an existing Dragonfly release binary (dragonfly, or legacy ast-mcp)
+# directly from GitHub releases, bypassing the pre-v5.0.44 self-updater's
+# single-redirect limit after coma-toast/ast-context-cache -> coma-toast/dragonfly.
 set -euo pipefail
 
 REPO="coma-toast/dragonfly"
-BINARY_NAME="ast-mcp"
-ARCHIVE_PREFIX="ast-context-cache"
+BINARY_NAME="dragonfly"
+LEGACY_BINARY_NAME="ast-mcp"
+ARCHIVE_PREFIX="dragonfly"
+LEGACY_ARCHIVE_PREFIX="ast-context-cache"
 
 TARGET="${DRAGONFLY_TARGET:-}"
 VERSION="${DRAGONFLY_VERSION:-latest}"
@@ -18,12 +20,14 @@ usage() {
   cat <<'EOF'
 Usage: update.sh [options]
 
-Download, SHA-256 verify, and atomically replace a Dragonfly (ast-mcp) release
-binary from https://github.com/coma-toast/dragonfly/releases.
+Download, SHA-256 verify, and atomically replace a Dragonfly release binary
+(dragonfly, or legacy ast-mcp) from https://github.com/coma-toast/dragonfly/releases.
 
 Options:
-  --target <path>         Path to existing ast-mcp binary (default: $DRAGONFLY_TARGET,
-                          command -v ast-mcp, or ./ast-mcp)
+  --target <path>         Path to existing dragonfly (or ast-mcp) binary
+                          (default: $DRAGONFLY_TARGET, command -v dragonfly,
+                          ./dragonfly, command -v ast-mcp, or ./ast-mcp;
+                          symlinks are resolved to their real target)
   --version <vX.Y.Z|latest>
                           Release tag to install (default: latest)
   --restart               POST to <dashboard-url>/api/restart-now after install
@@ -105,20 +109,41 @@ detect_platform() {
   printf '%s %s\n' "$os" "$arch"
 }
 
+resolve_symlink() {
+  local path="$1"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$path"
+  elif readlink -f "$path" >/dev/null 2>&1; then
+    readlink -f "$path"
+  else
+    readlink "$path" 2>/dev/null || printf '%s\n' "$path"
+  fi
+}
+
 resolve_target() {
-  if [[ -n "$TARGET" ]]; then
-    return
+  if [[ -z "$TARGET" ]]; then
+    if command -v "$BINARY_NAME" >/dev/null 2>&1; then
+      TARGET=$(command -v "$BINARY_NAME")
+    elif [[ -x "./$BINARY_NAME" ]]; then
+      TARGET="$(pwd)/$BINARY_NAME"
+    elif command -v "$LEGACY_BINARY_NAME" >/dev/null 2>&1; then
+      TARGET=$(command -v "$LEGACY_BINARY_NAME")
+    elif [[ -x "./$LEGACY_BINARY_NAME" ]]; then
+      TARGET="$(pwd)/$LEGACY_BINARY_NAME"
+    else
+      usage >&2
+      die "could not locate $BINARY_NAME (or $LEGACY_BINARY_NAME); pass --target <path> or set DRAGONFLY_TARGET"
+    fi
   fi
-  if command -v "$BINARY_NAME" >/dev/null 2>&1; then
-    TARGET=$(command -v "$BINARY_NAME")
-    return
+
+  if [[ -L "$TARGET" ]]; then
+    local resolved
+    resolved=$(resolve_symlink "$TARGET")
+    if [[ -n "$resolved" && "$resolved" != "$TARGET" ]]; then
+      echo "Following symlink: $TARGET -> $resolved"
+      TARGET="$resolved"
+    fi
   fi
-  if [[ -x "./$BINARY_NAME" ]]; then
-    TARGET="$(pwd)/$BINARY_NAME"
-    return
-  fi
-  usage >&2
-  die "could not locate $BINARY_NAME; pass --target <path> or set DRAGONFLY_TARGET"
 }
 
 resolve_tag() {
@@ -139,6 +164,12 @@ resolve_tag() {
     v*) printf '%s\n' "$VERSION" ;;
     *)  printf 'v%s\n' "$VERSION" ;;
   esac
+}
+
+has_checksum_entry() {
+  local asset="$1"
+  local sums_file="$2"
+  awk -v a="$asset" '$2 == a { found=1; exit } END { exit !found }' "$sums_file"
 }
 
 verify_sha256() {
@@ -165,18 +196,18 @@ read -r OS ARCH < <(detect_platform)
 resolve_target
 TAG=$(resolve_tag)
 VER_NUM="${TAG#v}"
-ASSET="${ARCHIVE_PREFIX}_${VER_NUM}_${OS}_${ARCH}.tar.gz"
+PRIMARY_ASSET="${ARCHIVE_PREFIX}_${VER_NUM}_${OS}_${ARCH}.tar.gz"
+LEGACY_ASSET="${LEGACY_ARCHIVE_PREFIX}_${VER_NUM}_${OS}_${ARCH}.tar.gz"
 BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
 CHECKSUMS_URL="${BASE_URL}/checksums.txt"
-ASSET_URL="${BASE_URL}/${ASSET}"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "Dry run — no files will be modified:"
   echo "  repo:      ${REPO}"
   echo "  platform:  ${OS}/${ARCH}"
   echo "  tag:       ${TAG}"
-  echo "  asset:     ${ASSET}"
-  echo "  asset_url: ${ASSET_URL}"
+  echo "  asset:     ${PRIMARY_ASSET} (fallback: ${LEGACY_ASSET} if absent from checksums.txt)"
+  echo "  asset_url: ${BASE_URL}/${PRIMARY_ASSET}"
   echo "  checksums: ${CHECKSUMS_URL}"
   echo "  target:    ${TARGET}"
   if [[ "$RESTART" -eq 1 ]]; then
@@ -193,12 +224,36 @@ trap cleanup EXIT
 
 echo "Downloading ${TAG} (${OS}/${ARCH})..."
 curl -fsSL "$CHECKSUMS_URL" -o "$TMP_DIR/checksums.txt"
+
+if has_checksum_entry "$PRIMARY_ASSET" "$TMP_DIR/checksums.txt"; then
+  ASSET="$PRIMARY_ASSET"
+elif has_checksum_entry "$LEGACY_ASSET" "$TMP_DIR/checksums.txt"; then
+  ASSET="$LEGACY_ASSET"
+  echo "Using legacy archive asset: ${ASSET}"
+else
+  die "checksums.txt has no entry for ${PRIMARY_ASSET} or ${LEGACY_ASSET}"
+fi
+
+ASSET_URL="${BASE_URL}/${ASSET}"
 curl -fsSL "$ASSET_URL" -o "$TMP_DIR/$ASSET"
 
 (cd "$TMP_DIR" && verify_sha256 "$ASSET" "checksums.txt")
 
-tar -xzf "$TMP_DIR/$ASSET" -C "$TMP_DIR" "$BINARY_NAME"
-[[ -f "$TMP_DIR/$BINARY_NAME" ]] || die "archive $ASSET did not contain $BINARY_NAME"
+ARCHIVE_CONTENTS=$(tar -tzf "$TMP_DIR/$ASSET")
+EXTRACT_MEMBER=""
+if printf '%s\n' "$ARCHIVE_CONTENTS" | grep -Eq "^(\./)?${BINARY_NAME}$"; then
+  EXTRACT_MEMBER=$(printf '%s\n' "$ARCHIVE_CONTENTS" | grep -E "^(\./)?${BINARY_NAME}$" | head -n1)
+elif printf '%s\n' "$ARCHIVE_CONTENTS" | grep -Eq "^(\./)?${LEGACY_BINARY_NAME}$"; then
+  EXTRACT_MEMBER=$(printf '%s\n' "$ARCHIVE_CONTENTS" | grep -E "^(\./)?${LEGACY_BINARY_NAME}$" | head -n1)
+else
+  die "archive $ASSET did not contain $BINARY_NAME or $LEGACY_BINARY_NAME"
+fi
+tar -xzf "$TMP_DIR/$ASSET" -C "$TMP_DIR" "$EXTRACT_MEMBER"
+EXTRACTED_PATH="$TMP_DIR/${EXTRACT_MEMBER#./}"
+[[ -f "$EXTRACTED_PATH" ]] || die "archive $ASSET did not contain $BINARY_NAME or $LEGACY_BINARY_NAME"
+if [[ "$EXTRACTED_PATH" != "$TMP_DIR/$BINARY_NAME" ]]; then
+  mv -f "$EXTRACTED_PATH" "$TMP_DIR/$BINARY_NAME"
+fi
 
 TARGET_DIR=$(dirname "$TARGET")
 mkdir -p "$TARGET_DIR"
@@ -236,5 +291,5 @@ if [[ "$RESTART" -eq 1 ]]; then
   curl -fsS -X POST "$RESTART_ENDPOINT"
   echo ""
 else
-  echo "Next: restart your running ast-mcp service (e.g. dashboard 'Restart now', 'mcp-local restart ast-context-cache', or 'systemctl restart ast-context-cache')."
+  echo "Next: restart your running dragonfly service (e.g. dashboard 'Restart now', 'mcp-local restart dragonfly', or 'systemctl restart dragonfly'; legacy 'ast-mcp' / 'ast-context-cache' compat)."
 fi

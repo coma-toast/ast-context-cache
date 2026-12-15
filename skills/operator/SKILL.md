@@ -134,26 +134,27 @@ Dashboard exposes Prometheus metrics at **`http://localhost:7830/metrics`** (pre
 After `make install`:
 
 ```bash
-ast-mcp start|start-safe|supervise|stop|restart|status|health|log|build|dash
+dragonfly start|start-safe|supervise|stop|restart|status|health|log|build|dash
 ```
+(The legacy `ast-mcp` alias also works.)
 
 ## Keep-alive
 
 For a long-running local process that restarts on crash:
 
 ```bash
-ast-mcp supervise
+dragonfly supervise
 ```
 
-Backoff is 1s → 2s → 5s (cap). Stop with **Ctrl+C** in that terminal, or `ast-mcp stop` from another shell (kills the child and ends the supervise loop).
+Backoff is 1s → 2s → 5s (cap). Stop with **Ctrl+C** in that terminal, or `dragonfly stop` from another shell (kills the child and ends the supervise loop; the `ast-mcp` alias forwards to `dragonfly`).
 
 Docker equivalent (`restart: unless-stopped`), separate from DMR embeddings:
 
 ```bash
-docker compose -f docker/ast-mcp/compose.yml up -d --build
+docker compose -f docker/dragonfly/compose.yml up -d --build
 ```
 
-See [`docker/ast-mcp/README.md`](../../docker/ast-mcp/README.md). Parent [`docker/README.md`](../../docker/README.md) is only for Docker Model Runner embeddings.
+See [`docker/dragonfly/README.md`](../../docker/dragonfly/README.md). Parent [`docker/README.md`](../../docker/README.md) is only for Docker Model Runner embeddings.
 
 ## Failure modes (embed & process)
 
@@ -164,7 +165,7 @@ See [`docker/ast-mcp/README.md`](../../docker/ast-mcp/README.md). Parent [`docke
 | **WAL throttle** | Large `index.db-wal` | Effective workers drop (64 MB → 8, 128 MB → 4, 256 MB → 2) while **target** stays high, then keep **halving every 30s — to 0 if needed** — while the WAL is not draining. Aux is capped the same way. At 0 the server forces a TRUNCATE once in-flight embeds finish; workers climb back as the WAL shrinks. UI: “WAL n/target”. See [SQLite WAL runbook](#sqlite-wal-runbook). |
 | **Maintenance pause** | Quiet/forced maintenance or swap (WAL TRUNCATE, embed backend swap) | Writers paused; UI may show compacting/maintenance. On success, workers restore. **Auto-recover ignores active maintenance.** If restore fails and workers stay stuck at 0 with target &gt; 0, the 5m auto-recover path applies after maintenance ends. |
 | **Embedder error + aux catch-up** | Primary embedder health = `error` | Primary workers idle; if aux (e.g. ONNX) can catch up, pending files still flush via aux. Log: `flush pending via aux catch-up`. Fix primary (`GET /embed/health`, Settings → Retry), or rely on aux until healthy. |
-| **Process down** | Crash or kill | Without keep-alive, MCP/dashboard stop. Use **`ast-mcp supervise`** (1s→2s→5s backoff) or Docker Compose `restart: unless-stopped`. Abnormal prior exit may show a crash/restart banner on next start. |
+| **Process down** | Crash or kill | Without keep-alive, MCP/dashboard stop. Use **`dragonfly supervise`** (or the `ast-mcp` alias; 1s→2s→5s backoff) or Docker Compose `restart: unless-stopped`. Abnormal prior exit may show a crash/restart banner on next start. |
 | **Too many open files** | Descriptor limit reached (`kern.maxfilesperproc`, 61,440 by default on macOS; Go already raises the soft limit to it) | `index_status` → `resources.file_descriptors` and the dashboard **Open files** row show usage; the log warns at 70% and 90%. On macOS each watcher is one FSEvents stream and costs no descriptors per file. If usage is high anyway, check `resources.watch_backend`: `kqueue` (forced with `AST_MCP_WATCHER_BACKEND=fsnotify`, or a failed FSEvents start) holds a descriptor per watched file and directory. |
 | **Drive disconnected** | The data directory lives on a USB/external drive that was unplugged mid-session | Detected within **~10s** (reachability + device-id checked every 5s; declared after 2 consecutive misses). Embed workers pause and no new DB work starts; dashboard shows a red **Drive disconnected** banner (higher priority than the WAL-maintenance banner) — but this only shrinks the crash window, it cannot prevent one: SQLite's WAL mode memory-maps its `-shm` file, and touching a mapped page whose backing device just vanished raises `SIGBUS`, which is fatal and unrecoverable in Go. **No auto-reconnect** — reconnect the drive, then `ast-mcp restart`. |
 

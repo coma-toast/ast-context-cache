@@ -377,11 +377,11 @@ class BenchmarkSuite:
                     )
                 )
 
-            out_entry, lat_entry = self.baseline.read_file("cmd/ast-mcp/main.go")
+            out_entry, lat_entry = self.baseline.read_file("cmd/dragonfly/main.go")
             steps.append(
                 StepResult(
                     step_name="Read Main Entrypoint",
-                    tool_or_command="Read(cmd/ast-mcp/main.go)",
+                    tool_or_command="Read(cmd/dragonfly/main.go)",
                     latency_ms=lat_entry,
                     tokens_returned=estimate_tokens(out_entry),
                     raw_output_bytes=len(out_entry.encode("utf-8")),
@@ -404,7 +404,7 @@ class BenchmarkSuite:
                 )
             )
 
-            entrypoint = f"{self.project_path}/cmd/ast-mcp/main.go"
+            entrypoint = f"{self.project_path}/cmd/dragonfly/main.go"
             out_entry, meta_entry, lat_entry = self.mcp.call_tool(
                 "get_file_context",
                 {

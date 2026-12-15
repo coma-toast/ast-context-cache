@@ -23,7 +23,7 @@ package db
 // than something triggered automatically after another operation succeeds: a restart
 // drops in-flight MCP streams and the dashboard's connection.
 //
-// Wired from cmd/ast-mcp/main.go, which owns the *http.Server values db can't import
+// Wired from cmd/dragonfly/main.go, which owns the *http.Server values db can't import
 // directly. Callers must nil-check before calling — it stays nil in tests and any build
 // that doesn't wire it up. It does not return when the restart succeeds.
 var RestartProcess func()

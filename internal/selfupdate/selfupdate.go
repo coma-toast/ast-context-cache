@@ -1,4 +1,4 @@
-// Package selfupdate lets the dashboard replace the running ast-mcp with the
+// Package selfupdate lets the dashboard replace the running dragonfly with the
 // latest GitHub release build: download the archive for this platform, verify
 // it against the release's checksums.txt, and swap it in next to the current
 // executable. Restarting is left to the operator ("Restart now").
@@ -30,9 +30,11 @@ import (
 )
 
 const (
-	projectName  = "ast-context-cache"
-	binaryName   = "ast-mcp"
-	checksumName = "checksums.txt"
+	projectName       = "dragonfly"
+	legacyProjectName = "ast-context-cache"
+	binaryName        = "dragonfly"
+	legacyBinaryName  = "ast-mcp"
+	checksumName      = "checksums.txt"
 	// maxArchiveBytes bounds a release download; real archives are ~20 MB.
 	maxArchiveBytes = 512 << 20
 )
@@ -90,7 +92,7 @@ type CheckResult struct {
 	PublishedAt     string
 	AssetName       string
 	UpdateAvailable bool
-	// SourceBuild is true when ast-mcp was built locally, so its version
+	// SourceBuild is true when dragonfly was built locally, so its version
 	// number may not match the code it runs; an update still installs the
 	// release.
 	SourceBuild bool
@@ -197,8 +199,15 @@ func check() (CheckResult, *release, error) {
 	c.LatestVersion = strings.TrimPrefix(rel.TagName, "v")
 	c.ReleaseURL = rel.HTMLURL
 	c.PublishedAt = rel.PublishedAt
-	c.AssetName = assetName(c.LatestVersion)
-	if findAsset(rel, c.AssetName) == nil {
+	primary := assetName(c.LatestVersion)
+	legacy := legacyAssetName(c.LatestVersion)
+	switch {
+	case findAsset(rel, primary) != nil:
+		c.AssetName = primary
+	case findAsset(rel, legacy) != nil:
+		c.AssetName = legacy
+	default:
+		c.AssetName = primary
 		c.Error = fmt.Sprintf("release v%s has no build for %s/%s", c.LatestVersion, runtime.GOOS, runtime.GOARCH)
 		return c, rel, nil
 	}
@@ -264,13 +273,16 @@ func webRelease() (*release, error) {
 	releasesBase := strings.TrimSuffix(loc.String(), "/tag/"+tag)
 	download := releasesBase + "/download/" + tag + "/"
 	rel := &release{TagName: tag, HTMLURL: loc.String(), Assets: []asset{{Name: checksumName, URL: download + checksumName}}}
-	name := assetName(strings.TrimPrefix(tag, "v"))
-	ok, err := assetExists(download + name)
-	if err != nil {
-		return nil, err
-	}
-	if ok {
-		rel.Assets = append(rel.Assets, asset{Name: name, URL: download + name})
+	ver := strings.TrimPrefix(tag, "v")
+	for _, name := range []string{assetName(ver), legacyAssetName(ver)} {
+		ok, err := assetExists(download + name)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			rel.Assets = append(rel.Assets, asset{Name: name, URL: download + name})
+			break
+		}
 	}
 	return rel, nil
 }
@@ -337,8 +349,16 @@ func rateLimited(resp *http.Response) error {
 	return errs.New("GitHub rate limit reached; next check after "+retry.Local().Format("15:04"), "retry_after", retry)
 }
 
+func platformAssetName(project, v string) string {
+	return fmt.Sprintf("%s_%s_%s_%s.tar.gz", project, v, runtime.GOOS, runtime.GOARCH)
+}
+
 func assetName(v string) string {
-	return fmt.Sprintf("%s_%s_%s_%s.tar.gz", projectName, v, runtime.GOOS, runtime.GOARCH)
+	return platformAssetName(projectName, v)
+}
+
+func legacyAssetName(v string) string {
+	return platformAssetName(legacyProjectName, v)
 }
 
 func findAsset(rel *release, name string) *asset {
@@ -421,9 +441,13 @@ func runUpdate(exePath string, rel *release, name string) {
 	set(s)
 }
 
-// install downloads and verifies the archive, then swaps its ast-mcp in for
-// exePath, keeping the old binary as exePath+".prev".
+// install downloads and verifies the archive, then swaps its binary in for
+// exePath (resolving symlinks so updating through an alias replaces the real
+// target), keeping the old binary as exePath+".prev".
 func install(exePath string, rel *release, name string) error {
+	if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
+		exePath = resolved
+	}
 	sums := findAsset(rel, checksumName)
 	if sums == nil {
 		return errs.New("release has no checksums.txt", "tag", rel.TagName)
@@ -432,9 +456,9 @@ func install(exePath string, rel *release, name string) error {
 	if err != nil {
 		return err
 	}
-	archive, err := os.CreateTemp(filepath.Dir(exePath), ".ast-mcp-download-*")
+	archive, err := os.CreateTemp(filepath.Dir(exePath), ".dragonfly-download-*")
 	if err != nil {
-		return errs.WrapMessage("failed to create a download file next to ast-mcp", err)
+		return errs.WrapMessage("failed to create a download file next to dragonfly", err)
 	}
 	defer os.Remove(archive.Name())
 	defer archive.Close()
@@ -458,12 +482,12 @@ func install(exePath string, rel *release, name string) error {
 	os.Remove(prev)
 	if err := os.Rename(exePath, prev); err != nil && !os.IsNotExist(err) {
 		os.Remove(next)
-		return errs.WrapMessage("failed to set the current ast-mcp aside", err)
+		return errs.WrapMessage("failed to set the current dragonfly aside", err)
 	}
 	if err := os.Rename(next, exePath); err != nil {
 		os.Rename(prev, exePath)
 		os.Remove(next)
-		return errs.WrapMessage("failed to move the new ast-mcp into place", err)
+		return errs.WrapMessage("failed to move the new dragonfly into place", err)
 	}
 	return nil
 }
@@ -514,8 +538,8 @@ func download(url string, w io.Writer) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// extractBinary writes the archive's top-level ast-mcp to dst as an
-// executable.
+// extractBinary writes the archive's top-level dragonfly (or legacy ast-mcp) to
+// dst as an executable.
 func extractBinary(r io.Reader, dst string) error {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
@@ -526,21 +550,22 @@ func extractBinary(r io.Reader, dst string) error {
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
-			return errs.New("release archive has no ast-mcp binary")
+			return errs.New("release archive has no dragonfly (or ast-mcp) binary")
 		}
 		if err != nil {
 			return errs.WrapMessage("failed to read the release archive", err)
 		}
-		if h.Typeflag != tar.TypeReg || filepath.Clean(h.Name) != binaryName {
+		clean := filepath.Clean(h.Name)
+		if h.Typeflag != tar.TypeReg || (clean != binaryName && clean != legacyBinaryName) {
 			continue
 		}
 		f, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
 		if err != nil {
-			return errs.WrapMessage("failed to write the new ast-mcp", err)
+			return errs.WrapMessage("failed to write the new dragonfly", err)
 		}
 		if _, err := io.Copy(f, io.LimitReader(tr, maxArchiveBytes)); err != nil {
 			f.Close()
-			return errs.WrapMessage("failed to extract ast-mcp", err)
+			return errs.WrapMessage("failed to extract dragonfly", err)
 		}
 		return f.Close()
 	}

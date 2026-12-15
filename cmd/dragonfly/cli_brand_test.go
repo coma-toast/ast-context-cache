@@ -22,6 +22,13 @@ func TestDragonflyCLIBrandAndAliases(t *testing.T) {
 		assert.True(t, handled)
 		assert.Equal(t, exitOK, code)
 		assert.Contains(t, out.String(), "ast-mcp")
+
+		out.Reset()
+		errBuf.Reset()
+		code, handled = runCLIWithProg("/usr/local/bin/custom-bin", []string{"version"}, &out, &errBuf)
+		assert.True(t, handled)
+		assert.Equal(t, exitOK, code)
+		assert.Contains(t, out.String(), "dragonfly")
 	})
 
 	t.Run("optimize subcommand resolves cleanly", func(t *testing.T) {

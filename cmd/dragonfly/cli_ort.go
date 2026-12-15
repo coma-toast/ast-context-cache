@@ -27,7 +27,7 @@ func installONNXRuntime(ctx context.Context, dataDir string, progress io.Writer)
 	fmt.Fprintf(progress, "Installing ONNX Runtime %s into %s (skip with --skip-onnxruntime)…\n", ortinstall.Version, ortinstall.LibRoot(dataDir))
 	inst, err := ortInstall(ctx, dataDir)
 	if err == nil {
-		return "Installed ONNX Runtime " + inst.Version + " at " + inst.Dir + "; restart ast-mcp to load it", nil
+		return "Installed ONNX Runtime " + inst.Version + " at " + inst.Dir + "; restart dragonfly to load it", nil
 	}
 	logger.Warn("ONNX Runtime install failed", "data_dir", dataDir, "error", err)
 	if st := ortStatus(); st.Available {
@@ -36,10 +36,10 @@ func installONNXRuntime(ctx context.Context, dataDir string, progress io.Writer)
 	return "", []string{"aux embedder unavailable: " + err.Error()}
 }
 
-// ortStatusLine renders the ONNX Runtime state for `ast-mcp verify`.
+// ortStatusLine renders the ONNX Runtime state for `dragonfly verify`.
 func ortStatusLine(st embedder.ORTStatus) string {
 	if !st.Available {
-		return "ONNX Runtime: missing (" + st.Reason + "); aux embedder unavailable. Run `ast-mcp install --target <host> --yes` to install " + st.Pinned
+		return "ONNX Runtime: missing (" + st.Reason + "); aux embedder unavailable. Run `dragonfly install --target <host> --yes` to install " + st.Pinned
 	}
 	ver := st.Version
 	if ver == "" {
@@ -47,7 +47,7 @@ func ortStatusLine(st embedder.ORTStatus) string {
 	}
 	line := "ONNX Runtime: " + ver + " at " + st.Path + " (" + st.Source + ")"
 	if st.UpdateAvailable {
-		line += "; " + st.Pinned + " available via `ast-mcp install --target <host> --yes`"
+		line += "; " + st.Pinned + " available via `dragonfly install --target <host> --yes`"
 	}
 	return line
 }

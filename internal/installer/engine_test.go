@@ -436,7 +436,7 @@ func TestClaudeDesktopRecheckCatchesDroppedEntry(t *testing.T) {
 	require.Len(t, warnings, 1)
 	assert.Contains(t, warnings[0], "Claude Desktop rewrote ~/Library/Application Support/Claude/claude_desktop_config.json after the apply")
 	assert.Contains(t, warnings[0], "is now missing (was installed)")
-	assert.Contains(t, warnings[0], "`ast-mcp install --target claude_desktop`")
+	assert.Contains(t, warnings[0], "`dragonfly install --target claude_desktop`")
 }
 
 func TestIsClaudeDesktopProcess(t *testing.T) {
@@ -609,4 +609,14 @@ func TestReplaceAndRestoreOwnNamedSkillSymlink(t *testing.T) {
 	backups, err := s.Backups()
 	require.NoError(t, err)
 	assert.Len(t, backups, 2, "the SKILL.md the link replaced was backed up")
+}
+
+func TestIsOurHookCommand(t *testing.T) {
+	exe := "/custom/bin/dragonfly"
+	assert.True(t, isOurHookCommand(exe, "/usr/local/bin/dragonfly hook session-start"))
+	assert.True(t, isOurHookCommand(exe, "/old/ast-mcp hook cursor-search-nudge"))
+	assert.True(t, isOurHookCommand("/opt/custom/bin", "/opt/custom/bin hook pre-tool-use-agent"))
+	assert.False(t, isOurHookCommand(exe, "/usr/bin/other hook session-start"))
+	assert.False(t, isOurHookCommand(exe, "/usr/local/bin/dragonfly version"))
+	assert.False(t, isOurHookCommand(exe, ""))
 }
