@@ -93,4 +93,42 @@ describe('DragonflyEngineCard', () => {
     expect(text).toContain('5-gram')
     expect(text).toContain('8-gram')
   })
+
+  it('supports real oMLX /admin/api/ngram/stats fields (verify_hit_rate, total_entries, accept_rate)', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+
+    await act(async () => {
+      root.render(
+        <ThemeProvider theme={dashboardTheme}>
+          <DragonflyEngineCard
+            initialStats={{
+              enabled: true,
+              connected: true,
+              mode: 'dynamic',
+              totals: {
+                total_entries: 59111,
+                saved_decode_steps: 11898,
+                verify_hit_rate: 0.581,
+                token_accept_rate: 0.282,
+                avg_accepted_length: 3.79,
+                by_order: {
+                  '3': { entries: 2026, accept_rate: 0.265, avg_accepted_length: 2.15 },
+                  '8': { entries: 28151, accept_rate: 0.267, avg_accepted_length: 5.73 },
+                },
+              },
+            }}
+          />
+        </ThemeProvider>,
+      )
+    })
+
+    const text = container.textContent ?? ''
+    expect(text).toContain('Connected · dynamic')
+    expect(text).toContain('58%')
+    expect(text).toContain('11,898')
+    expect(text).toContain('59,111')
+    expect(text).toContain('28% (3.79 tok)')
+    expect(text).toContain('3-gram')
+    expect(text).toContain('8-gram')
+  })
 })

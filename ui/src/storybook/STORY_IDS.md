@@ -3,6 +3,8 @@
 - `dashboard-overview--hero`
 - `dashboard-overview--savings`
 - `dashboard-overview--index-runtime`
+- `dashboard-overview--engine-standalone`
+- `dashboard-overview--engine-connected`
 - `dashboard-memory--healthy`
 - `dashboard-memory--empty-docs`
 - `dashboard-embeddings--healthy`

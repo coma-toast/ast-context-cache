@@ -1,13 +1,21 @@
-# ast-context-cache
+# Dragonfly *(formerly `ast-context-cache`)*
 
 [![Release](https://img.shields.io/github/v/release/coma-toast/ast-context-cache)](https://github.com/coma-toast/ast-context-cache/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](#license)
 [![Context Reduction](https://img.shields.io/badge/Context%20Reduction-74.8%25-4ade80.svg)](#benchmarks--context-efficiency)
 [![Compression](https://img.shields.io/badge/Compression-3.96x-38bdf8.svg)](#benchmarks--context-efficiency)
 
-**Give AI coding agents the code they need in a fraction of the tokens.** ast-context-cache is a local MCP server that indexes your repos with tree-sitter and answers agents with symbols, signatures, and summaries instead of whole files. It also keeps an agent's plans alive across chat compaction and hands subagents what their parent already found, so nothing gets read twice. Everything runs on your machine: no cloud, no account, no data leaves it.
+**Give AI coding agents the code they need in a fraction of the tokens — and optionally accelerate local Apple Silicon MLX decoding.** Dragonfly is a local-first MCP server that indexes your repos with tree-sitter and answers agents with symbols, signatures, and summaries instead of whole files, while keeping plans alive across compaction (`ctx_*`) and handing subagents what their parent already read (`hof_*`). Everything runs locally on your machine: **Dragonfly works cleanly standalone with any model or provider**, and optionally connects to **Dragonfly Engine** (our oMLX inference overlay) for dynamic multi-order 3..8-gram speculative decoding and repo pattern optimization (`dragonfly optimize`). *(`ast-mcp` remains a backward-compatible binary alias.)*
 
 ![Dashboard overview](docs/images/dashboard-overview.png)
+
+## How It Works
+
+![Dragonfly and Dragonfly Engine Architecture](docs/images/dragonfly-architecture.svg)
+
+1. **Dragonfly Core (standalone, works with any LLM):** Indexes codebases with tree-sitter + SQLite FTS5 + ONNX embeddings (`:7821`), returning ranked symbol hits, skeletons, virtual context refs (`ctx_*`), handoff snapshots (`hof_*`), structured memory (`mem_*`), and impact graphs. When no Engine URL is configured, the operator dashboard (`:7830`) shows `Standalone`.
+2. **Native Go N-Gram Optimizer (`dragonfly optimize`):** Scans a repository to rank high-value repeated code tokens (`analyze`), rewrite/standardize noisy naming patterns (`apply`), and push safe non-secret corpus patterns to an Engine (`prewarm`) in `<1s` (`0.81s` cold / `0.18s` warm on 1,000 files at `44.7 MiB` RSS).
+3. **Dragonfly Engine (optional Apple Silicon MLX overlay):** Extends oMLX with a dynamic, hit-weighted `3..8-gram` table that learns repo-specific sequences during decode, extends TTL on verified hits, prunes misses, and streams per-order telemetry back to Dragonfly's dashboard.
 
 ## How it saves tokens
 
@@ -65,6 +73,8 @@ The token benchmark (`make bench-tokens`, `internal/tokenbench`) runs fixed quer
 
 ## Benchmarks & Context Efficiency
 
+### 1. Standalone MCP Context Efficiency (`ast-context-cache` Layer)
+
 Rigorous A/B simulation comparing standard LLM coding agent search workflows (whole-file reads, broad regex greps, raw chat context) against the local AST Context Engine across 5-turn complex feature synthesis tasks (Megabonk 2D Survivors and Gary Busey SVG). Measured live against `Qwen3.8-27B-Q4_K_M` (MBP oMLX local inference).
 
 ![Context Efficiency Benchmark](docs/images/benchmark-context-efficiency.svg)
@@ -77,6 +87,29 @@ Rigorous A/B simulation comparing standard LLM coding agent search workflows (wh
 | **Compaction & Handoff** | 22,709 tokens | 8,096 tokens | **-64.5% (-14,613 tok)** |
 | **Warm Search Latency** | Multi-second OS reads | **&lt; 25ms** | **Sub-millisecond AST lookup** |
 | **Local Model TPS** | Constrained by 140k+ prompt | **22.4 tok/s (1.2s TTFT)** | **Fast local generation** |
+
+### 2. Dragonfly + Dragonfly Engine 4-Way DeepSWE Benchmarks (Honest Trade-Offs)
+
+To measure both benefits and real end-to-end costs, we ran a 4-way comparison on **DeepSWE** (`abs-stepped-slices`, `expr-try-catch-errors`, `fastapi-deprecation-response-headers`) using `Qwen4-35B-A3B-oQ4e-mtp` (`--thinking low`, `1,800s` agent cap, `600s` Docker verifier cap, post-VLM fix `461f0670` & post-prewarm fix `66f6c94`).
+
+![4-Way Benchmark Overview](docs/images/benchmark-4way-overview.png)
+
+| Arm | Avg TPS | vs Exp OFF | Avg TTFT | Timeouts | `abs` F2P | `fastapi` F2P (Wall) | Saved Decode Steps |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **Stock oMLX** *(control)* | `59.04` | `-3.9%` | `3.80s` | `1/3` | `5/6` (`83.3%`) | `134/137` (`1,281s`) | `—` |
+| **Dragonfly Engine (Exp OFF)** | **`61.41`** | — | **`3.66s`** | **`0/3`** | **`6/6` PASS** | `137/137` (`689s`) | `0` *(off)* |
+| **Dragonfly Fresh (`3..8-gram`)** | `54.10` | `-11.9%` | `4.28s` | `1/3` | `2/6` (`66.7%`) | `137/137` (**`660s`**) | `11,502 / 40,121` (`28.7%`) |
+| **Dragonfly Indexed (Prewarm)** | `43.37` | `-29.4%` | `7.01s` | `1/3` | **`6/6` PASS** | `134/137` (`1,531s`) | `11,898 / 42,240` (`28.2%`) |
+
+![Per-Order 3..8-Gram Profile](docs/images/benchmark-ngram-orders.png)
+
+| What Works Well | Honest Negatives & Root Causes |
+|---|---|
+| **Zero overhead standalone:** `dragonfly_exp_off` beat `stock_omlx` (`61.41` vs `59.04` TPS, `0/3` timeouts, `6/6` PASS on `abs`, `137/137` F2P on `fastapi`). | **Net TPS regression today:** Active `3..8-gram` drafting dropped TPS `-11.9%` (`fresh`) and `-29.4%` (`indexed`) vs `exp_off` because `3..5-grams` fired `71–77%` of proposals at `~28%` token accept, burning verify compute. |
+| **Real 8-gram upside:** `Fresh` + `Indexed` saved `23,400` decode steps (`58–59%` verify hit rate), `8-gram` averaged `5.7–6.2` tok/hit, and a repeated-pattern VLM test ran **2.1× faster** (`3.23 → 10.5` tok/cycle). | **Indexed TTFT spike (`7.01s` vs `3.66s`):** Per-turn `ast_draft_texts` re-tokenized/re-ingested every chat turn, plus ~`30k`-entry Python dict lookup overhead. |
+| **Fast native Go optimizer & task wins:** `dragonfly optimize` scans 1,000 files in `0.81s` (`<1s` prewarm of ~29.5k entries); `fresh` finished `fastapi` fastest (`660s`). | **Harness & test caveats:** `pi` recorded `ast_tool_calls = 0` across all 4 arms; `expr` timed out at `600s` under Docker `linux/amd64` emulation on all 4 arms; the 4-way Creative Bench (`83.8–100.0` auto) ran prior to the VLM fix (`requests_served = 0`). |
+
+→ Full per-task tables, Creative Bench caveat & queued fixes: **[`docs/benchmarks/dragonfly-4way-report.md`](docs/benchmarks/dragonfly-4way-report.md)** · **[`dragonfly-4way-summary.json`](docs/benchmarks/dragonfly-4way-summary.json)** · Live hostit dashboard: **[`llm-bench/deepswe.html`](https://llm-bench.apps.ts.jasondale.me/deepswe.html)** · Demo walkthrough video: **[`dragonfly-demo.mp4`](https://llm-bench.apps.ts.jasondale.me/dragonfly-demo.mp4)**
 
 ## Core features
 
@@ -180,6 +213,12 @@ Don't add an `env` block to a URL entry; it has no effect. Set `AST_MCP_TIER` an
 | **Structured logs** | `log/slog`; `AST_LOG_FORMAT=text\|json`, `AST_LOG_LEVEL` |
 
 ## Screenshots
+
+**Dragonfly Engine telemetry card** *(Connected · dynamic 3..8-gram view; shows a minimal `Standalone` badge when Engine is disabled)*:
+
+![Dragonfly Engine Connected](docs/images/dragonfly-engine-connected.png)
+
+![Dragonfly Engine Standalone](docs/images/dragonfly-engine-standalone.png)
 
 ![Index & runtime](docs/images/dashboard-overview-index-runtime.png)
 

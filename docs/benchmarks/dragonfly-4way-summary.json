@@ -1,0 +1,739 @@
+{
+  "meta": {
+    "date": "2026-12-14",
+    "model": "Qwen4-35B-A3B-oQ4e-mtp",
+    "thinking": "low",
+    "agent_timeout_s": 1800,
+    "docker_timeout_s": 600,
+    "omlx_commit": "461f0670",
+    "dragonfly_commit": "66f6c94",
+    "context_efficiency_baseline": {
+      "model": "Qwen3.8-27B-Q4_K_M",
+      "prompt_token_reduction_pct": 74.8,
+      "compression_ratio": 3.96,
+      "tokens_saved": 109246,
+      "baseline_tokens": 146136,
+      "mcp_tokens": 36890
+    },
+    "vlm_smoke_test": {
+      "pattern": "Repeated code pattern on Qwen4-35B-A3B-oQ4e-mtp",
+      "req1_s": 0.5968,
+      "req2_s": 0.285,
+      "speedup_x": 2.1,
+      "req1_tok_per_cycle": 3.23,
+      "req2_tok_per_cycle": 10.5,
+      "req2_accept_rate_pct": 82.2,
+      "req2_token_share_pct": 88.1,
+      "req2_8gram_avg_len": 11.67
+    },
+    "optimizer_perf": {
+      "synthetic_1000_files_cold_s": 0.81,
+      "synthetic_1000_files_warm_s": 0.18,
+      "rss_mib": 44.7,
+      "prewarm_entries_abs": 29491,
+      "prewarm_entries_fastapi": 29620,
+      "prewarm_latency_s": "<1.0"
+    },
+    "prewarm_entries": {
+      "abs-stepped-slices": 29491,
+      "expr-try-catch-errors": 0,
+      "fastapi-deprecation-response-headers": 29620
+    }
+  },
+  "arms": [
+    {
+      "key": "stock_omlx",
+      "label": "Stock oMLX",
+      "description": "Control \u2014 unmodified oMLX server, no Dragonfly plugin",
+      "avg_tps": 59.04,
+      "avg_ttft_s": 3.8,
+      "timeouts": 1,
+      "full_passes": 0,
+      "ast_tool_calls": 0,
+      "tasks": [
+        {
+          "task": "abs-stepped-slices",
+          "wall_s": 549.05,
+          "timed_out": false,
+          "turns": 42,
+          "mean_tps": 65.66,
+          "mean_ttft_s": 2.34,
+          "ast_tool_calls": 0,
+          "other_tool_calls": 45,
+          "input_tokens": 31253,
+          "output_tokens": 25766,
+          "cache_read_tokens": 1122479,
+          "ng_reqs": 0,
+          "ng_accepted": 0,
+          "ng_drafted": 0,
+          "ng_cycles": 0,
+          "grade": {
+            "passed": false,
+            "score": 83.3,
+            "f2p_passed": 5,
+            "f2p_total": 6,
+            "p2p_passed": 5,
+            "p2p_total": 6,
+            "grade_timeout": false,
+            "docker_timeout_s": null,
+            "patch_bytes": 16424
+          }
+        },
+        {
+          "task": "expr-try-catch-errors",
+          "wall_s": 1800.09,
+          "timed_out": true,
+          "turns": 46,
+          "mean_tps": 54.24,
+          "mean_ttft_s": 5.39,
+          "ast_tool_calls": 0,
+          "other_tool_calls": 54,
+          "input_tokens": 70651,
+          "output_tokens": 42668,
+          "cache_read_tokens": 2878402,
+          "ng_reqs": 0,
+          "ng_accepted": 0,
+          "ng_drafted": 0,
+          "ng_cycles": 0,
+          "grade": {
+            "passed": false,
+            "score": 0.0,
+            "f2p_passed": 0,
+            "f2p_total": 0,
+            "p2p_passed": 0,
+            "p2p_total": 0,
+            "grade_timeout": true,
+            "docker_timeout_s": 600,
+            "patch_bytes": 46353
+          }
+        },
+        {
+          "task": "fastapi-deprecation-response-headers",
+          "wall_s": 1280.66,
+          "timed_out": false,
+          "turns": 82,
+          "mean_tps": 57.21,
+          "mean_ttft_s": 3.67,
+          "ast_tool_calls": 0,
+          "other_tool_calls": 86,
+          "input_tokens": 61658,
+          "output_tokens": 39005,
+          "cache_read_tokens": 3672897,
+          "ng_reqs": 0,
+          "ng_accepted": 0,
+          "ng_drafted": 0,
+          "ng_cycles": 0,
+          "grade": {
+            "passed": false,
+            "score": 99.9,
+            "f2p_passed": 134,
+            "f2p_total": 137,
+            "p2p_passed": 3133,
+            "p2p_total": 3134,
+            "grade_timeout": false,
+            "docker_timeout_s": null,
+            "patch_bytes": 66210
+          }
+        }
+      ],
+      "isolated_ngram": null,
+      "tps_delta_vs_stock_pct": 0.0,
+      "tps_delta_vs_exp_off_pct": -3.9
+    },
+    {
+      "key": "dragonfly_exp_off",
+      "label": "Dragonfly Engine (Exp OFF)",
+      "description": "Dragonfly Engine overlay with dynamic repo_ngram disabled",
+      "avg_tps": 61.41,
+      "avg_ttft_s": 3.66,
+      "timeouts": 0,
+      "full_passes": 1,
+      "ast_tool_calls": 0,
+      "tasks": [
+        {
+          "task": "abs-stepped-slices",
+          "wall_s": 780.27,
+          "timed_out": false,
+          "turns": 70,
+          "mean_tps": 66.88,
+          "mean_ttft_s": 2.16,
+          "ast_tool_calls": 0,
+          "other_tool_calls": 74,
+          "input_tokens": 46507,
+          "output_tokens": 37010,
+          "cache_read_tokens": 2601514,
+          "ng_reqs": 0,
+          "ng_accepted": 0,
+          "ng_drafted": 0,
+          "ng_cycles": 0,
+          "grade": {
+            "passed": true,
+            "score": 100.0,
+            "f2p_passed": 6,
+            "f2p_total": 6,
+            "p2p_passed": 6,
+            "p2p_total": 6,
+            "grade_timeout": false,
+            "docker_timeout_s": null,
+            "patch_bytes": 26923
+          }
+        },
+        {
+          "task": "expr-try-catch-errors",
+          "wall_s": 1567.61,
+          "timed_out": false,
+          "turns": 61,
+          "mean_tps": 49.84,
+          "mean_ttft_s": 6.46,
+          "ast_tool_calls": 0,
+          "other_tool_calls": 68,
+          "input_tokens": 85504,
+          "output_tokens": 49339,
+          "cache_read_tokens": 4173992,
+          "ng_reqs": 0,
+          "ng_accepted": 0,
+          "ng_drafted": 0,
+          "ng_cycles": 0,
+          "grade": {
+            "passed": false,
+            "score": 0.0,
+            "f2p_passed": 0,
+            "f2p_total": 0,
+            "p2p_passed": 0,
+            "p2p_total": 0,
+            "grade_timeout": true,
+            "docker_timeout_s": 600,
+            "patch_bytes": 51032
+          }
+        },
+        {
+          "task": "fastapi-deprecation-response-headers",
+          "wall_s": 688.97,
+          "timed_out": false,
+          "turns": 56,
+          "mean_tps": 67.52,
+          "mean_ttft_s": 2.36,
+          "ast_tool_calls": 0,
+          "other_tool_calls": 61,
+          "input_tokens": 40581,
+          "output_tokens": 29284,
+          "cache_read_tokens": 1914826,
+          "ng_reqs": 0,
+          "ng_accepted": 0,
+          "ng_drafted": 0,
+          "ng_cycles": 0,
+          "grade": {
+            "passed": false,
+            "score": 100.0,
+            "f2p_passed": 137,
+            "f2p_total": 137,
+            "p2p_passed": 3133,
+            "p2p_total": 3134,
+            "grade_timeout": false,
+            "docker_timeout_s": null,
+            "patch_bytes": 64445
+          }
+        }
+      ],
+      "isolated_ngram": null,
+      "tps_delta_vs_stock_pct": 4.0,
+      "tps_delta_vs_exp_off_pct": 0.0
+    },
+    {
+      "key": "dragonfly_fresh",
+      "label": "Dragonfly Fresh (3..8-gram)",
+      "description": "Dynamic 3..8-gram speculative decoding enabled, cold start (no prewarm)",
+      "avg_tps": 54.1,
+      "avg_ttft_s": 4.28,
+      "timeouts": 1,
+      "full_passes": 0,
+      "ast_tool_calls": 0,
+      "tasks": [
+        {
+          "task": "abs-stepped-slices",
+          "wall_s": 740.32,
+          "timed_out": false,
+          "turns": 58,
+          "mean_tps": 59.13,
+          "mean_ttft_s": 2.67,
+          "ast_tool_calls": 0,
+          "other_tool_calls": 58,
+          "input_tokens": 38286,
+          "output_tokens": 30079,
+          "cache_read_tokens": 1597581,
+          "ng_reqs": 58,
+          "ng_accepted": 4266,
+          "ng_drafted": 15682,
+          "ng_cycles": 1892,
+          "grade": {
+            "passed": false,
+            "score": 66.7,
+            "f2p_passed": 2,
+            "f2p_total": 6,
+            "p2p_passed": 6,
+            "p2p_total": 6,
+            "grade_timeout": false,
+            "docker_timeout_s": null,
+            "patch_bytes": 12525
+          }
+        },
+        {
+          "task": "expr-try-catch-errors",
+          "wall_s": 1800.08,
+          "timed_out": true,
+          "turns": 74,
+          "mean_tps": 43.04,
+          "mean_ttft_s": 6.21,
+          "ast_tool_calls": 0,
+          "other_tool_calls": 74,
+          "input_tokens": 83438,
+          "output_tokens": 51612,
+          "cache_read_tokens": 4687866,
+          "ng_reqs": 74,
+          "ng_accepted": 4448,
+          "ng_drafted": 15405,
+          "ng_cycles": 2095,
+          "grade": {
+            "passed": false,
+            "score": 0.0,
+            "f2p_passed": 0,
+            "f2p_total": 0,
+            "p2p_passed": 0,
+            "p2p_total": 0,
+            "grade_timeout": true,
+            "docker_timeout_s": 600,
+            "patch_bytes": 23188
+          }
+        },
+        {
+          "task": "fastapi-deprecation-response-headers",
+          "wall_s": 659.85,
+          "timed_out": false,
+          "turns": 45,
+          "mean_tps": 60.12,
+          "mean_ttft_s": 3.94,
+          "ast_tool_calls": 0,
+          "other_tool_calls": 48,
+          "input_tokens": 46541,
+          "output_tokens": 25632,
+          "cache_read_tokens": 1388540,
+          "ng_reqs": 45,
+          "ng_accepted": 2788,
+          "ng_drafted": 9034,
+          "ng_cycles": 1146,
+          "grade": {
+            "passed": false,
+            "score": 100.0,
+            "f2p_passed": 137,
+            "f2p_total": 137,
+            "p2p_passed": 3133,
+            "p2p_total": 3134,
+            "grade_timeout": false,
+            "docker_timeout_s": null,
+            "patch_bytes": 59856
+          }
+        }
+      ],
+      "isolated_ngram": {
+        "saved_decode_steps": 11502,
+        "proposed_tokens": 40121,
+        "hits": 3108,
+        "proposals": 5228,
+        "token_accept_rate_pct": 28.7,
+        "verify_hit_rate_pct": 59.4,
+        "avg_accepted_length": 3.7,
+        "by_order": {
+          "3": {
+            "proposals": 2123,
+            "proposal_share_pct": 40.6,
+            "hits": 1107,
+            "proposed_tokens": 9595,
+            "accepted_tokens": 3139,
+            "accept_rate_pct": 32.7,
+            "avg_accepted_length": 2.84
+          },
+          "4": {
+            "proposals": 1165,
+            "proposal_share_pct": 22.3,
+            "hits": 701,
+            "proposed_tokens": 7621,
+            "accepted_tokens": 2265,
+            "accept_rate_pct": 29.7,
+            "avg_accepted_length": 3.23
+          },
+          "5": {
+            "proposals": 718,
+            "proposal_share_pct": 13.7,
+            "hits": 461,
+            "proposed_tokens": 5370,
+            "accepted_tokens": 1491,
+            "accept_rate_pct": 27.8,
+            "avg_accepted_length": 3.23
+          },
+          "6": {
+            "proposals": 426,
+            "proposal_share_pct": 8.1,
+            "hits": 277,
+            "proposed_tokens": 6276,
+            "accepted_tokens": 1335,
+            "accept_rate_pct": 21.3,
+            "avg_accepted_length": 4.82
+          },
+          "7": {
+            "proposals": 371,
+            "proposal_share_pct": 7.1,
+            "hits": 273,
+            "proposed_tokens": 5554,
+            "accepted_tokens": 1490,
+            "accept_rate_pct": 26.8,
+            "avg_accepted_length": 5.46
+          },
+          "8": {
+            "proposals": 425,
+            "proposal_share_pct": 8.1,
+            "hits": 289,
+            "proposed_tokens": 5705,
+            "accepted_tokens": 1782,
+            "accept_rate_pct": 31.2,
+            "avg_accepted_length": 6.17
+          }
+        }
+      },
+      "tps_delta_vs_stock_pct": -8.4,
+      "tps_delta_vs_exp_off_pct": -11.9
+    },
+    {
+      "key": "dragonfly_indexed",
+      "label": "Dragonfly Indexed (Prewarm)",
+      "description": "Dynamic 3..8-gram ON + Dragonfly prewarm (<1s, ~29.5k entries) + per-turn ast_draft_texts",
+      "avg_tps": 43.37,
+      "avg_ttft_s": 7.01,
+      "timeouts": 1,
+      "full_passes": 1,
+      "ast_tool_calls": 0,
+      "tasks": [
+        {
+          "task": "abs-stepped-slices",
+          "wall_s": 1083.47,
+          "timed_out": false,
+          "turns": 52,
+          "mean_tps": 47.71,
+          "mean_ttft_s": 4.84,
+          "ast_tool_calls": 0,
+          "other_tool_calls": 57,
+          "input_tokens": 45838,
+          "output_tokens": 35990,
+          "cache_read_tokens": 1981109,
+          "ng_reqs": 52,
+          "ng_accepted": 4691,
+          "ng_drafted": 16628,
+          "ng_cycles": 1946,
+          "grade": {
+            "passed": true,
+            "score": 100.0,
+            "f2p_passed": 6,
+            "f2p_total": 6,
+            "p2p_passed": 6,
+            "p2p_total": 6,
+            "grade_timeout": false,
+            "docker_timeout_s": null,
+            "patch_bytes": 22955
+          }
+        },
+        {
+          "task": "expr-try-catch-errors",
+          "wall_s": 1800.1,
+          "timed_out": true,
+          "turns": 53,
+          "mean_tps": 40.12,
+          "mean_ttft_s": 8.72,
+          "ast_tool_calls": 0,
+          "other_tool_calls": 56,
+          "input_tokens": 82872,
+          "output_tokens": 48958,
+          "cache_read_tokens": 4218279,
+          "ng_reqs": 53,
+          "ng_accepted": 3729,
+          "ng_drafted": 13477,
+          "ng_cycles": 1774,
+          "grade": {
+            "passed": false,
+            "score": 0.0,
+            "f2p_passed": 0,
+            "f2p_total": 0,
+            "p2p_passed": 0,
+            "p2p_total": 0,
+            "grade_timeout": true,
+            "docker_timeout_s": 600,
+            "patch_bytes": 25627
+          }
+        },
+        {
+          "task": "fastapi-deprecation-response-headers",
+          "wall_s": 1530.77,
+          "timed_out": false,
+          "turns": 47,
+          "mean_tps": 42.28,
+          "mean_ttft_s": 7.48,
+          "ast_tool_calls": 0,
+          "other_tool_calls": 51,
+          "input_tokens": 56403,
+          "output_tokens": 36819,
+          "cache_read_tokens": 2511058,
+          "ng_reqs": 47,
+          "ng_accepted": 3430,
+          "ng_drafted": 11938,
+          "ng_cycles": 1540,
+          "grade": {
+            "passed": false,
+            "score": 99.9,
+            "f2p_passed": 134,
+            "f2p_total": 137,
+            "p2p_passed": 3133,
+            "p2p_total": 3134,
+            "grade_timeout": false,
+            "docker_timeout_s": null,
+            "patch_bytes": 69944
+          }
+        }
+      ],
+      "isolated_ngram": {
+        "saved_decode_steps": 11898,
+        "proposed_tokens": 42240,
+        "hits": 3140,
+        "proposals": 5404,
+        "token_accept_rate_pct": 28.2,
+        "verify_hit_rate_pct": 58.1,
+        "avg_accepted_length": 3.79,
+        "by_order": {
+          "3": {
+            "proposals": 2026,
+            "proposal_share_pct": 37.5,
+            "hits": 1011,
+            "proposed_tokens": 8182,
+            "accepted_tokens": 2171,
+            "accept_rate_pct": 26.5,
+            "avg_accepted_length": 2.15
+          },
+          "4": {
+            "proposals": 1123,
+            "proposal_share_pct": 20.8,
+            "hits": 643,
+            "proposed_tokens": 6487,
+            "accepted_tokens": 2101,
+            "accept_rate_pct": 32.4,
+            "avg_accepted_length": 3.27
+          },
+          "5": {
+            "proposals": 680,
+            "proposal_share_pct": 12.6,
+            "hits": 424,
+            "proposed_tokens": 4655,
+            "accepted_tokens": 1755,
+            "accept_rate_pct": 37.7,
+            "avg_accepted_length": 4.14
+          },
+          "6": {
+            "proposals": 485,
+            "proposal_share_pct": 9.0,
+            "hits": 328,
+            "proposed_tokens": 7194,
+            "accepted_tokens": 1791,
+            "accept_rate_pct": 24.9,
+            "avg_accepted_length": 5.46
+          },
+          "7": {
+            "proposals": 379,
+            "proposal_share_pct": 7.0,
+            "hits": 265,
+            "proposed_tokens": 5661,
+            "accepted_tokens": 1394,
+            "accept_rate_pct": 24.6,
+            "avg_accepted_length": 5.26
+          },
+          "8": {
+            "proposals": 711,
+            "proposal_share_pct": 13.2,
+            "hits": 469,
+            "proposed_tokens": 10061,
+            "accepted_tokens": 2686,
+            "accept_rate_pct": 26.7,
+            "avg_accepted_length": 5.73
+          }
+        }
+      },
+      "tps_delta_vs_stock_pct": -26.5,
+      "tps_delta_vs_exp_off_pct": -29.4
+    }
+  ],
+  "creative_bench": {
+    "caveat": "Ran prior to VLM repo_ngram forwarding fix (461f0670); requests_served=0 on dynamic table, reflecting baseline MLX variance rather than active n-gram drafting.",
+    "runs": [
+      {
+        "run_id": "20261214T120829Z-804d",
+        "arm": "stock_omlx",
+        "label": "Stock oMLX",
+        "mean_auto_score": 98.75,
+        "mean_tps": 88.25,
+        "total_s": 351.44,
+        "benches": [
+          {
+            "bench": "busey",
+            "auto_score": 95.0,
+            "judge_score": 4.4,
+            "tps": 90.45,
+            "total_s": 144.04
+          },
+          {
+            "bench": "megabonk-3d",
+            "auto_score": 100.0,
+            "judge_score": null,
+            "tps": 76.97,
+            "total_s": 78.61
+          },
+          {
+            "bench": "megabonk-2d",
+            "auto_score": 100.0,
+            "judge_score": null,
+            "tps": 96.47,
+            "total_s": 53.24
+          },
+          {
+            "bench": "horse",
+            "auto_score": 100.0,
+            "judge_score": null,
+            "tps": 89.13,
+            "total_s": 75.55
+          }
+        ]
+      },
+      {
+        "run_id": "20261214T121543Z-368a",
+        "arm": "dragonfly_exp_off",
+        "label": "Dragonfly (Exp OFF)",
+        "mean_auto_score": 83.75,
+        "mean_tps": 82.74,
+        "total_s": 432.2,
+        "benches": [
+          {
+            "bench": "busey",
+            "auto_score": 95.0,
+            "judge_score": 2.95,
+            "tps": 84.37,
+            "total_s": 147.29
+          },
+          {
+            "bench": "megabonk-3d",
+            "auto_score": 40.0,
+            "judge_score": null,
+            "tps": 85.88,
+            "total_s": 93.7
+          },
+          {
+            "bench": "megabonk-2d",
+            "auto_score": 100.0,
+            "judge_score": null,
+            "tps": 78.51,
+            "total_s": 112.19
+          },
+          {
+            "bench": "horse",
+            "auto_score": 100.0,
+            "judge_score": null,
+            "tps": 82.19,
+            "total_s": 79.02
+          }
+        ]
+      },
+      {
+        "run_id": "20261214T122420Z-bc43",
+        "arm": "dragonfly_fresh",
+        "label": "Dragonfly Fresh",
+        "mean_auto_score": 100.0,
+        "mean_tps": 83.32,
+        "total_s": 372.46,
+        "benches": [
+          {
+            "bench": "busey",
+            "auto_score": 100.0,
+            "judge_score": 4.9,
+            "tps": 78.82,
+            "total_s": 98.69
+          },
+          {
+            "bench": "megabonk-3d",
+            "auto_score": 100.0,
+            "judge_score": null,
+            "tps": 66.04,
+            "total_s": 118.92
+          },
+          {
+            "bench": "megabonk-2d",
+            "auto_score": 100.0,
+            "judge_score": null,
+            "tps": 98.61,
+            "total_s": 92.96
+          },
+          {
+            "bench": "horse",
+            "auto_score": 100.0,
+            "judge_score": null,
+            "tps": 89.82,
+            "total_s": 61.89
+          }
+        ]
+      },
+      {
+        "run_id": "20261214T123434Z-6dec",
+        "arm": "dragonfly_indexed",
+        "label": "Dragonfly Indexed",
+        "mean_auto_score": 98.75,
+        "mean_tps": 94.15,
+        "total_s": 316.26,
+        "benches": [
+          {
+            "bench": "busey",
+            "auto_score": 95.0,
+            "judge_score": 2.8,
+            "tps": 95.32,
+            "total_s": 88.22
+          },
+          {
+            "bench": "megabonk-3d",
+            "auto_score": 100.0,
+            "judge_score": null,
+            "tps": 88.0,
+            "total_s": 81.13
+          },
+          {
+            "bench": "megabonk-2d",
+            "auto_score": 100.0,
+            "judge_score": null,
+            "tps": 103.45,
+            "total_s": 59.15
+          },
+          {
+            "bench": "horse",
+            "auto_score": 100.0,
+            "judge_score": null,
+            "tps": 89.83,
+            "total_s": 87.76
+          }
+        ]
+      }
+    ]
+  },
+  "video_url": "./dragonfly-demo.mp4",
+  "pros": [
+    "Standalone safety & zero overhead: Dragonfly Engine (Exp OFF) outperformed Stock oMLX on DeepSWE (61.41 vs 59.04 avg TPS, +4.0%), had faster TTFT (3.66s vs 3.80s), 0/3 agent timeouts vs 1/3 on stock, and passed abs-stepped-slices 100% (6/6 F2P, 6/6 P2P).",
+    "Real 3..8-gram speculative hits: Fresh (11,502) and Indexed (11,898) saved 23,400 total decode steps at ~58\u201359% verify hit rate, with 8-gram matches averaging 5.73\u20136.17 accepted tokens per hit (11.67 tokens / 2.1x speedup on repeated-pattern smoke test).",
+    "Task wins: dragonfly_fresh completed fastapi-deprecation-response-headers in 659.9s (45 turns) vs 1,280.7s (82 turns) on stock, hitting 137/137 F2P; dragonfly_indexed passed abs-stepped-slices 100% (6/6 F2P).",
+    "Fast standalone AST + native Go optimizer: AST MCP search saves 74.8% prompt tokens (3.96x compression) in multi-turn coding, and `dragonfly optimize` analyzes 1,000 files in 0.81s cold / 0.18s warm (44.7 MiB RSS) and prewarms ~29.5k entries in <1s."
+  ],
+  "negatives": [
+    "Net TPS regression with wide n-gram drafting: Fresh averaged 54.10 TPS (-11.9% vs Exp OFF) and Indexed averaged 43.37 TPS (-29.4% vs Exp OFF). Short 3..5-grams generated 71\u201377% of all proposals with only ~28% token acceptance, burning verify compute on rejected tokens.",
+    "Indexed TTFT penalty (7.01s vs 3.66s): Sending ast_draft_texts on every chat turn forced _bind_repo_ngram_uid to re-tokenize and re-ingest them on every request, compounded by Python dict lookups over ~30k prewarmed entries.",
+    "MCP tool exposure gap in benchmark harness: `ast_tool_calls` was 0 across all 4 arms in `pi` because deferred mcp.json tools were not invoked, leaving AST-search token savings unexercised alongside Engine in DeepSWE.",
+    "Benchmark caveats: `expr-try-catch-errors` hit the 600s Docker linux/amd64 emulation grading timeout on all 4 arms; all 4 arms hit the same 1/3,134 pre-existing FastAPI P2P failure; Creative Bench ran prior to the VLM repo_ngram fix (461f0670)."
+  ]
+}
