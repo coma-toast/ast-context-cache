@@ -13,6 +13,7 @@ import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SUMMARY_PATH = REPO_ROOT / "docs" / "benchmarks" / "dragonfly-4way-summary.json"
+PI_ADE_SUMMARY_PATH = REPO_ROOT / "docs" / "benchmarks" / "dragonfly-pi-ade-summary.json"
 IMAGES_DIR = REPO_ROOT / "docs" / "images"
 
 BG = "#121214"
@@ -372,12 +373,155 @@ def make_orders_chart(summary: dict) -> Path:
     return out
 
 
+def make_adaptive_pi_ade_chart(pi_summary: dict, fourway_summary: dict) -> Path:
+    arms = pi_summary["arms"]
+    stock = next(a for a in arms if a["key"] == "stock_omlx_3stage")
+    afresh = next(a for a in arms if a["key"] == "dragonfly_adaptive_fresh")
+    aidx = next(a for a in arms if a["key"] == "dragonfly_adaptive_indexed")
+    fw_fresh = next(a for a in fourway_summary["arms"] if a["key"] == "dragonfly_fresh")
+    fw_idx = next(a for a in fourway_summary["arms"] if a["key"] == "dragonfly_indexed")
+    micro = pi_summary["meta"]["micro_cross_request_test"]
+
+    rows = [
+        ("Stock oMLX\n(3-stage control)", stock["avg_tps"], stock["multi_turn_mean_ttft_s"], CYAN,
+         f"0/3 PASS · 217/222 F2P · 0 AST · TTFT(n) {stock['multi_turn_mean_ttft_s']:.2f}s"),
+        ("Adaptive Fresh\n+ pi-ade", afresh["avg_tps"], afresh["multi_turn_mean_ttft_s"], GREEN,
+         f"1/3 PASS · 220/222 F2P · 64 AST · TTFT(n) {afresh['multi_turn_mean_ttft_s']:.2f}s · -4.6% TPS"),
+        ("Adaptive Indexed\n+ pi-ade + prewarm", aidx["avg_tps"], aidx["multi_turn_mean_ttft_s"], INDIGO,
+         f"1/3 PASS · 218/222 F2P · 55 AST · TTFT(n) {aidx['multi_turn_mean_ttft_s']:.2f}s · -4.5% wall"),
+        ("Prior Fixed-Wide\nFresh (3..8)", fw_fresh["avg_tps"], fw_fresh["avg_ttft_s"], ORANGE,
+         f"0/3 PASS · 0 AST · TTFT {fw_fresh['avg_ttft_s']:.2f}s · 28.7% acc"),
+        ("Prior Fixed-Wide\nIndexed (3..8)", fw_idx["avg_tps"], fw_idx["avg_ttft_s"], RED,
+         f"1/3 PASS · 0 AST · TTFT {fw_idx['avg_ttft_s']:.2f}s (7.01s spike)"),
+    ]
+
+    fig, (ax1, ax2) = plt.subplots(
+        1, 2, figsize=(13.6, 5.9), dpi=200, gridspec_kw={"width_ratios": [1.05, 1.05]}
+    )
+    fig.patch.set_facecolor(BG)
+
+    # Left panel: Throughput + Multi-turn TTFT recovery across Fixed-Wide vs Adaptive + pi-ade
+    ax1.set_facecolor(CARD)
+    y = np.arange(len(rows))
+    tps_vals = [r[1] for r in rows]
+    cols = [r[3] for r in rows]
+    ax1.barh(y, tps_vals, height=0.55, color=cols, alpha=0.9, zorder=3)
+    ax1.set_yticks(y)
+    ax1.set_yticklabels([r[0] for r in rows], color=INK, fontsize=8.8, fontweight="bold")
+    ax1.invert_yaxis()
+    ax1.set_xlim(0, 125)
+    ax1.set_xlabel("Mean Decode Speed (TPS) — higher is better", color=MUTED, fontsize=9)
+    ax1.set_title("Adaptive DFlash2-Aware + pi-ade vs. Fixed-Wide", color=INK, fontsize=12.0, fontweight="bold", loc="left", pad=22)
+    ax1.text(0, 1.03, "Indexed TPS +45.7% (43.4 → 63.2) & TTFT 7.01s → 2.90s; small -4.6%/-6.8% DFlash2 trade-off remains", transform=ax1.transAxes, color=MUTED, fontsize=7.9)
+
+    for i, (_, tps, _, col, sub) in enumerate(rows):
+        ax1.text(tps + 1.3, i - 0.11, f"{tps:.2f} TPS", va="center", color=INK, fontsize=8.8, fontweight="bold")
+        ax1.text(tps + 1.3, i + 0.16, sub, va="center", color=MUTED, fontsize=7.3)
+
+    for side in ("top", "right"):
+        ax1.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax1.spines[side].set_color(BORDER)
+    ax1.tick_params(colors=MUTED, labelsize=8.5)
+    ax1.xaxis.grid(True, color=BORDER, linewidth=0.6, alpha=0.7)
+    ax1.set_axisbelow(True)
+
+    # Right top: Cross-request code generation microbench; Right bottom: Honest scorecard
+    ax2.set_facecolor(CARD)
+    ax2.set_xlim(0, 10)
+    ax2.set_ylim(0, 10)
+    ax2.axis("off")
+    ax2.set_title("Cross-Request Upside, Agent Gains & Caveats", color=INK, fontsize=11.4, fontweight="bold", loc="left", pad=22)
+    ax2.text(0, 1.03, "Same Qwen4-35B + DFlash2 (block=7) · 3-stage pipeline (900s / 1200s / 900s)", transform=ax2.transAxes, color=MUTED, fontsize=8.1)
+
+    # Microbench inset axes inside top half of ax2
+    ax_in = ax2.inset_axes([0.07, 0.56, 0.89, 0.37])
+    ax_in.set_facecolor(SUBCARD)
+    x = np.arange(2)
+    w = 0.24
+    b_vals = [micro["cross_turn1_tps_baseline"], micro["cross_turn2_tps_baseline"]]
+    f_vals = [micro["cross_turn1_tps_fixed_wide"], micro["cross_turn2_tps_fixed_wide"]]
+    a_vals = [micro["cross_turn1_tps_adaptive"], micro["cross_turn2_tps_adaptive"]]
+    ax_in.bar(x - w, b_vals, width=w, color=CYAN, alpha=0.9, label="Baseline (DFlash2 only)")
+    ax_in.bar(x, f_vals, width=w, color=ORANGE, alpha=0.9, label="Fixed-Wide (3..8)")
+    ax_in.bar(x + w, a_vals, width=w, color=GREEN, alpha=0.9, label="Adaptive (7→11→15)")
+    for xi, bv, fv, av in zip(x, b_vals, f_vals, a_vals):
+        ax_in.text(xi - w, bv + 2.2, f"{bv:.0f}", ha="center", color=CYAN, fontsize=7.6, fontweight="bold")
+        ax_in.text(xi, fv + 2.2, f"{fv:.0f}", ha="center", color=ORANGE, fontsize=7.6, fontweight="bold")
+        ax_in.text(xi + w, av + 2.2, f"{av:.0f}", ha="center", color=GREEN, fontsize=7.8, fontweight="bold")
+    ax_in.set_xticks(x)
+    ax_in.set_xticklabels(["Cross-Request Turn 1 (+12.8%)", "Cross-Request Turn 2 (+15.2%, 75.6% acc)"], color=INK, fontsize=8.2, fontweight="bold")
+    ax_in.set_ylim(0, 148)
+    ax_in.set_ylabel("TPS", color=MUTED, fontsize=8.0)
+    ax_in.tick_params(colors=MUTED, labelsize=7.6)
+    for side in ("top", "right"):
+        ax_in.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax_in.spines[side].set_color(BORDER)
+    ax_in.yaxis.grid(True, color=BORDER, linewidth=0.5, alpha=0.7)
+    ax_in.set_axisbelow(True)
+    ax_in.legend(loc="upper left", ncol=3, frameon=True, facecolor=CARD, edgecolor=BORDER, fontsize=7.1, labelcolor=INK)
+
+    # Bottom-left card: Measured wins
+    r_win = plt.Rectangle((0.05, 0.22), 4.78, 4.38, facecolor=SUBCARD, edgecolor=GREEN, linewidth=1, zorder=1)
+    ax2.add_patch(r_win)
+    ax2.text(0.24, 4.10, "What Improved (Adaptive)", color=GREEN, fontsize=8.3, fontweight="bold")
+    win_lines = [
+        "• Pass rate: 1/3 PASS vs 0/3 Stock",
+        "  (F2P 220/222 Fresh, 218/222 Indexed)",
+        "• Wall: Indexed -4.5% (5,264s vs 5,514s)",
+        "• Tools: 55–64 AST calls, -22% std calls",
+        "• Context: -17.3% uncached input tokens",
+        "• Order 3/4 noise: 58–63% → 0.0%",
+        "• Accept: 28.2% → 39.3% (hit 73.8%)",
+    ]
+    wy = 3.55
+    for line in win_lines:
+        ax2.text(0.24, wy, line, color=INK, fontsize=7.05)
+        wy -= 0.49
+
+    # Bottom-right card: Honest caveats & remaining gaps
+    r_con = plt.Rectangle((5.02, 0.22), 4.92, 4.38, facecolor=SUBCARD, edgecolor=RED, linewidth=1, zorder=1)
+    ax2.add_patch(r_con)
+    ax2.text(5.22, 4.10, "Honest Negatives & Caveats", color=RED, fontsize=8.3, fontweight="bold")
+    con_lines = [
+        "• TPS still -4.6% Fresh / -6.8% Indexed",
+        "  vs Stock (DFlash2 strong on reasoning)",
+        "• Turn-1 cold TTFT: 13.4s Fresh (abs 26.8s)",
+        "  & 6.4s Indexed vs 2.5s Stock",
+        "• Prewarm loaded 29.6k Python (fastapi)",
+        "  but 0 entries on Go repos (abs/expr)",
+        "• Stage-2 1200s TO still hit expr / idx-fast",
+    ]
+    cy = 3.55
+    for line in con_lines:
+        ax2.text(5.22, cy, line, color=INK, fontsize=7.05)
+        cy -= 0.49
+
+    fig.text(
+        0.012,
+        0.01,
+        "Source: 3-arm x 3-stage DeepSWE benchmark (2026-12-15, isolated engine timestamps) + verify_adaptive_micro.py. pi-ade: 64 AST calls (Fresh) / 55 (Indexed) + 6/6 hof_* handoffs.",
+        color=MUTED,
+        fontsize=7.6,
+    )
+    fig.tight_layout(rect=(0, 0.035, 1, 1))
+    out = IMAGES_DIR / "benchmark-adaptive-pi-ade.png"
+    fig.savefig(out, facecolor=BG)
+    plt.close(fig)
+    print(f"Wrote {out} ({out.stat().st_size} bytes)")
+    return out
+
+
 def main() -> None:
     IMAGES_DIR.mkdir(parents=True, exist_ok=True)
     summary = json.loads(SUMMARY_PATH.read_text())
     write_architecture_svg()
     make_overview_chart(summary)
     make_orders_chart(summary)
+    if PI_ADE_SUMMARY_PATH.is_file():
+        pi_summary = json.loads(PI_ADE_SUMMARY_PATH.read_text())
+        make_adaptive_pi_ade_chart(pi_summary, summary)
 
 
 if __name__ == "__main__":

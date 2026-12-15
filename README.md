@@ -111,6 +111,26 @@ To measure both benefits and real end-to-end costs, we ran a 4-way comparison on
 
 → Full per-task tables, Creative Bench caveat & queued fixes: **[`docs/benchmarks/dragonfly-4way-report.md`](docs/benchmarks/dragonfly-4way-report.md)** · **[`dragonfly-4way-summary.json`](docs/benchmarks/dragonfly-4way-summary.json)** · Live hostit dashboard: **[`llm-bench/deepswe.html`](https://llm-bench.apps.ts.jasondale.me/deepswe.html)** · Demo walkthrough video: **[`dragonfly-demo.mp4`](https://llm-bench.apps.ts.jasondale.me/dragonfly-demo.mp4)**
 
+### 3. Follow-Up: Adaptive DFlash2-Aware N-Gram + `pi-ade` (3-Stage DeepSWE)
+
+To address the fixed `3..8-gram` TPS drop and `7.01s` indexed TTFT spike, we added progressive block-aware adaptive drafting (`3 → 5 → 7 → 11 → 15` with `min_block=7` gating for DFlash2, SHA-256 `ast_draft_texts` dedup, and incremental prompt chunk ingestion) and re-ran DeepSWE (`900s / 1,200s / 900s` 3-stage pipeline) with **`pi-ade`** exposing Dragonfly MCP tools directly.
+
+![Adaptive DFlash2-Aware + pi-ade Benchmark](docs/images/benchmark-adaptive-pi-ade.png)
+
+| Arm | Full Passes | F2P | Avg TPS | Multi-Turn TTFT | Turn-1 TTFT | Wall Time | AST / Std Tools | N-Gram Token Accept |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Stock oMLX (3-Stage)** | `0/3` | `217/222` | **`67.76`** | `2.91s` | **`2.51s`** | `5,514s` | `0 / 450` | `—` |
+| **Dragonfly Adaptive Fresh + `pi-ade`** | **`1/3`** (`abs`) | **`220/222`** | `64.62` (`-4.6%`) | `2.93s` | `13.42s` | `5,727s` | **`64 / 394`** | `38.3%` *(hit `72.8%`)* |
+| **Dragonfly Adaptive Indexed + `pi-ade`** | **`1/3`** (`abs`) | `218/222` | `63.17` (`-6.8%`) | **`2.90s`** | `6.38s` | **`5,264s`** (`-4.5%`) | `55 / 351` | **`39.3%`** *(hit `73.8%`)* |
+
+| What Improved | Honest Negatives & Remaining Trade-Offs |
+|---|---|
+| **Strong recovery over fixed `3..8-gram`:** Indexed TPS rose **`+45.7%`** (`43.37 → 63.17`), Fresh rose **`+19.4%`** (`54.10 → 64.62`), multi-turn TTFT dropped `7.01s → 2.90s`, and order `3..4` noise dropped to **`0.0%`**. | **TPS gap vs Stock DFlash2 (`-4.6%` / `-6.8%`):** With `Qwen4-35B` + `DFlash2` (`block=7`), neural drafting remains faster on mixed reasoning/editing turns than `38–39%` repo N-gram acceptance. |
+| **Agent quality & context efficiency (`pi-ade`):** Both adaptive arms achieved **`1/3` full Docker pass** vs `0/3` Stock, cut standard tool calls **`-22.0%`** (`450 → 351`), cut uncached input tokens **`-17.3%`**, used **`6/6` `hof_*` handoffs**, and cut Indexed wall time **`-4.5%`** (`-30.6%` on `expr`). | **Cold Turn-1 TTFT & Go `prewarm` gap:** Turn-1 TTFT spiked to `13.42s` Fresh (`26.77s` on `abs`) / `6.38s` Indexed before settling to `~2.9s`; `prewarm` loaded `29,620` Python entries on `fastapi` but **`0`** on Go repos (`abs`, `expr`). |
+| **Cross-request code reproduction upside:** In live micro-benchmarks (`verify_adaptive_micro.py`), Adaptive beat Baseline **`+12.8%`** (`83.56` TPS) on Turn 1 and **`+15.2%`** (**`107.01` TPS**, `75.6%` accept) on Turn 2. | **Remaining Stage-2 timeouts:** `expr` still hit the `1,200s` Stage-2 Implementer cap on all 3 arms, and Indexed hit `1,200s` on `fastapi` (`134/137` vs `137/137` Stock). |
+
+→ Full report & isolated telemetry: **[`docs/benchmarks/dragonfly-pi-ade-report.md`](docs/benchmarks/dragonfly-pi-ade-report.md)** · **[`dragonfly-pi-ade-summary.json`](docs/benchmarks/dragonfly-pi-ade-summary.json)** · Live hostit dashboard: **[`llm-bench/deepswe.html`](https://llm-bench.apps.ts.jasondale.me/deepswe.html)**
+
 ## Core features
 
 ![Capabilities Beyond Token Savings](docs/images/capabilities-beyond-tokens.svg)
