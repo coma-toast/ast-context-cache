@@ -1,4 +1,5 @@
-import type { AstClient, AdeStats, StoreContextResult } from "./ast-client.ts";
+import type { DragonflyClient, DragonflyPiStats, StoreContextResult } from "./dragonfly-client.ts";
+import { getEnv } from "./env.ts";
 
 /**
  * Configuration options for cache compaction and pruning.
@@ -32,16 +33,16 @@ export interface CacheCompactionState {
  * Loads cache compaction configuration from environment variables.
  */
 export function loadCacheCompactionConfig(env: Record<string, string | undefined> = process.env): CacheCompactionConfig {
-  const prunePct = parseInt(env.AST_ADE_PRUNE_PCT || "", 10);
-  const keepRecent = parseInt(env.AST_ADE_PRUNE_KEEP_RECENT || "", 10);
-  const pruneMinChars = parseInt(env.AST_ADE_PRUNE_MIN_CHARS || "", 10);
+  const prunePct = parseInt(getEnv(env, "DRAGONFLY_PI_PRUNE_PCT", "AST_ADE_PRUNE_PCT") || "", 10);
+  const keepRecent = parseInt(getEnv(env, "DRAGONFLY_PI_PRUNE_KEEP_RECENT", "AST_ADE_PRUNE_KEEP_RECENT") || "", 10);
+  const pruneMinChars = parseInt(getEnv(env, "DRAGONFLY_PI_PRUNE_MIN_CHARS", "AST_ADE_PRUNE_MIN_CHARS") || "", 10);
 
   return {
     prunePct: !isNaN(prunePct) && prunePct > 0 ? prunePct : 65,
     keepRecent: !isNaN(keepRecent) && keepRecent > 0 ? keepRecent : 6,
     pruneMinChars: !isNaN(pruneMinChars) && pruneMinChars > 0 ? pruneMinChars : 3000,
-    enablePrune: env.AST_ADE_ENABLE_PRUNE !== "false",
-    pinMemory: env.AST_ADE_PIN_MEMORY !== "false"
+    enablePrune: getEnv(env, "DRAGONFLY_PI_ENABLE_PRUNE", "AST_ADE_ENABLE_PRUNE") !== "false",
+    pinMemory: getEnv(env, "DRAGONFLY_PI_PIN_MEMORY", "AST_ADE_PIN_MEMORY") !== "false"
   };
 }
 
@@ -69,7 +70,7 @@ export function createCacheCompactionState(): CacheCompactionState {
  */
 export async function handleBeforeAgentStart(
   event: { systemPrompt: string },
-  client: AstClient,
+  client: DragonflyClient,
   state: CacheCompactionState,
   cfg: CacheCompactionConfig
 ): Promise<{ systemPrompt: string } | undefined> {
@@ -121,9 +122,9 @@ export async function handleTurnEndPrune(
     } 
   },
   ctx: { getContextUsage?: () => { percent?: number | null } | undefined },
-  client: AstClient,
+  client: DragonflyClient,
   cfg: CacheCompactionConfig,
-  stats: AdeStats,
+  stats: DragonflyPiStats,
   state?: CacheCompactionState
 ): Promise<{ 
   entries: Array<{ 
@@ -201,7 +202,7 @@ export async function handleTurnEndPrune(
       const stored = await client.storeContext(
         text,
         `prune:${toolName}`,
-        ["pi-ade", "pruned"]
+        ["dragonfly-pi", "pruned"]
       );
 
       if (stored && stored.ref) {
@@ -254,7 +255,7 @@ export async function handleSessionBeforeCompact(
       fileOps?: { readFiles?: string[]; modifiedFiles?: string[] } 
     } 
   },
-  client: AstClient,
+  client: DragonflyClient,
   state: CacheCompactionState
 ): Promise<{ 
   compaction: { 
@@ -312,7 +313,7 @@ export async function handleSessionBeforeCompact(
     const stored = await client.storeContext(
       archiveContent,
       "session-compaction-archive",
-      ["pi-ade", "compaction"]
+      ["dragonfly-pi", "compaction"]
     );
     if (stored && stored.ref) {
       archiveRef = stored.ref;
