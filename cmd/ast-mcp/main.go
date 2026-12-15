@@ -107,11 +107,14 @@ func main() {
 	tierFlag := flag.String("tier", "", "Tool tier: core, extended, complete (default: from AST_MCP_TIER env or complete)")
 	codeModeFlag := flag.Bool("code-mode", true, "Enable execute_code sandbox tool (default: true)")
 	embedWorkersFlag := flag.Int("embed-workers", -1, "Embed worker count at startup (-1 = auto/DB)")
-	flag.IntVar(&mcpPort, "mcp-port", envPort(envMCPPort, mcpPort), "MCP HTTP port (default: from AST_MCP_PORT env or 7821)")
-	flag.IntVar(&dashboardPort, "dashboard-port", envPort(envDashboardPort, dashboardPort), "Dashboard HTTP port (default: from AST_DASHBOARD_PORT env or 7830)")
-	nameFlag := flag.String("name", "", "Instance name for tab title and cookie/localStorage scoping (default: from AST_INSTANCE_NAME env or settings)")
-	if v := strings.TrimSpace(os.Getenv("AST_LISTEN")); v != "" {
-		listenAddr = v
+	flag.IntVar(&mcpPort, "mcp-port", envPort("DRAGONFLY_MCP_PORT", envPort(envMCPPort, mcpPort)), "MCP HTTP port (default: from DRAGONFLY_MCP_PORT / AST_MCP_PORT env or 7821)")
+	flag.IntVar(&dashboardPort, "dashboard-port", envPort("DRAGONFLY_DASHBOARD_PORT", envPort(envDashboardPort, dashboardPort)), "Dashboard HTTP port (default: from DRAGONFLY_DASHBOARD_PORT / AST_DASHBOARD_PORT env or 7830)")
+	nameFlag := flag.String("name", "", "Instance name for tab title and cookie/localStorage scoping (default: from DRAGONFLY_INSTANCE_NAME / AST_INSTANCE_NAME env or settings)")
+	for _, k := range []string{"DRAGONFLY_LISTEN", "AST_LISTEN"} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			listenAddr = v
+			break
+		}
 	}
 	flag.StringVar(&listenAddr, "listen", listenAddr, "Host/IP for the MCP and dashboard servers to bind (default: from AST_LISTEN env or [IPV4_REDACTED])")
 	flag.Parse()
@@ -203,6 +206,8 @@ func main() {
 			} else {
 				dashboard.SetInstaller(svc)
 			}
+			dashboard.RegisterEnginePrewarmHook()
+			dashboard.RegisterConventionsHook()
 			dbReady <- nil
 
 			db.BeforeForceCheckpoint = func() {

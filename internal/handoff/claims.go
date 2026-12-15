@@ -339,14 +339,14 @@ func claimViews(q querier, tree TreeID) ([]ClaimView, error) {
 		return nil, errs.WrapMessage("failed to list claims", err, "tree", string(tree))
 	}
 	var out []ClaimView
-	index := map[string]int{}
+	idx := map[string]int{}
 	for rows.Next() {
 		var v ClaimView
 		if err := rows.Scan(&v.Key, &v.Holder, &v.HolderLabel, &v.Reason, &v.GrantedAt); err != nil {
 			rows.Close()
 			return nil, errs.WrapMessage("failed to read claim", err, "tree", string(tree))
 		}
-		index[v.Key] = len(out)
+		idx[v.Key] = len(out)
 		out = append(out, v)
 	}
 	rows.Close()
@@ -364,7 +364,7 @@ func claimViews(q querier, tree TreeID) ([]ClaimView, error) {
 		if err := rows.Scan(&key, &w.SessionID, &w.Reason, &w.EnqueuedAt); err != nil {
 			return nil, errs.WrapMessage("failed to read claim queue entry", err, "tree", string(tree))
 		}
-		i, ok := index[key]
+		i, ok := idx[key]
 		if !ok {
 			continue
 		}

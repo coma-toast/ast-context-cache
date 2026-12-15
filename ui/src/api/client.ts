@@ -11,6 +11,9 @@ import type {
   DataDirMoveOnConflict,
   DataDirMoveStatus,
   DocEntriesResponse,
+  EnginePrewarmResponse,
+  EngineResetResponse,
+  EngineStatsResponse,
   FeatureCoverage,
   FlagsResponse,
   FlushHandoffTreeResponse,
@@ -461,6 +464,35 @@ export const api = {
     post<{ status?: string; workers?: number; error?: string }>('/api/embed-workers', { count }),
   setEmbedAuxWorkers: (count: number) =>
     post<{ status?: string; workers?: number; error?: string }>('/api/embed-aux-workers', { count }),
+  engineStats: (opts?: { projectPath?: string; repoId?: string }) => {
+    const p = new URLSearchParams()
+    if (opts?.projectPath) p.set('project_path', opts.projectPath)
+    if (opts?.repoId) p.set('repo_id', opts.repoId)
+    const q = p.toString()
+    return get<EngineStatsResponse>(`/api/engine/stats${q ? `?${q}` : ''}`)
+  },
+  engineReset: (repoId?: string, clearEntries = false) =>
+    post<EngineResetResponse>('/api/engine/reset', {
+      repo_id: repoId ?? '',
+      clear_entries: clearEntries,
+    }),
+  enginePrewarm: (projectPath: string, repoId?: string, model?: string) =>
+    post<EnginePrewarmResponse>('/api/engine/prewarm', {
+      project_path: projectPath,
+      repo_id: repoId ?? '',
+      model: model ?? '',
+    }),
+  optimizeStatus: () => get<import('./types').OptStatusResponse>('/api/optimize/status'),
+  optimizeAnalyze: (projectPath: string, opts?: { scope?: string; includeExported?: boolean }) =>
+    post<import('./types').OptAnalyzeResponse>('/api/optimize/analyze', {
+      project_path: projectPath,
+      scope: opts?.scope ?? '',
+      include_exported: opts?.includeExported ?? false,
+    }),
+  optimizeConvert: (req: import('./types').OptConvertRequest) =>
+    post<import('./types').OptConvertResponse>('/api/optimize/convert', req),
+  optimizeConventions: (req: import('./types').OptConventionsRequest) =>
+    post<import('./types').OptConventionsResponse>('/api/optimize/conventions', req),
 }
 
 export function formatUptime(ns: number): string {

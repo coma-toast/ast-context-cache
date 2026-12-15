@@ -60,13 +60,13 @@ func (o orderedMap) MarshalJSON() ([]byte, error) {
 		if err != nil {
 			return nil, errs.WrapMessage("marshal ordered key", err, "key", k)
 		}
-		val, err := json.Marshal(o.vals[k])
+		value, err := json.Marshal(o.vals[k])
 		if err != nil {
 			return nil, errs.WrapMessage("marshal ordered value", err, "key", k)
 		}
 		b.Write(key)
 		b.WriteByte(':')
-		b.Write(val)
+		b.Write(value)
 	}
 	b.WriteByte('}')
 	return b.Bytes(), nil

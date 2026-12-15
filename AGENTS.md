@@ -355,3 +355,26 @@ Avoid:
 ## Slide / `slidehq` workspaces
 
 When researching or changing code in Slide repositories (for example `common`, `sandbox`, `box`, `cloud`, `agent`), **prefer shared logic and patterns from [`github.com/slidehq/common`](https://github.com/slidehq/common)** over inventing new abstractions in a single repo. Check common for existing utilities, errors, task patterns, retries, and logging before adding parallel implementations elsewhere.
+
+<!-- dragonfly:ngram-conventions:begin -->
+## N-gram & Speculative Decoding Conventions
+
+Write new code using this repository's canonical vocabulary so Dragonfly Engine's dynamic 3..8-gram lookahead stays hot:
+
+- Keep local parameter, variable, and helper names consistent with `.ngram-opt.toml` canonical spellings.
+- Canonical naming & casing forms:
+  - `ftsCount` (prefer over ftsCnt)
+  - `idxPath` (prefer over indexPath)
+  - `ctxPath` (prefer over contextPath)
+  - `newVal` (prefer over newValue)
+  - `rawTok` (prefer over rawToken)
+- Highest-impact N-gram clusters:
+  - `value` (synonym_local, +17 simulated decode steps)
+  - `ftsCount` (naming_drift, +11 simulated decode steps)
+  - `idxPath` (naming_drift, +8 simulated decode steps)
+  - `ctxPath` (naming_drift, +7 simulated decode steps)
+  - `cfg` (synonym_local, +6 simulated decode steps)
+  - `newVal` (naming_drift, +2 simulated decode steps)
+  - `rawTok` (naming_drift, +2 simulated decode steps)
+  - `idx` (synonym_local, +1 simulated decode steps)
+<!-- dragonfly:ngram-conventions:end -->

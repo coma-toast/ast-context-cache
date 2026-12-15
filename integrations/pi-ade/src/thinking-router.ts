@@ -140,7 +140,7 @@ function boundDraftTexts(draftTexts: readonly string[] | undefined): string[] {
 export function handleBeforeProviderRequest(
   event: { payload: unknown },
   currentThinkingLevel: string,
-  config: ThinkingRouterConfig,
+  cfg: ThinkingRouterConfig,
   draftTexts?: readonly string[]
 ): unknown | undefined {
   if (!event?.payload || typeof event.payload !== "object" || Array.isArray(event.payload)) {
@@ -156,7 +156,7 @@ export function handleBeforeProviderRequest(
     return next;
   };
 
-  if (config.qwenThinkingGuard && currentThinkingLevel === "off") {
+  if (cfg.qwenThinkingGuard && currentThinkingLevel === "off") {
     const existing = payload.chat_template_kwargs;
     if (!(existing && typeof existing === "object" && !Array.isArray(existing) && "enable_thinking" in existing)) {
       ensureCopy().chat_template_kwargs = {
@@ -166,43 +166,43 @@ export function handleBeforeProviderRequest(
     }
   }
 
-  if (config.thinkingBudget !== undefined && config.thinkingBudget > 0 && currentThinkingLevel !== "off") {
+  if (cfg.thinkingBudget !== undefined && cfg.thinkingBudget > 0 && currentThinkingLevel !== "off") {
     if (!("thinking_budget" in payload)) {
-      ensureCopy().thinking_budget = config.thinkingBudget;
+      ensureCopy().thinking_budget = cfg.thinkingBudget;
     }
   }
 
-  if (config.noRepeatNgramSize !== undefined && config.noRepeatNgramSize > 0) {
+  if (cfg.noRepeatNgramSize !== undefined && cfg.noRepeatNgramSize > 0) {
     if (!("no_repeat_ngram_size" in payload)) {
-      ensureCopy().no_repeat_ngram_size = config.noRepeatNgramSize;
+      ensureCopy().no_repeat_ngram_size = cfg.noRepeatNgramSize;
     }
-    if (config.ngramWindow !== undefined && config.ngramWindow > 0 && !("ngram_window" in payload)) {
-      ensureCopy().ngram_window = config.ngramWindow;
+    if (cfg.ngramWindow !== undefined && cfg.ngramWindow > 0 && !("ngram_window" in payload)) {
+      ensureCopy().ngram_window = cfg.ngramWindow;
     }
   }
 
-  if (config.specprefill === true) {
+  if (cfg.specprefill === true) {
     if (!("specprefill" in payload)) {
       ensureCopy().specprefill = true;
     }
-    if (config.specprefillKeepPct !== undefined && !("specprefill_keep_pct" in payload)) {
-      ensureCopy().specprefill_keep_pct = config.specprefillKeepPct;
+    if (cfg.specprefillKeepPct !== undefined && !("specprefill_keep_pct" in payload)) {
+      ensureCopy().specprefill_keep_pct = cfg.specprefillKeepPct;
     }
-    if (config.specprefillThreshold !== undefined && !("specprefill_threshold" in payload)) {
-      ensureCopy().specprefill_threshold = config.specprefillThreshold;
+    if (cfg.specprefillThreshold !== undefined && !("specprefill_threshold" in payload)) {
+      ensureCopy().specprefill_threshold = cfg.specprefillThreshold;
     }
   }
 
-  if (config.cachePinPrefixTokens !== undefined && config.cachePinPrefixTokens > 0) {
+  if (cfg.cachePinPrefixTokens !== undefined && cfg.cachePinPrefixTokens > 0) {
     if (!("cache_pin_prefix_tokens" in payload)) {
-      ensureCopy().cache_pin_prefix_tokens = config.cachePinPrefixTokens;
+      ensureCopy().cache_pin_prefix_tokens = cfg.cachePinPrefixTokens;
     }
-    if (config.cachePinTtlS !== undefined && !("cache_pin_ttl_s" in payload)) {
-      ensureCopy().cache_pin_ttl_s = config.cachePinTtlS;
+    if (cfg.cachePinTtlS !== undefined && !("cache_pin_ttl_s" in payload)) {
+      ensureCopy().cache_pin_ttl_s = cfg.cachePinTtlS;
     }
   }
 
-  if (config.astDraftContext === true && !("ast_draft_texts" in payload)) {
+  if (cfg.astDraftContext === true && !("ast_draft_texts" in payload)) {
     const bounded = boundDraftTexts(draftTexts);
     if (bounded.length > 0) {
       ensureCopy().ast_draft_texts = bounded;
@@ -221,9 +221,9 @@ export function handleAdaptiveThinkingTurnEnd(
   event: { toolResults?: Array<{ isError?: boolean }> },
   setThinkingLevel: (level: ThinkingLevelString) => void,
   state: AdaptiveThinkingState,
-  config: ThinkingRouterConfig
+  cfg: ThinkingRouterConfig
 ): ThinkingLevelString | null {
-  if (!config.enabled) {
+  if (!cfg.enabled) {
     return null;
   }
 
@@ -238,9 +238,9 @@ export function handleAdaptiveThinkingTurnEnd(
     state.consecutiveErrors++;
     state.consecutiveClean = 0;
 
-    if (state.consecutiveErrors >= config.errorThreshold) {
+    if (state.consecutiveErrors >= cfg.errorThreshold) {
       const currentIdx = THINKING_ORDER.indexOf(state.currentThinking);
-      const maxIdx = THINKING_ORDER.indexOf(config.maxThinking);
+      const maxIdx = THINKING_ORDER.indexOf(cfg.maxThinking);
 
       if (currentIdx !== -1 && maxIdx !== -1 && currentIdx < maxIdx) {
         state.currentThinking = THINKING_ORDER[currentIdx + 1];

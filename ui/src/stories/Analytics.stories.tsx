@@ -13,9 +13,9 @@ export default meta
 
 type Story = StoryObj
 
-const page = (data: AnalyticsData | null, index: IndexChartsData, error = '') => (
+const page = (data: AnalyticsData | null, idx: IndexChartsData, error = '') => (
   <StoryFrame>
-    <AnalyticsView data={data} index={index} range="30d" loading={false} error={error} onRangeChange={() => {}} onRefresh={() => {}} loadSlowest={async () => fixtureSlowCalls} />
+    <AnalyticsView data={data} index={idx} range="30d" loading={false} error={error} onRangeChange={() => {}} onRefresh={() => {}} loadSlowest={async () => fixtureSlowCalls} />
   </StoryFrame>
 )
 

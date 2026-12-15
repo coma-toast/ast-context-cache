@@ -240,11 +240,21 @@ type bpePart struct {
 
 // pieceTokens counts the BPE tokens of one pre-token with tiktoken's merge order.
 func pieceTokens(ranks map[string]int, piece string) int {
-	if len(piece) <= 1 {
-		return len(piece)
+	return len(pieceTokenIDs(ranks, piece))
+}
+
+func pieceTokenIDs(ranks map[string]int, piece string) []int {
+	if len(piece) == 0 {
+		return nil
 	}
-	if _, ok := ranks[piece]; ok {
-		return 1
+	if len(piece) == 1 {
+		if id, ok := ranks[piece]; ok {
+			return []int{id}
+		}
+		return []int{int(piece[0])}
+	}
+	if id, ok := ranks[piece]; ok {
+		return []int{id}
 	}
 	var stack [64]bpePart
 	parts := stack[:0]
@@ -281,5 +291,36 @@ func pieceTokens(ranks map[string]int, piece string) int {
 		}
 		parts = append(parts[:minIdx+1], parts[minIdx+2:]...)
 	}
-	return len(parts) - 1
+	out := make([]int, 0, len(parts)-1)
+	for i := 0; i < len(parts)-1; i++ {
+		sub := piece[parts[i].start:parts[i+1].start]
+		if id, ok := ranks[sub]; ok {
+			out = append(out, id)
+		} else {
+			for j := 0; j < len(sub); j++ {
+				out = append(out, int(sub[j]))
+			}
+		}
+	}
+	return out
+}
+
+// EncodeIDs returns the o200k_base token IDs for text, or byte-level IDs if the
+// embedded vocabulary is unavailable.
+func EncodeIDs(text string) []int {
+	r := ranksInstance()
+	if r == nil {
+		out := make([]int, len(text))
+		for i := 0; i < len(text); i++ {
+			out[i] = int(text[i])
+		}
+		return out
+	}
+	var out []int
+	for i := 0; i < len(text); {
+		e := pieceEnd(text, i)
+		out = append(out, pieceTokenIDs(r, text[i:e])...)
+		i = e
+	}
+	return out
 }

@@ -18,6 +18,7 @@ import { api } from '../api/client'
 import { FeatureCoverageCard } from '../components/FeatureCoverageCard'
 import { HandoffTreesCard } from '../components/HandoffTreesCard'
 import { RecoveryBanner } from '../components/RecoveryBanner'
+import { DragonflyEngineCard } from '../components/DragonflyEngineCard'
 import { VirtualContextCard } from '../components/VirtualContextCard'
 import { useToast } from '../context/ToastContext'
 import type { ContextSessionsResponse, FeatureCoverage, HandoffTreesResponse, HostUsageResponse, Stats, WeeklyDigest } from '../api/types'
@@ -41,6 +42,7 @@ export function OverviewTab({
   projectPath,
   onChanged,
   onHandoffsChanged,
+  onOpenEngineAnalytics,
 }: {
   stats: Stats | null
   weeklyDigest?: WeeklyDigest | null
@@ -56,6 +58,7 @@ export function OverviewTab({
   onChanged?: () => void
   /** Reloads the handoff trees after a flush. */
   onHandoffsChanged?: () => void
+  onOpenEngineAnalytics?: () => void
 }) {
   if (!stats) return <Typography color="text.secondary">Loading stats…</Typography>
 
@@ -67,6 +70,7 @@ export function OverviewTab({
   return (
     <>
       <RecoveryBanner />
+      <DragonflyEngineCard projectPath={projectPath} onOpenAnalytics={onOpenEngineAnalytics} />
       <Box sx={{ mb: 3 }}>
       <SectionHeader title="Activity" hint="Big number is today · the bar fills left to right: today against the 30-day daily average" />
       <Grid container spacing={2} sx={{ mb: 2 }}>

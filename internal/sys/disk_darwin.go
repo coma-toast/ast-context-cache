@@ -289,18 +289,18 @@ func nvmeProfile() map[string]string {
 			continue
 		}
 		key := strings.ToLower(strings.TrimSpace(parts[0]))
-		val := strings.TrimSpace(parts[1])
+		value := strings.TrimSpace(parts[1])
 		switch key {
 		case "model":
-			result["model"] = val
+			result["model"] = value
 		case "s.m.a.r.t. status":
-			result["smart"] = val
+			result["smart"] = value
 		case "capacity":
 			if result["capacity"] == "" {
-				result["capacity"] = val
+				result["capacity"] = value
 			}
 		case "trim support":
-			result["trim"] = val
+			result["trim"] = value
 		}
 	}
 	if len(result) == 0 {

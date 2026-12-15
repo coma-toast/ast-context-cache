@@ -230,9 +230,9 @@ func reconcileEmbedModel(backend string) {
 	}
 }
 
-func switchEmbedBackend(oldBackend, newBackend, newValue string) error {
+func switchEmbedBackend(oldBackend, newBackend, newVal string) error {
 	snapshotEmbedProfileFromDB(oldBackend)
-	if err := db.SetSetting("EMBED_BACKEND", newValue); err != nil {
+	if err := db.SetSetting("EMBED_BACKEND", newVal); err != nil {
 		return err
 	}
 	restoreEmbedProfile(newBackend)

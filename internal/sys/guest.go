@@ -32,9 +32,9 @@ func guestAt(root string) bool {
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
-		key, val, ok := strings.Cut(sc.Text(), ":")
+		key, value, ok := strings.Cut(sc.Text(), ":")
 		if ok && strings.TrimSpace(key) == "flags" {
-			return strings.Contains(" "+val+" ", " hypervisor ")
+			return strings.Contains(" "+value+" ", " hypervisor ")
 		}
 	}
 	return false

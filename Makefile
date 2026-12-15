@@ -15,7 +15,8 @@ CGO_FLAGS := GOWORK=off CGO_LDFLAGS="-L$(PROJ_DIR) -L$(ORT_LIB)" CGO_CFLAGS="-I$
 # version; the VERSION file is the fallback for checkouts without tags.
 VERSION     := $(or $(patsubst v%,%,$(shell git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null)),$(shell tr -d '[:space:]' < VERSION 2>/dev/null),dev)
 LDFLAGS     := -X 'github.com/coma-toast/ast-context-cache/internal/version.Version=$(VERSION)'
-BINARY       := ast-mcp
+BINARY        := dragonfly
+LEGACY_BINARY := ast-mcp
 TOKENIZER_LIB := libtokenizers.a
 
 GOOS   := $(shell go env GOOS)
@@ -186,10 +187,12 @@ internal/version/VERSION: FORCE
 FORCE:
 
 build: download-model download-tokenizer-lib ui-build internal/version/VERSION
-	@echo "Building ast-mcp..."
+	@echo "Building $(BINARY) (with $(LEGACY_BINARY) alias)..."
 	$(CGO_FLAGS) go build -tags sqlite_fts5 -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/ast-mcp/
+	ln -sf $(BINARY) $(LEGACY_BINARY)
 	@echo "$(ORT_DYLIB)" > $(BINARY).ortlib
-	@echo "Built: ./$(BINARY)"
+	@echo "$(ORT_DYLIB)" > $(LEGACY_BINARY).ortlib
+	@echo "Built: ./$(BINARY) (-> $(LEGACY_BINARY))"
 
 run: build
 	ONNXRUNTIME_LIB=$(ORT_DYLIB) ./$(BINARY)
@@ -249,7 +252,7 @@ verify-stories: build-storybook
 	cd ui && npx playwright install chromium && npm run verify-stories
 
 clean:
-	rm -f $(BINARY)
+	rm -f $(BINARY) $(LEGACY_BINARY) $(BINARY).ortlib $(LEGACY_BINARY).ortlib
 
 clean-tokenizer-lib:
 	rm -f $(TOKENIZER_LIB) libtokenizers.tar.gz .libtokenizers.*.stamp

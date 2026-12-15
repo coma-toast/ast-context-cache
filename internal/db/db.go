@@ -119,12 +119,12 @@ func GetSetting(key, defaultValue string) string {
 	if DB == nil {
 		return defaultValue
 	}
-	var val string
-	err := DB.QueryRow(selectSettingQuery, key).Scan(&val)
+	var value string
+	err := DB.QueryRow(selectSettingQuery, key).Scan(&value)
 	if err != nil {
 		return defaultValue
 	}
-	return val
+	return value
 }
 
 func SetSetting(key, value string) error {

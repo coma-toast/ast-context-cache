@@ -266,21 +266,21 @@ func CheckSafeSVG(b []byte) error {
 
 func checkSVGAttr(elem string, a xml.Attr) error {
 	name := strings.ToLower(a.Name.Local)
-	val := strings.TrimSpace(a.Value)
+	value := strings.TrimSpace(a.Value)
 	switch {
 	case strings.HasPrefix(name, "on"):
 		return errs.New("SVG favicon may not use event handler attributes (" + a.Name.Local + ")")
-	case name == "href" && !strings.HasPrefix(val, "#"):
-		return errs.New("SVG favicon may only link to #fragments in the same file (" + a.Name.Local + "=" + val + ")")
-	case name == "attributename" && (strings.HasPrefix(strings.ToLower(val), "on") || strings.HasSuffix(strings.ToLower(val), "href")):
-		return errs.New("SVG favicon <" + elem + "> may not animate " + val)
+	case name == "href" && !strings.HasPrefix(value, "#"):
+		return errs.New("SVG favicon may only link to #fragments in the same file (" + a.Name.Local + "=" + value + ")")
+	case name == "attributename" && (strings.HasPrefix(strings.ToLower(value), "on") || strings.HasSuffix(strings.ToLower(value), "href")):
+		return errs.New("SVG favicon <" + elem + "> may not animate " + value)
 	}
-	return checkSVGValue(a.Name.Local, val)
+	return checkSVGValue(a.Name.Local, value)
 }
 
 // checkSVGValue rejects javascript: and url() references other than url(#...).
-func checkSVGValue(where, val string) error {
-	compact := strings.ToLower(strings.Join(strings.Fields(val), ""))
+func checkSVGValue(where, value string) error {
+	compact := strings.ToLower(strings.Join(strings.Fields(value), ""))
 	if strings.Contains(compact, "javascript:") {
 		return errs.New("SVG favicon may not use javascript: (" + where + ")")
 	}

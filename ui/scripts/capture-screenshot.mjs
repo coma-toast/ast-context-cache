@@ -14,6 +14,8 @@ const port = 6018;
 const shots = [
   { id: "dashboard-overview--savings", file: "dashboard-overview.png" },
   { id: "dashboard-overview--index-runtime", file: "dashboard-overview-index-runtime.png" },
+  { id: "dashboard-overview--engine-standalone", file: "dragonfly-engine-standalone.png" },
+  { id: "dashboard-overview--engine-connected", file: "dragonfly-engine-connected.png" },
   { id: "dashboard-memory--healthy", file: "dashboard-memory.png" },
   { id: "dashboard-memory--empty-docs", file: "dashboard-memory-docs.png" },
   { id: "dashboard-embeddings--healthy", file: "dashboard-embeddings.png" },

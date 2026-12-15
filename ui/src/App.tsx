@@ -34,6 +34,8 @@ import { CorpusChart } from './components/CorpusChart'
 import { WatchersPanel } from './components/WatchersPanel'
 import { MemoryTab } from './tabs/MemoryTab'
 import { AnalyticsTab } from './tabs/AnalyticsTab'
+import { DragonflyEngineAnalytics } from './components/DragonflyEngineAnalytics'
+import { CodebaseOptimizerPanel } from './components/CodebaseOptimizerPanel'
 import { RecentTab } from './tabs/RecentTab'
 import { SettingsTab } from './tabs/SettingsTab'
 
@@ -101,7 +103,7 @@ function buildUrlForState(nextTab: TabId, nextSub: MemorySubTab, nextRef: string
 const TAB_HINTS: Record<TabId, string> = {
   overview: 'Server and embedder health, activity, the last 7 days, virtual context, and file watchers',
   memory: 'Knowledge base explorer, timeline, preferences, virtual context, and cached docs',
-  analytics: 'Calls, latency, errors and token savings over time, slow tools, and what the index holds',
+  analytics: 'Calls, latency, errors and token savings over time, slow tools, Dragonfly Engine speedup, codebase optimizer, and what the index holds',
   recent: 'MCP calls, indexing events, and server logs',
   settings: 'Embedding, watchers, retention, projects, and agent integration',
 }
@@ -353,7 +355,7 @@ function DashboardInner() {
   const drawer = (
     <Box sx={{ width: '100%', p: 2, boxSizing: 'border-box', height: '100%' }}>
       <Typography variant="h6" sx={{ fontWeight: 700 }} gutterBottom>
-        AST Context Cache
+        Dragonfly
       </Typography>
       {instanceName && (
         <Typography variant="subtitle2" color="primary.main" sx={{ fontWeight: 600, mt: -1, mb: 0.5 }}>
@@ -508,6 +510,7 @@ function DashboardInner() {
                 projectPath={pid}
                 onChanged={() => load(['stats', 'weeklyDigest', 'featureCoverage', 'contextSessions', 'indexHealth'])}
                 onHandoffsChanged={() => load(['handoffTrees', 'stats'])}
+                onOpenEngineAnalytics={() => handleTabChange('analytics')}
               />
               {indexHealth && (
                 <WatchersPanel
@@ -553,6 +556,10 @@ function DashboardInner() {
           {tab === 'analytics' && (
             <ErrorBoundary label="Analytics">
               <AnalyticsTab projectId={pid} />
+              <Box sx={{ mt: 3 }}>
+                <DragonflyEngineAnalytics projectPath={pid} />
+                <CodebaseOptimizerPanel projectPath={pid} />
+              </Box>
             </ErrorBoundary>
           )}
           {tab === 'recent' && (

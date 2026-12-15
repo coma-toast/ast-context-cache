@@ -120,7 +120,7 @@ class StreamingDecoder:
             has_templates = False
             for entry in snapshot.get("entries") or []:
                 sym = entry.get("symbol", "")
-                val = entry.get("value", "")
+                value = entry.get("value", "")
                 kind = entry.get("kind", "")
                 arity = int(entry.get("arity") or 0)
                 if not sym:
@@ -129,11 +129,11 @@ class StreamingDecoder:
                     self.root.insert(sigil + sym, sym, 0)
                     self.sub_root.insert(sigil + sym, sym, 0)
                 if kind == "template" and arity > 0:
-                    self.root.insert(sym, val, arity)
+                    self.root.insert(sym, value, arity)
                     has_templates = True
                 else:
-                    self.root.insert(sym, val, 0)
-                    self.sub_root.insert(sym, val, 0)
+                    self.root.insert(sym, value, 0)
+                    self.sub_root.insert(sym, value, 0)
             if not has_templates:
                 self.sub_root = None
 

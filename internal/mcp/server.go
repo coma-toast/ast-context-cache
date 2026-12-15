@@ -334,6 +334,12 @@ func handleToolCall(w http.ResponseWriter, rpcReq JSONRPCRequest) {
 		}
 	case "index_status":
 		result = indexStatusResult(projectPath)
+	case "optimize_repo":
+		scope, _ := toolArgs["scope"].(string)
+		includeExported, _ := toolArgs["include_exported"].(bool)
+		result = json.RawMessage(handleOptimizeRepo(projectPath, scope, includeExported))
+	case "get_draft_context":
+		result = json.RawMessage(handleGetDraftContext(projectPath, sid))
 	case setRetentionTool:
 		result = handleSetProjectRetention(toolArgs, projectPath)
 	case "get_context_capsule":

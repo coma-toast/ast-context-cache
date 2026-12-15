@@ -136,7 +136,7 @@ func (d *jsonDoc) standard(path ...string) ([]byte, bool, error) {
 
 // set puts val at path, creating missing parent objects. It reports whether it had to create
 // path[0], so uninstall can later remove a container the installer added.
-func (d *jsonDoc) set(path []string, val any) (bool, error) {
+func (d *jsonDoc) set(path []string, value any) (bool, error) {
 	n := jsonNode{v: &d.root}
 	for i, key := range path {
 		obj, ok := n.v.Value.(*hujson.Object)
@@ -148,7 +148,7 @@ func (d *jsonDoc) set(path []string, val any) (bool, error) {
 			return false, errs.NewCode(errs.CodeConflict, "duplicate JSON key", "key", strings.Join(path[:i+1], "."))
 		}
 		if idx < 0 {
-			v := val
+			v := value
 			for j := len(path) - 1; j > i; j-- {
 				v = jsonObj{{path[j], v}}
 			}
@@ -160,7 +160,7 @@ func (d *jsonDoc) set(path []string, val any) (bool, error) {
 			n = jsonNode{v: &m.Value, indent: ind}
 			continue
 		}
-		nv, err := d.render(val, ind, d.multiline)
+		nv, err := d.render(value, ind, d.multiline)
 		if err != nil {
 			return false, err
 		}
@@ -191,7 +191,7 @@ func (d *jsonDoc) remove(path ...string) (bool, error) {
 }
 
 // appendElem appends val to the array at node.
-func (d *jsonDoc) appendElem(n jsonNode, val any) error {
+func (d *jsonDoc) appendElem(n jsonNode, value any) error {
 	arr, ok := n.v.Value.(*hujson.Array)
 	if !ok {
 		return errs.NewCode(errs.CodeInvalidInput, "JSON value is not an array")
@@ -201,7 +201,7 @@ func (d *jsonDoc) appendElem(n jsonNode, val any) error {
 		leads[i] = arr.Elements[i].BeforeExtra
 	}
 	indent, ml := d.childLayout(leads, n.indent)
-	v, err := d.render(val, indent, ml)
+	v, err := d.render(value, indent, ml)
 	if err != nil {
 		return err
 	}
@@ -214,10 +214,10 @@ func (d *jsonDoc) appendElem(n jsonNode, val any) error {
 	return nil
 }
 
-func (d *jsonDoc) appendMember(obj *hujson.Object, ownIndent, key string, val any) error {
+func (d *jsonDoc) appendMember(obj *hujson.Object, ownIndent, key string, value any) error {
 	leads := objectLeads(obj)
 	indent, ml := d.childLayout(leads, ownIndent)
-	v, err := d.render(val, indent, ml)
+	v, err := d.render(value, indent, ml)
 	if err != nil {
 		return err
 	}
@@ -266,14 +266,14 @@ func (d *jsonDoc) appendLayout(closing []byte, indent, ownIndent string, multili
 }
 
 // render marshals val as a hujson value laid out for a line indented by indent.
-func (d *jsonDoc) render(val any, indent string, multiline bool) (hujson.Value, error) {
+func (d *jsonDoc) render(value any, indent string, multiline bool) (hujson.Value, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	if multiline {
 		enc.SetIndent(indent, d.unit)
 	}
-	if err := enc.Encode(val); err != nil {
+	if err := enc.Encode(value); err != nil {
 		return hujson.Value{}, errs.WrapMessage("failed to encode JSON value", err)
 	}
 	s := strings.TrimRight(buf.String(), "\n")
@@ -440,8 +440,8 @@ func standardJSON(v hujson.Value) ([]byte, error) {
 }
 
 // canonicalJSON returns val marshaled the way standardJSON would return it from a file.
-func canonicalJSON(val any) ([]byte, error) {
-	b, err := marshalNoEscape(val)
+func canonicalJSON(value any) ([]byte, error) {
+	b, err := marshalNoEscape(value)
 	if err != nil {
 		return nil, err
 	}

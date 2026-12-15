@@ -267,18 +267,18 @@ func workerStripDisplayTotal(target, effective, live int) int {
 	return raw
 }
 
-func workerPillClasses(index, active, target, effective, live int) string {
+func workerPillClasses(idx, active, target, effective, live int) string {
 	serverTotal := effective
 	serverLive := live
-	busy := index < active
-	if index >= target && index < serverLive {
+	busy := idx < active
+	if idx >= target && idx < serverLive {
 		if busy {
 			return "worker-pill draining draining-busy"
 		}
 		return "worker-pill draining"
 	}
-	if index >= serverTotal && index < target {
-		if index < serverLive {
+	if idx >= serverTotal && idx < target {
+		if idx < serverLive {
 			if busy {
 				return "worker-pill busy"
 			}

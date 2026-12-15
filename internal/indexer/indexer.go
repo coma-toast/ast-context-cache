@@ -21,6 +21,7 @@ import (
 	"github.com/smacker/go-tree-sitter/markdown"
 	"github.com/smacker/go-tree-sitter/markdown/tree-sitter-markdown"
 	"github.com/smacker/go-tree-sitter/python"
+	"github.com/smacker/go-tree-sitter/rust"
 	"github.com/smacker/go-tree-sitter/typescript/tsx"
 	"github.com/smacker/go-tree-sitter/typescript/typescript"
 	"github.com/smacker/go-tree-sitter/yaml"
@@ -65,6 +66,8 @@ func GetLanguage(path string) string {
 		return "tsx"
 	case ".go":
 		return "go"
+	case ".rs":
+		return "rust"
 	case ".sh":
 		return "bash"
 	case ".fish":
@@ -95,6 +98,8 @@ func getSitterLanguage(lang string) *sitter.Language {
 		return tsx.GetLanguage()
 	case "go":
 		return golang.GetLanguage()
+	case "rust":
+		return rust.GetLanguage()
 	case "bash":
 		return bash.GetLanguage()
 	case "yaml":
@@ -289,9 +294,9 @@ func extractImports(node *sitter.Node, content []byte, lang string) []string {
 				for i := 0; i < int(node.NamedChildCount()); i++ {
 					child := node.NamedChild(i)
 					if child.Type() == "word" || child.Type() == "string" {
-						val := strings.Trim(child.Content(content), "'\"")
-						if val != name {
-							imports = append(imports, val)
+						value := strings.Trim(child.Content(content), "'\"")
+						if value != name {
+							imports = append(imports, value)
 						}
 					}
 				}

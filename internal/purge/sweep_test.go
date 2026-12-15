@@ -301,14 +301,14 @@ func assertRememberedKept(t *testing.T, projectPath string) {
 
 func assertPurged(t *testing.T, projectPath string) {
 	t.Helper()
-	index := map[string]string{
+	idx := map[string]string{
 		"symbols":       `SELECT COUNT(*) FROM symbols WHERE project_path = ?`,
 		"edges":         `SELECT COUNT(*) FROM edges WHERE project_path = ?`,
 		"indexed_files": `SELECT COUNT(*) FROM indexed_files WHERE project_path = ?`,
 		"summaries":     `SELECT COUNT(*) FROM summaries WHERE project_path = ?`,
 		"vectors":       `SELECT COUNT(*) FROM vectors WHERE project_path = ?`,
 	}
-	for name, q := range index {
+	for name, q := range idx {
 		var n int
 		db.IndexDB.QueryRow(q, projectPath).Scan(&n)
 		if n != 0 {

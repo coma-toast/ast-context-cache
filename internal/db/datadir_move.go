@@ -160,7 +160,7 @@ func StartDataDirMove(target string, opts DataDirMoveOptions) (started bool, err
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		return fail(fmt.Sprintf("cannot create target directory: %v", err))
 	}
-	probe := filepath.Join(target, ".astcache-write-test")
+	probe := filepath.Join(target, ".dragonfly-write-test")
 	if err := os.WriteFile(probe, []byte("ok"), 0o644); err != nil {
 		return fail(fmt.Sprintf("target directory is not writable: %v", err))
 	}

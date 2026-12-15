@@ -21,9 +21,20 @@ func (u tomlTableUnit) key() string {
 	return u.parent + "." + serverName
 }
 
+func (u tomlTableUnit) keyFor(e *env) string {
+	if e == nil || e.s == nil {
+		return u.key()
+	}
+	return u.parent + "." + e.s.mcpServerName()
+}
+
 // block is the table the installer writes, preceded by its managed-by comment.
 func (u tomlTableUnit) block(nl string) string {
-	s := tomlManagedPrefix + " v" + currentVersion() + "\n[" + u.key() + "]\nurl = " + tomlString(u.url) + "\n"
+	return u.blockFor(nil, nl)
+}
+
+func (u tomlTableUnit) blockFor(e *env, nl string) string {
+	s := tomlManagedPrefix + " v" + currentVersion() + "\n[" + u.keyFor(e) + "]\nurl = " + tomlString(u.url) + "\n"
 	return strings.ReplaceAll(s, "\n", nl)
 }
 
@@ -45,7 +56,7 @@ func (u tomlTableUnit) status(e *env) ComponentStatus {
 	if err != nil {
 		return e.cs(absentStatus(row), u.file, e.s.displayPath(u.file)+" could not be parsed: "+err.Error())
 	}
-	tbl, ok := tomlTable(doc, u.parent, serverName)
+	tbl, ok := tomlTable(doc, u.parent, e.s.mcpServerName())
 	if !ok {
 		return e.cs(absentStatus(row), u.file, "")
 	}
@@ -79,8 +90,9 @@ func (u tomlTableUnit) plan(e *env) ([]FileChange, []string, error) {
 	if err != nil {
 		return nil, nil, errs.WrapCodeMessage(errs.CodeInvalidInput, e.s.displayPath(u.file)+" could not be parsed, so it was left unchanged", err, "path", u.file)
 	}
-	tbl, present := tomlTable(doc, u.parent, serverName)
-	_, hasHeader := findTOMLTable(text, u.key())
+	tbl, present := tomlTable(doc, u.parent, e.s.mcpServerName())
+	key := u.keyFor(e)
+	_, hasHeader := findTOMLTable(text, key)
 	if present && !hasHeader {
 		return nil, nil, errs.NewCode(errs.CodeConflict, "ast-context-cache is defined with dotted keys or an inline table in "+e.s.displayPath(u.file)+"; edit it by hand", "path", u.file)
 	}
@@ -102,7 +114,7 @@ func (u tomlTableUnit) plan(e *env) ([]FileChange, []string, error) {
 			return []FileChange{c}, nil, nil
 		}
 	}
-	after := upsertTOMLTable(text, u.key(), u.block(newlineOf(text)))
+	after := upsertTOMLTable(text, key, u.blockFor(e, newlineOf(text)))
 	if _, err := decodeTOML(after); err != nil {
 		return nil, nil, errs.WrapCodeMessage(errs.CodeInternal, "edited TOML failed validation", err, "path", u.file)
 	}
@@ -116,7 +128,7 @@ func (u tomlTableUnit) plan(e *env) ([]FileChange, []string, error) {
 }
 
 func (u tomlTableUnit) planUninstall(e *env, data []byte, row *stateRow) ([]FileChange, []string, error) {
-	after, removed := removeTOMLTable(string(data), u.key())
+	after, removed := removeTOMLTable(string(data), u.parent+"."+e.s.mcpServerName())
 	if !removed {
 		return []FileChange{e.forget(u.file, "not installed")}, nil, nil
 	}

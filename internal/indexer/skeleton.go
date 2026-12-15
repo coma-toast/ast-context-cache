@@ -224,14 +224,14 @@ func extractYAMLPlaySkeleton(lines []string) string {
 		}
 		if baseIndent >= 0 && indent == baseIndent {
 			key := strings.SplitN(trimmed, ":", 2)[0]
-			val := ""
+			value := ""
 			if parts := strings.SplitN(trimmed, ":", 2); len(parts) > 1 {
-				val = strings.TrimSpace(parts[1])
+				value = strings.TrimSpace(parts[1])
 			}
 			switch key {
 			case "name", "hosts", "become", "gather_facts", "connection":
-				if val != "" {
-					result = append(result, strings.Repeat(" ", baseIndent)+key+": "+val)
+				if value != "" {
+					result = append(result, strings.Repeat(" ", baseIndent)+key+": "+value)
 				} else {
 					result = append(result, strings.Repeat(" ", baseIndent)+key+":")
 				}
@@ -264,16 +264,16 @@ func extractYAMLTaskSkeleton(lines []string) string {
 		}
 		if indent == baseIndent && strings.Contains(trimmed, ":") {
 			key := strings.SplitN(trimmed, ":", 2)[0]
-			val := ""
+			value := ""
 			if parts := strings.SplitN(trimmed, ":", 2); len(parts) > 1 {
-				val = strings.TrimSpace(parts[1])
+				value = strings.TrimSpace(parts[1])
 			}
-			if key == "name" && val != "" {
-				result = append(result, strings.Repeat(" ", indent)+key+": "+val)
-			} else if val == "" || val == "|" || val == ">" {
+			if key == "name" && value != "" {
+				result = append(result, strings.Repeat(" ", indent)+key+": "+value)
+			} else if value == "" || value == "|" || value == ">" {
 				result = append(result, strings.Repeat(" ", indent)+key+":")
 			} else {
-				result = append(result, strings.Repeat(" ", indent)+key+": "+val)
+				result = append(result, strings.Repeat(" ", indent)+key+": "+value)
 			}
 		}
 	}
