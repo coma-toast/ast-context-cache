@@ -59,7 +59,7 @@ func TestCLIVersion(t *testing.T) {
 	for _, arg := range []string{"--version", "-version", "version"} {
 		code, out, _ := runCLITest(t, arg)
 		assert.Equal(t, exitOK, code)
-		assert.Equal(t, "ast-mcp "+version.Version+"\n", out)
+		assert.Equal(t, "dragonfly "+version.Version+"\n", out)
 	}
 }
 

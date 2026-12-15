@@ -40,7 +40,7 @@ func dashboardURL() string {
 	return "http://127.0.0.1:" + strconv.Itoa(port)
 }
 
-// runIndex handles "ast-mcp index <dir>...": index each directory through the
+// runIndex handles "dragonfly index <dir>...": index each directory through the
 // running server, which copies unchanged files from an already-indexed checkout
 // of the same repo and indexes a wtg space root as its separate checkouts.
 func runIndex(args []string, stdout, stderr io.Writer) int {
@@ -48,8 +48,8 @@ func runIndex(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	asJSON := fs.Bool("json", false, "print the server's JSON response for each directory")
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "usage: ast-mcp index [--json] <dir>...")
-		fmt.Fprintln(stderr, "Indexes each directory (a repo checkout or a wtg space root) through the running ast-mcp server.")
+		fmt.Fprintln(stderr, "usage: dragonfly index [--json] <dir>...")
+		fmt.Fprintln(stderr, "Indexes each directory (a repo checkout or a wtg space root) through the running dragonfly server.")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -91,7 +91,7 @@ func runIndex(args []string, stdout, stderr io.Writer) int {
 	return code
 }
 
-// runPruneProjects handles "ast-mcp prune-projects --space-roots [--apply]". It is
+// runPruneProjects handles "dragonfly prune-projects --space-roots [--apply]". It is
 // a dry run unless --apply is given.
 func runPruneProjects(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("prune-projects", flag.ContinueOnError)
@@ -100,7 +100,7 @@ func runPruneProjects(args []string, stdout, stderr io.Writer) int {
 	apply := fs.Bool("apply", false, "delete the index rows of covered space roots (default: dry run)")
 	asJSON := fs.Bool("json", false, "print the server's JSON response")
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "usage: ast-mcp prune-projects --space-roots [--apply] [--json]")
+		fmt.Fprintln(stderr, "usage: dragonfly prune-projects --space-roots [--apply] [--json]")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -153,7 +153,7 @@ func runPruneProjects(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "%s  files=%d symbols=%d checkouts=%d  %s\n", r.Path, r.Files, r.Symbols, len(r.Checkouts), state)
 		for _, u := range r.Unindexed {
-			fmt.Fprintf(stdout, "  not indexed: %s (run: ast-mcp index %s)\n", u, u)
+			fmt.Fprintf(stdout, "  not indexed: %s (run: dragonfly index %s)\n", u, u)
 		}
 	}
 	if !*apply && covered > 0 {
@@ -173,7 +173,7 @@ func postDashboard(path string, body map[string]interface{}, timeout time.Durati
 	client := &http.Client{Timeout: timeout}
 	resp, err := client.Post(url, "application/json", bytes.NewReader(data))
 	if err != nil {
-		return nil, errs.WrapMessage("ast-mcp server not reachable; start it first", err, "url", url)
+		return nil, errs.WrapMessage("dragonfly server not reachable; start it first", err, "url", url)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(resp.Body)

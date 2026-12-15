@@ -108,7 +108,7 @@ type Config struct {
 	ServerName string
 	// MCPURL is the URL every registration points at; defaults to MCPURL(DefaultMCPPort).
 	MCPURL string
-	// Executable is the absolute ast-mcp path written into hook commands; defaults to os.Executable.
+	// Executable is the absolute dragonfly path written into hook commands; defaults to os.Executable.
 	Executable string
 	// GOOS selects per-OS config paths; defaults to runtime.GOOS.
 	GOOS string
@@ -574,7 +574,7 @@ func (s *realService) undoneWarning(was, now ComponentStatus) string {
 		cmd = "uninstall"
 	}
 	return host + " rewrote " + file + " after the apply: " + string(was.Target) + "/" + string(was.Component) + " is now " + string(now.Status) +
-		" (was " + string(was.Status) + "). Quit " + host + ", then run `ast-mcp " + cmd + " --target " + string(was.Target) + "` again."
+		" (was " + string(was.Status) + "). Quit " + host + ", then run `dragonfly " + cmd + " --target " + string(was.Target) + "` again."
 }
 
 // applyChange backs up and writes one change, then records its state.
@@ -707,7 +707,7 @@ func newPlanID() (string, error) {
 func defaultExecutable() string {
 	exe, err := os.Executable()
 	if err != nil {
-		return "ast-mcp"
+		return "dragonfly"
 	}
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
 		return real

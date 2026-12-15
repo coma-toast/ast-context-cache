@@ -28,16 +28,16 @@ func runCLI(args []string) (code int, handled bool) {
 }
 
 func runCLIWith(args []string, stdout, stderr io.Writer) (int, bool) {
-	return runCLIWithProg("ast-mcp", args, stdout, stderr)
+	return runCLIWithProg("dragonfly", args, stdout, stderr)
 }
 
 func runCLIWithProg(prog string, args []string, stdout, stderr io.Writer) (int, bool) {
 	if len(args) == 0 {
 		return exitOK, false
 	}
-	binName := "ast-mcp"
-	if base := strings.ToLower(filepath.Base(strings.TrimSpace(prog))); strings.Contains(base, "dragonfly") {
-		binName = "dragonfly"
+	binName := "dragonfly"
+	if base := strings.ToLower(filepath.Base(strings.TrimSpace(prog))); strings.Contains(base, "ast-mcp") {
+		binName = "ast-mcp"
 	}
 	switch args[0] {
 	case "version", "--version", "-version":

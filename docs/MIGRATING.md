@@ -16,6 +16,18 @@ When the repository moved from `coma-toast/ast-context-cache` to `coma-toast/dra
 2. **Temporary `AST_GITHUB_TOKEN` bypass (uses dashboard UI/API as-is):**
    Start the existing `≤ v5.0.43` server once with `AST_GITHUB_TOKEN` (or `GITHUB_TOKEN`) set in its environment. That routes update checks through the GitHub API client (which follows redirects), lets **Settings → Updates → Update → Restart now** pull `v5.0.44+`, and lets you remove the token afterward.
 
+## Binary and archive rename (ast-mcp → dragonfly)
+
+Release archives and binaries are renamed from `ast-context-cache_<ver>_<os>_<arch>.tar.gz` (`ast-mcp`) to `dragonfly_<ver>_<os>_<arch>.tar.gz` (`dragonfly`).
+
+- **Automatic fallback during upgrades:** Both the built-in self-updater (`selfupdate`) and `scripts/update.sh` prefer `dragonfly_<ver>_<os>_<arch>.tar.gz` and the `dragonfly` binary, and automatically fall back to `ast-context-cache_<ver>_<os>_<arch>.tar.gz` / `ast-mcp` when targeting older releases (such as `v5.0.44`–`v5.0.47`).
+- **Symlink compatibility:** If external hooks, editor configs, or scripts still invoke `ast-mcp`, keep a compatibility symlink next to the binary:
+  ```bash
+  ln -sf dragonfly /path/to/bin/ast-mcp
+  ```
+  `scripts/update.sh` resolves symlinks before replacing the target, so running it against an `ast-mcp` symlink updates the underlying `dragonfly` binary without breaking the symlink.
+- **Shell helpers & Docker:** Shell wrappers moved to `scripts/dragonfly.bash` and `scripts/dragonfly.fish` (with an `ast-mcp` alias forwarding to `dragonfly`), and the keep-alive container moved to `docker/dragonfly/` (with `/usr/local/bin/ast-mcp -> dragonfly` symlinked inside the image).
+
 ## Migrating to 5.0
 
 5.0 is the token-savings release: code tools answer in compact text, weak searches say so instead of padding the answer, and big results offload themselves. Each behavior change sits behind a feature flag that defaults on; turn one off in Settings → Features, or lock it with its `AST_FEATURE_*` variable (an env value wins over the dashboard), to get the 4.x behavior back.

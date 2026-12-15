@@ -1,6 +1,6 @@
 name: Release
 
-# Builds ast-mcp natively per platform (cgo) with GoReleaser and publishes one GitHub release.
+# Builds dragonfly natively per platform (cgo) with GoReleaser and publishes one GitHub release.
 # - workflow_call: run by bump-version.yml right after it pushes the vX.Y.Z tag. (A tag pushed with
 #   GITHUB_TOKEN does not trigger other workflows, so the bump workflow calls this one directly.)
 # - workflow_dispatch: (re)release any existing tag by hand.

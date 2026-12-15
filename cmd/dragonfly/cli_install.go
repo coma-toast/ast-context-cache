@@ -119,7 +119,7 @@ func runInstaller(cmd string, args []string, stdout, stderr io.Writer) int {
 
 func parseInstallerFlags(cmd string, args []string, stderr io.Writer) (*installerOpts, error) {
 	opts := &installerOpts{}
-	fs := flag.NewFlagSet("ast-mcp "+cmd, flag.ContinueOnError)
+	fs := flag.NewFlagSet("dragonfly "+cmd, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	switch cmd {
 	case "install", "uninstall", "verify":
@@ -347,7 +347,7 @@ func runBackups(svc installer.Service, opts *installerOpts, stdout, stderr io.Wr
 
 func runRestore(svc installer.Service, opts *installerOpts, stdout, stderr io.Writer) int {
 	if len(opts.args) != 1 {
-		fmt.Fprintln(stderr, "usage: ast-mcp restore [--yes] <backup-id>   (list ids with: ast-mcp backups)")
+		fmt.Fprintln(stderr, "usage: dragonfly restore [--yes] <backup-id>   (list ids with: dragonfly backups)")
 		return exitError
 	}
 	id := opts.args[0]

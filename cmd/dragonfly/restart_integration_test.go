@@ -4,7 +4,7 @@ package main
 
 // Run with:
 //
-//	make test TEST_PKGS=./cmd/ast-mcp/ TEST_FLAGS="-tags sqlite_fts5,integration -run TestRestartIntegration -v"
+//	make test TEST_PKGS=./cmd/dragonfly/ TEST_FLAGS="-tags sqlite_fts5,integration -run TestRestartIntegration -v"
 //
 // MODEL_DIR (default: the repo's model/) lets the parent load a real ONNX session and
 // watch a project before the restart, which is the state that hung macOS execs. Without

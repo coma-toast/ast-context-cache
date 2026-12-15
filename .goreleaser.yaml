@@ -1,4 +1,4 @@
-# GoReleaser config for ast-context-cache.
+# GoReleaser config for dragonfly.
 #
 # The server needs cgo (SQLite, tree-sitter, and the per-arch libtokenizers.a), so each platform
 # builds natively on its own runner: every build below is skipped unless it matches the runner's
@@ -9,7 +9,7 @@
 # Local check:  go run github.com/goreleaser/goreleaser/v2@latest release --snapshot --clean --skip=publish
 version: 2
 
-project_name: ast-context-cache
+project_name: dragonfly
 
 before:
   hooks:
@@ -18,8 +18,8 @@ before:
 
 builds:
   - id: darwin
-    main: ./cmd/ast-mcp
-    binary: ast-mcp
+    main: ./cmd/dragonfly
+    binary: dragonfly
     skip: '{{ ne .Runtime.Goos "darwin" }}'
     goos: [darwin]
     goarch: [arm64]
@@ -27,8 +27,8 @@ builds:
     flags: [-trimpath, -tags=sqlite_fts5]
     ldflags: ["-s -w -X github.com/coma-toast/dragonfly/internal/version.Version={{ .Version }} -X github.com/coma-toast/dragonfly/internal/version.Build=release"]
   - id: linux
-    main: ./cmd/ast-mcp
-    binary: ast-mcp
+    main: ./cmd/dragonfly
+    binary: dragonfly
     skip: '{{ or (ne .Runtime.Goos "linux") (ne .Runtime.Goarch "arm64") }}'
     goos: [linux]
     goarch: [arm64]
@@ -36,8 +36,8 @@ builds:
     flags: [-trimpath, -tags=sqlite_fts5]
     ldflags: ["-s -w -X github.com/coma-toast/dragonfly/internal/version.Version={{ .Version }} -X github.com/coma-toast/dragonfly/internal/version.Build=release"]
   - id: linux-amd64
-    main: ./cmd/ast-mcp
-    binary: ast-mcp
+    main: ./cmd/dragonfly
+    binary: dragonfly
     skip: '{{ or (ne .Runtime.Goos "linux") (ne .Runtime.Goarch "amd64") }}'
     goos: [linux]
     goarch: [amd64]

@@ -131,7 +131,7 @@ func (u nudgePluginUnit) plan(e *env) ([]FileChange, []string, error) {
 }
 
 // cursorHooksUnit owns our entry in ~/.cursor/hooks.json "hooks.preToolUse": one
-// "<ast-mcp> hook cursor-search-nudge" definition, appended beside the user's own hooks.
+// "<dragonfly> hook cursor-search-nudge" definition, appended beside the user's own hooks.
 type cursorHooksUnit struct {
 	file string
 	exe  string
@@ -195,7 +195,7 @@ func (u cursorHooksUnit) status(e *env) ComponentStatus {
 	case row != nil && row.EntryHash == shortHash(found[0].js):
 		return e.cs(StatusOutdated, u.file, "")
 	case row == nil:
-		return e.cs(StatusOutdated, u.file, "ast-mcp hook entries exist that do not match this version")
+		return e.cs(StatusOutdated, u.file, "dragonfly hook entries exist that do not match this version")
 	}
 	return e.cs(StatusModifiedByUser, u.file, "")
 }

@@ -1,10 +1,10 @@
-# Build context is this directory (docker/ast-mcp/).
+# Build context is this directory (docker/dragonfly/).
 *
 !Dockerfile
 !compose.yml
 !README.md
 !lib/
 !lib/**
-!ast-mcp
+!dragonfly
 !.dockerignore
 !.gitkeep

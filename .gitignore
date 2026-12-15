@@ -1,3 +1,5 @@
+/dragonfly
+/dragonfly.ortlib
 /ast-mcp
 /ast-mcp.ortlib
 .astcache/
@@ -12,6 +14,7 @@ libtokenizers.tar.gz
 .libtokenizers.*.stamp
 .DS_Store
 cmd/ast-mcp/dist/
+cmd/dragonfly/dist/
 internal/dashboard/react/
 ui/node_modules/
 ui/dist/

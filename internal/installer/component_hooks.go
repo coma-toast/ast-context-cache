@@ -14,7 +14,7 @@ import (
 
 // hooksUnit owns our entries in ~/.claude/settings.json "hooks". It appends matcher groups to
 // each event's array and never replaces the user's own hooks; our hooks are recognized by their
-// command, "<ast-mcp> hook <event>", wherever they sit.
+// command, "<dragonfly> hook <event>", wherever they sit.
 type hooksUnit struct {
 	file string
 	exe  string
@@ -123,7 +123,7 @@ func (u hooksUnit) status(e *env) ComponentStatus {
 		return e.cs(StatusOutdated, u.file, "")
 	}
 	if row == nil {
-		return e.cs(StatusOutdated, u.file, "ast-mcp hook entries exist that do not match this version")
+		return e.cs(StatusOutdated, u.file, "dragonfly hook entries exist that do not match this version")
 	}
 	return e.cs(StatusModifiedByUser, u.file, "")
 }
@@ -280,13 +280,14 @@ func (u hooksUnit) isOurs(cmd string) bool {
 	return isOurHookCommand(u.exe, cmd)
 }
 
-// isOurHookCommand recognizes "<path>/ast-mcp hook <event>", including an ast-mcp at an older path.
+// isOurHookCommand recognizes "<path>/dragonfly hook <event>" and legacy "<path>/ast-mcp hook <event>".
 func isOurHookCommand(exe, cmd string) bool {
 	f := shellFields(cmd)
 	if len(f) < 2 || f[1] != "hook" {
 		return false
 	}
-	return f[0] == exe || filepath.Base(f[0]) == "ast-mcp"
+	base := filepath.Base(f[0])
+	return f[0] == exe || base == "dragonfly" || base == "ast-mcp"
 }
 
 // removeOurHooks deletes our hooks: whole groups that hold only ours, otherwise just our inner

@@ -1,20 +1,20 @@
-# Run ast-mcp with Docker restart policy (keep-alive).
+# Run dragonfly with Docker restart policy (keep-alive).
 # Not related to Docker Model Runner embeddings — see ../README.md for DMR.
 #
 # Prerequisites:
-#   1. Copy a Linux `ast-mcp` into this directory (docker/ast-mcp/ast-mcp)
+#   1. Copy a Linux `dragonfly` into this directory (docker/dragonfly/dragonfly)
 #   2. Optional: put libonnxruntime.so* in lib/ for EMBED_BACKEND=onnx
 #   3. Or set EMBED_BACKEND to ollama/http/openai/docker and point at a reachable embedder
 #
-#   cp ast-mcp docker/ast-mcp/ast-mcp
-#   docker compose -f docker/ast-mcp/compose.yml up -d --build
+#   cp dragonfly docker/dragonfly/dragonfly
+#   docker compose -f docker/dragonfly/compose.yml up -d --build
 
 services:
-  ast-mcp:
+  dragonfly:
     build:
       context: .
       dockerfile: Dockerfile
-    image: ast-mcp:local
+    image: dragonfly:local
     restart: unless-stopped
     ports:
       - "7821:7821"

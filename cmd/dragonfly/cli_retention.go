@@ -23,10 +23,10 @@ const (
 )
 
 const retentionUsage = `usage:
-  ast-mcp retention get [--json] [<dir>]          show retention for one project, or for all of them
-  ast-mcp retention set [--actor NAME] <dir> <days|never|default>
+  dragonfly retention get [--json] [<dir>]          show retention for one project, or for all of them
+  dragonfly retention set [--actor NAME] <dir> <days|never|default>
                                                   set one project's (or space folder's) retention
-  ast-mcp retention sweep [--json]                dry run of the dormancy sweep: list what would go dormant
+  dragonfly retention sweep [--json]                dry run of the dormancy sweep: list what would go dormant
 
 A dormant project loses only its index; its notes, memory and handoffs stay, and
 its next tool call wakes it. Turning dormancy on is a per-instance setting in the
@@ -93,7 +93,7 @@ func retentionLabel(v string) string {
 	return v + "d"
 }
 
-// runRetention handles "ast-mcp retention get|set|sweep" through the running
+// runRetention handles "dragonfly retention get|set|sweep" through the running
 // server's dashboard API, like index and prune-projects.
 func runRetention(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -275,7 +275,7 @@ func getDashboard(path string, timeout time.Duration, out interface{}) ([]byte, 
 	client := &http.Client{Timeout: timeout}
 	resp, err := client.Get(target)
 	if err != nil {
-		return nil, errs.WrapMessage("ast-mcp server not reachable; start it first", err, "url", target)
+		return nil, errs.WrapMessage("dragonfly server not reachable; start it first", err, "url", target)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(resp.Body)
