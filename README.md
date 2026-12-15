@@ -1,6 +1,6 @@
 # Dragonfly *(formerly `ast-context-cache`)*
 
-[![Release](https://img.shields.io/github/v/release/coma-toast/ast-context-cache)](https://github.com/coma-toast/ast-context-cache/releases)
+[![Release](https://img.shields.io/github/v/release/coma-toast/dragonfly)](https://github.com/coma-toast/dragonfly/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](#license)
 [![Context Reduction](https://img.shields.io/badge/Context%20Reduction-74.8%25-4ade80.svg)](#benchmarks--context-efficiency)
 [![Compression](https://img.shields.io/badge/Compression-3.96x-38bdf8.svg)](#benchmarks--context-efficiency)
@@ -156,7 +156,7 @@ Around those:
 
 ### From a release
 
-Every merge to `main` publishes a [release](https://github.com/coma-toast/ast-context-cache/releases) for macOS (Apple Silicon) and Linux (arm64):
+Every merge to `main` publishes a [release](https://github.com/coma-toast/dragonfly/releases) for macOS (Apple Silicon) and Linux (arm64):
 
 ```bash
 tar -xzf ast-context-cache_<version>_darwin_arm64.tar.gz
@@ -170,8 +170,8 @@ The local ONNX embedder also needs ONNX Runtime (`ast-mcp install --target <host
 **Prerequisites:** Go 1.25+ with CGO enabled, and Homebrew on macOS (for onnxruntime).
 
 ```bash
-git clone https://github.com/coma-toast/ast-context-cache.git
-cd ast-context-cache
+git clone https://github.com/coma-toast/dragonfly.git
+cd dragonfly
 make setup
 make run
 ```

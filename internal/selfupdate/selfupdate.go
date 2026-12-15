@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -43,18 +44,21 @@ const (
 	// checkErrorTTL is how long a failed check is reused, unless GitHub said
 	// when its rate limit resets.
 	checkErrorTTL = 5 * time.Minute
+	// maxReleaseRedirects bounds redirect hops when following GitHub repo renames
+	// before reaching /releases/tag/<tag>.
+	maxReleaseRedirects = 5
 )
 
 // ReleasesURL is the repo's GitHub releases page. Its /latest redirects to the
 // newest tag and /download/<tag>/<asset> serves assets; neither counts against
 // GitHub's anonymous API limit of 60 requests an hour per IP, which every
 // machine behind one home connection shares. A var so tests can use a fake.
-var ReleasesURL = "https://github.com/coma-toast/ast-context-cache/releases"
+var ReleasesURL = "https://github.com/coma-toast/dragonfly/releases"
 
 // LatestReleaseURL is the GitHub API endpoint for the newest published
 // release, used only when AST_GITHUB_TOKEN or GITHUB_TOKEN is set (a var so
 // tests can point it at a fake server).
-var LatestReleaseURL = "https://api.github.com/repos/coma-toast/ast-context-cache/releases/latest"
+var LatestReleaseURL = "https://api.github.com/repos/coma-toast/dragonfly/releases/latest"
 
 var httpClient = &http.Client{Timeout: 5 * time.Minute}
 
@@ -232,20 +236,33 @@ func latestRelease() (*release, error) {
 // the asset URLs from it. The platform archive is listed only if it exists, so
 // check can still report a release with no build for this platform.
 func webRelease() (*release, error) {
-	resp, err := redirectClient.Get(ReleasesURL + "/latest")
-	if err != nil {
-		return nil, errs.WrapMessage("failed to reach GitHub releases", err)
+	currentURL := ReleasesURL + "/latest"
+	var loc *url.URL
+	for i := 0; i < maxReleaseRedirects; i++ {
+		resp, err := redirectClient.Get(currentURL)
+		if err != nil {
+			return nil, errs.WrapMessage("failed to reach GitHub releases", err)
+		}
+		resp.Body.Close()
+		if err := rateLimited(resp); err != nil {
+			return nil, err
+		}
+		nextLoc, err := resp.Location()
+		if err != nil {
+			return nil, errs.New("GitHub releases did not point to a latest release", "status", resp.Status)
+		}
+		if strings.Contains(nextLoc.Path, "/releases/tag/") {
+			loc = nextLoc
+			break
+		}
+		currentURL = nextLoc.String()
 	}
-	resp.Body.Close()
-	if err := rateLimited(resp); err != nil {
-		return nil, err
-	}
-	loc, err := resp.Location()
-	if err != nil || !strings.Contains(loc.Path, "/releases/tag/") {
-		return nil, errs.New("GitHub releases did not point to a latest release", "status", resp.Status)
+	if loc == nil {
+		return nil, errs.New("GitHub releases did not point to a latest release")
 	}
 	tag := path.Base(loc.Path)
-	download := ReleasesURL + "/download/" + tag + "/"
+	releasesBase := strings.TrimSuffix(loc.String(), "/tag/"+tag)
+	download := releasesBase + "/download/" + tag + "/"
 	rel := &release{TagName: tag, HTMLURL: loc.String(), Assets: []asset{{Name: checksumName, URL: download + checksumName}}}
 	name := assetName(strings.TrimPrefix(tag, "v"))
 	ok, err := assetExists(download + name)

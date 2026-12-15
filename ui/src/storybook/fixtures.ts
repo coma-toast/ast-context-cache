@@ -1169,7 +1169,7 @@ export const fixtureUpdateCheck: UpdateCheckResult = {
   build: 'release',
   source_build: false,
   latest_version: '5.0.0',
-  release_url: 'https://github.com/coma-toast/ast-context-cache/releases/tag/v5.0.0',
+  release_url: 'https://github.com/coma-toast/dragonfly/releases/tag/v5.0.0',
   published_at: '2026-10-07T12:00:00Z',
   asset_name: 'ast-context-cache_5.0.0_darwin_arm64.tar.gz',
   update_available: false,
