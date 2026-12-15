@@ -5,9 +5,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
-	"github.com/coma-toast/ast-context-cache/internal/projectlinks"
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
+	"github.com/coma-toast/dragonfly/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/projectlinks"
+	"github.com/coma-toast/dragonfly/internal/watcher"
 )
 
 const queryBoostMaxWait = 2 * time.Minute

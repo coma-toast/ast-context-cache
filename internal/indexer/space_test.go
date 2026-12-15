@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/projectlinks"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/projectlinks"
 )
 
 // gitSpace builds a main clone with the given files committed, and a wtg-style

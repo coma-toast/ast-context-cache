@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 // The Analytics tab reads tool calls over a time range: per-bucket health series, the

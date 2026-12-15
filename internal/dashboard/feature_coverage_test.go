@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/coverage"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/mcp"
+	"github.com/coma-toast/dragonfly/internal/coverage"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/mcp"
 )
 
 func seedCoverageRows(t *testing.T) {

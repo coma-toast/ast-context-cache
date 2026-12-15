@@ -6,7 +6,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protowire"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // fixedShapeModelFile is a copy of model.onnx whose batch and sequence dimensions are

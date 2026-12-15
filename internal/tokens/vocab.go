@@ -6,7 +6,7 @@ import (
 	_ "embed"
 	"io"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // o200kSHA256 is the published sha256 of o200k_base.tiktoken (openai/tiktoken load.py).

@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/flags"
-	"github.com/coma-toast/ast-context-cache/internal/handoff"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/flags"
+	"github.com/coma-toast/dragonfly/internal/handoff"
 )
 
 // setupHandoffToolTest indexes the trail fixture project, pins every handoff flag on (callers

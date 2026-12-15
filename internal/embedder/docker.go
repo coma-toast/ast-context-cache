@@ -4,7 +4,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 // Docker embed backend uses Docker Model Runner (DMR) OpenAI-compatible embeddings API.

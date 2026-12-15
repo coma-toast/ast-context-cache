@@ -13,11 +13,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
-	"github.com/coma-toast/ast-context-cache/internal/purge"
-	"github.com/coma-toast/ast-context-cache/internal/retention"
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/purge"
+	"github.com/coma-toast/dragonfly/internal/retention"
+	"github.com/coma-toast/dragonfly/internal/watcher"
 )
 
 var retentionTestNow = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/skills"
+	"github.com/coma-toast/dragonfly/skills"
 )
 
 // skillsUnit owns <root>/ast-context-cache-<name>/SKILL.md for every canonical skill.

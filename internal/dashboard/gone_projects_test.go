@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/contextnotes"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/purge"
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
+	"github.com/coma-toast/dragonfly/internal/contextnotes"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/purge"
+	"github.com/coma-toast/dragonfly/internal/watcher"
 )
 
 // apiProjectPaths is what GET /api/projects lists.

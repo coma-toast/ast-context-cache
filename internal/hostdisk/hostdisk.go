@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
-	"github.com/coma-toast/ast-context-cache/internal/logging"
-	"github.com/coma-toast/ast-context-cache/internal/sys"
+	"github.com/coma-toast/dragonfly/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/logging"
+	"github.com/coma-toast/dragonfly/internal/sys"
 )
 
 // SettingKey stores the exporter's /metrics URL; empty turns host disks off.

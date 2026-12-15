@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
-	"github.com/coma-toast/ast-context-cache/internal/purge"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/purge"
 )
 
 func getRemovals(t *testing.T) purge.RemovalsSnapshot {

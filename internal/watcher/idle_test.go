@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 // idleLoop starts in init() and used to read settings on every tick, even

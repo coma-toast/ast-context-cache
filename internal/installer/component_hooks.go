@@ -8,8 +8,8 @@ import (
 
 	"github.com/tailscale/hujson"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
-	"github.com/coma-toast/ast-context-cache/internal/hooks"
+	"github.com/coma-toast/dragonfly/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/hooks"
 )
 
 // hooksUnit owns our entries in ~/.claude/settings.json "hooks". It appends matcher groups to

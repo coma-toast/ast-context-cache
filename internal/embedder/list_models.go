@@ -3,7 +3,7 @@ package embedder
 import (
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // ListModels returns remote model ids for backends that support discovery.

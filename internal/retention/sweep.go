@@ -9,12 +9,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/embedqueue"
-	"github.com/coma-toast/ast-context-cache/internal/projectlinks"
-	"github.com/coma-toast/ast-context-cache/internal/purge"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/embedqueue"
+	"github.com/coma-toast/dragonfly/internal/projectlinks"
+	"github.com/coma-toast/dragonfly/internal/purge"
+	"github.com/coma-toast/dragonfly/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/watcher"
 )
 
 // What the sweep did, or would do, with a project whose retention has elapsed.

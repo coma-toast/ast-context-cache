@@ -8,9 +8,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
-	"github.com/coma-toast/ast-context-cache/internal/indexer"
-	"github.com/coma-toast/ast-context-cache/internal/projectlinks"
+	"github.com/coma-toast/dragonfly/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/indexer"
+	"github.com/coma-toast/dragonfly/internal/projectlinks"
 )
 
 // HandleCheckDeletionSafety reports whether the symbols a change removes from a

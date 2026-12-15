@@ -1,6 +1,6 @@
 package contextnotes
 
-import "github.com/coma-toast/ast-context-cache/internal/db"
+import "github.com/coma-toast/dragonfly/internal/db"
 
 const (
 	insertNoteFTSQuery = `INSERT INTO context_notes_fts (ref, session_id, label, content) VALUES (?, ?, ?, ?)`

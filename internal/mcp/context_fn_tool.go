@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/context"
-	"github.com/coma-toast/ast-context-cache/internal/contextnotes"
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
-	"github.com/coma-toast/ast-context-cache/internal/sys"
+	"github.com/coma-toast/dragonfly/internal/context"
+	"github.com/coma-toast/dragonfly/internal/contextnotes"
+	"github.com/coma-toast/dragonfly/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/sys"
 )
 
 // Reusable context functions: the model-defined half of Context Language Models

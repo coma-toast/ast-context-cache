@@ -3,7 +3,7 @@ package projectlinks
 import (
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 const (

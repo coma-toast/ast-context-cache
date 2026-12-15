@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/coma-toast/ast-context-cache/internal/transcripts"
+	"github.com/coma-toast/dragonfly/internal/transcripts"
 )
 
 const hostUsageWindowDays = 30

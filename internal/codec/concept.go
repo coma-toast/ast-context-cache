@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/coma-toast/ast-context-cache/internal/tokens"
+	"github.com/coma-toast/dragonfly/internal/tokens"
 )
 
 // ConceptAlphabet selects the rune encoding scheme used by ConceptBook.

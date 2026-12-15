@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
-	"github.com/coma-toast/ast-context-cache/internal/ortinstall"
+	"github.com/coma-toast/dragonfly/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/ortinstall"
 )
 
 // ortInstall runs the verified managed ONNX Runtime install. Tests replace it.

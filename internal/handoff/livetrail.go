@@ -9,10 +9,10 @@ import (
 	"sync/atomic"
 	"unicode/utf8"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/errs"
-	"github.com/coma-toast/ast-context-cache/internal/flags"
-	"github.com/coma-toast/ast-context-cache/internal/trail"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/flags"
+	"github.com/coma-toast/dragonfly/internal/trail"
 )
 
 const (

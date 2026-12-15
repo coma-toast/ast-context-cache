@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/httpguard"
+	"github.com/coma-toast/dragonfly/internal/httpguard"
 )
 
 // loopbackHost is the one spelling loopback MCP URLs are rewritten to before comparing entries.

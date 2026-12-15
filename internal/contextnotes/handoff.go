@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // KindHandoffResult marks a child's completion result. Such notes, like every note a handoff

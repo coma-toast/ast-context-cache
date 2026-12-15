@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/instance"
+	"github.com/coma-toast/dragonfly/internal/instance"
 )
 
 // SessionCookieName is the name of the session cookie, scoped per instance.

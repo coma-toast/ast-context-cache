@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/dashboard/components"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/dashboard/components"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/embedder"
 )
 
 const embedProfilesKey = "embed_backend_profiles"

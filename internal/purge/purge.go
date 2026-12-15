@@ -18,14 +18,14 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/cache"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/embedqueue"
-	"github.com/coma-toast/ast-context-cache/internal/errs"
-	"github.com/coma-toast/ast-context-cache/internal/projectlinks"
-	"github.com/coma-toast/ast-context-cache/internal/projectmeta"
-	"github.com/coma-toast/ast-context-cache/internal/search"
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
+	"github.com/coma-toast/dragonfly/internal/cache"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/embedqueue"
+	"github.com/coma-toast/dragonfly/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/projectlinks"
+	"github.com/coma-toast/dragonfly/internal/projectmeta"
+	"github.com/coma-toast/dragonfly/internal/search"
+	"github.com/coma-toast/dragonfly/internal/watcher"
 )
 
 const (

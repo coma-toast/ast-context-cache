@@ -3,8 +3,8 @@ package dashboard
 import (
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/dashboard/components"
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/dashboard/components"
+	"github.com/coma-toast/dragonfly/internal/embedder"
 )
 
 // PopulateEmbedSettings copies embedding-related settings keys (same names as env vars) into UI data.

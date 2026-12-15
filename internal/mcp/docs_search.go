@@ -1,7 +1,7 @@
 package mcp
 
 import (
-	"github.com/coma-toast/ast-context-cache/internal/docs"
+	"github.com/coma-toast/dragonfly/internal/docs"
 )
 
 const docNoMatchHint = "no cached documentation matched this query above the relevance floor; fetch the page with fetch_doc (it is then cached for future search_docs calls)"

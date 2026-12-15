@@ -17,12 +17,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/codescripts"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/ignorefiles"
-	"github.com/coma-toast/ast-context-cache/internal/indexer"
-	"github.com/coma-toast/ast-context-cache/internal/projectlinks"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/codescripts"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/ignorefiles"
+	"github.com/coma-toast/dragonfly/internal/indexer"
+	"github.com/coma-toast/dragonfly/internal/projectlinks"
+	"github.com/coma-toast/dragonfly/internal/realtime"
 	"github.com/fsnotify/fsnotify"
 )
 

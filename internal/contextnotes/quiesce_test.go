@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/search"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/search"
 )
 
 // A WAL quiesce gates index writes. Deleting a note while it is up must fail with

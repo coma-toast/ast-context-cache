@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 // Init points HOME at a fresh t.TempDir(), opens the db pools there, and closes

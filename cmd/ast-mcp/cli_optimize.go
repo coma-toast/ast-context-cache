@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/engineclient"
-	"github.com/coma-toast/ast-context-cache/internal/ngramopt"
+	"github.com/coma-toast/dragonfly/internal/engineclient"
+	"github.com/coma-toast/dragonfly/internal/ngramopt"
 )
 
 func runOptimize(args []string, stdout, stderr io.Writer) int {

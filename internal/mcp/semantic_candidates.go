@@ -1,8 +1,8 @@
 package mcp
 
 import (
-	"github.com/coma-toast/ast-context-cache/internal/context"
-	"github.com/coma-toast/ast-context-cache/internal/search"
+	"github.com/coma-toast/dragonfly/internal/context"
+	"github.com/coma-toast/dragonfly/internal/search"
 )
 
 // semanticCandidates ranks vectors for query through the shared candidate cache. A

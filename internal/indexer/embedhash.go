@@ -3,7 +3,7 @@ package indexer
 import (
 	"database/sql"
 
-	"github.com/coma-toast/ast-context-cache/internal/search"
+	"github.com/coma-toast/dragonfly/internal/search"
 )
 
 const deleteFileCodeVectorsQuery = "DELETE FROM vectors WHERE source_file = ? AND project_path = ? AND COALESCE(doc_type, 'code') = 'code'"

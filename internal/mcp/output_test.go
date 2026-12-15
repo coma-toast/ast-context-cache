@@ -14,15 +14,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	astcontext "github.com/coma-toast/ast-context-cache/internal/context"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
-	"github.com/coma-toast/ast-context-cache/internal/flags"
-	"github.com/coma-toast/ast-context-cache/internal/indexer"
-	"github.com/coma-toast/ast-context-cache/internal/search"
-	"github.com/coma-toast/ast-context-cache/internal/tokens"
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
+	astcontext "github.com/coma-toast/dragonfly/internal/context"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/flags"
+	"github.com/coma-toast/dragonfly/internal/indexer"
+	"github.com/coma-toast/dragonfly/internal/search"
+	"github.com/coma-toast/dragonfly/internal/tokens"
+	"github.com/coma-toast/dragonfly/internal/watcher"
 )
 
 // setupCodeToolTest indexes and embeds src as project/name with the hash embedder, so all four

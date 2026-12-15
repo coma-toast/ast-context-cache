@@ -1,6 +1,6 @@
 package mcp
 
-import "github.com/coma-toast/ast-context-cache/internal/watcher"
+import "github.com/coma-toast/dragonfly/internal/watcher"
 
 // withResourceHealth adds server descriptor usage and this project's watcher
 // state to index_status. They stay in the result when the index query itself

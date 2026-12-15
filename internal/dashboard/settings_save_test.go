@@ -11,12 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
-	"github.com/coma-toast/ast-context-cache/internal/hostdisk"
-	"github.com/coma-toast/ast-context-cache/internal/instance"
-	"github.com/coma-toast/ast-context-cache/internal/memory"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/hostdisk"
+	"github.com/coma-toast/dragonfly/internal/instance"
+	"github.com/coma-toast/dragonfly/internal/memory"
+	"github.com/coma-toast/dragonfly/internal/realtime"
 )
 
 type batchResponse struct {

@@ -3,7 +3,7 @@ package installer
 import (
 	"github.com/tailscale/hujson"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // jsonEntryUnit owns one server entry, <block>.ast-context-cache, in a JSON or JSONC config.

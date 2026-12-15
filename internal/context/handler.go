@@ -3,15 +3,15 @@ package context
 import (
 	"encoding/json"
 
-	"github.com/coma-toast/ast-context-cache/internal/codescripts"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
-	"github.com/coma-toast/ast-context-cache/internal/embedqueue"
-	"github.com/coma-toast/ast-context-cache/internal/flags"
-	"github.com/coma-toast/ast-context-cache/internal/projectlinks"
-	"github.com/coma-toast/ast-context-cache/internal/render"
-	"github.com/coma-toast/ast-context-cache/internal/search"
-	"github.com/coma-toast/ast-context-cache/internal/trail"
+	"github.com/coma-toast/dragonfly/internal/codescripts"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/embedqueue"
+	"github.com/coma-toast/dragonfly/internal/flags"
+	"github.com/coma-toast/dragonfly/internal/projectlinks"
+	"github.com/coma-toast/dragonfly/internal/render"
+	"github.com/coma-toast/dragonfly/internal/search"
+	"github.com/coma-toast/dragonfly/internal/trail"
 )
 
 var Emb embedder.Interface

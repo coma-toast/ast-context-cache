@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/coma-toast/ast-context-cache/internal/indexer"
+	"github.com/coma-toast/dragonfly/internal/indexer"
 )
 
 // ContainerRootsFunc lists directories that hold many separate projects (the

@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // Version is the ONNX Runtime release ast-mcp installs. onnxruntime_go v1.30.1 needs C API 25.

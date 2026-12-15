@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/context"
-	"github.com/coma-toast/ast-context-cache/internal/contextnotes"
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
-	"github.com/coma-toast/ast-context-cache/internal/sys"
+	"github.com/coma-toast/dragonfly/internal/context"
+	"github.com/coma-toast/dragonfly/internal/contextnotes"
+	"github.com/coma-toast/dragonfly/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/sys"
 )
 
 // editContextTool is the context-as-a-file primitive: stored virtual context is

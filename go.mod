@@ -1,4 +1,4 @@
-module github.com/coma-toast/ast-context-cache
+module github.com/coma-toast/dragonfly
 
 go 1.25.0
 

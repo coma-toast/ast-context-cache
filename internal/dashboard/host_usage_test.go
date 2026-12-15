@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/transcripts"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/transcripts"
 )
 
 const testInsertHostUsageQuery = `INSERT INTO host_usage_daily (day, project_dir, input, output, cache_read, cache_write) VALUES (date('now','localtime'), ?, ?, 1, 2, 3)`

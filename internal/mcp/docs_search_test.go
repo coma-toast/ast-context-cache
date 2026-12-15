@@ -3,8 +3,8 @@ package mcp
 import (
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/docs"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/docs"
 )
 
 // Field report #11: search_docs returned unrelated sections (RRF scores ~0.016–0.03) with

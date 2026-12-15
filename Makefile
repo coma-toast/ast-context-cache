@@ -14,7 +14,7 @@ CGO_FLAGS := GOWORK=off CGO_LDFLAGS="-L$(PROJ_DIR) -L$(ORT_LIB)" CGO_CFLAGS="-I$
 # Releases are tags (see .github/workflows/bump-version.yml), so the nearest vX.Y.Z tag is the
 # version; the VERSION file is the fallback for checkouts without tags.
 VERSION     := $(or $(patsubst v%,%,$(shell git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null)),$(shell tr -d '[:space:]' < VERSION 2>/dev/null),dev)
-LDFLAGS     := -X 'github.com/coma-toast/ast-context-cache/internal/version.Version=$(VERSION)'
+LDFLAGS     := -X 'github.com/coma-toast/dragonfly/internal/version.Version=$(VERSION)'
 BINARY        := dragonfly
 LEGACY_BINARY := ast-mcp
 TOKENIZER_LIB := libtokenizers.a

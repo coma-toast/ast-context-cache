@@ -3,8 +3,8 @@ package handoff
 import (
 	"errors"
 
-	"github.com/coma-toast/ast-context-cache/internal/contextnotes"
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/contextnotes"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // Stable error codes for handoff, open_handoff, and scratchpad responses (TS-5).

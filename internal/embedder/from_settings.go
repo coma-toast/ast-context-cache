@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // DefaultDockerURL is the DMR host when EMBED_DOCKER_URL is unset.

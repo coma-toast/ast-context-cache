@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
 )
 
 func TestStarterPackShape(t *testing.T) {

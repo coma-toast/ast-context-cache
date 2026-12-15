@@ -7,8 +7,8 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/indexer"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/indexer"
 )
 
 // indexProject writes files under a fresh project in an isolated HOME and runs

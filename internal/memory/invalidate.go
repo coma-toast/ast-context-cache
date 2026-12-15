@@ -3,8 +3,8 @@ package memory
 import (
 	"database/sql"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/search"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/search"
 )
 
 // invalidate marks the row with ref as invalid: sets valid_until to now,

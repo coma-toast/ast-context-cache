@@ -1,6 +1,6 @@
 package memory
 
-import "github.com/coma-toast/ast-context-cache/internal/db"
+import "github.com/coma-toast/dragonfly/internal/db"
 
 const (
 	countActiveFactsQuery      = `SELECT COUNT(*) FROM structured_memory WHERE kind = 'fact' AND (valid_until IS NULL OR valid_until = '')`

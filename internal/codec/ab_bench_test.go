@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/render"
-	"github.com/coma-toast/ast-context-cache/internal/tokens"
+	"github.com/coma-toast/dragonfly/internal/render"
+	"github.com/coma-toast/dragonfly/internal/tokens"
 )
 
 type sessionTurn struct {

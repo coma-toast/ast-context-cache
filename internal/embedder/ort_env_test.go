@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/coma-toast/ast-context-cache/internal/ortinstall"
+	"github.com/coma-toast/dragonfly/internal/ortinstall"
 )
 
 func TestEnsureONNXRuntimeIdempotent(t *testing.T) {

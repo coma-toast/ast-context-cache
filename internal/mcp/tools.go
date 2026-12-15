@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/coma-toast/ast-context-cache/internal/flags"
+	"github.com/coma-toast/dragonfly/internal/flags"
 )
 
 type ToolConfig struct {

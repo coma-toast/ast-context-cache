@@ -3,7 +3,7 @@ package installer
 import (
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // tomlTableUnit owns the [mcp_servers.ast-context-cache] table in a TOML config (Codex).

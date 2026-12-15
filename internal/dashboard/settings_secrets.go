@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/netlisten"
+	"github.com/coma-toast/dragonfly/internal/netlisten"
 )
 
 // secretSetSuffix names the marker that replaces a secret in a settings response:

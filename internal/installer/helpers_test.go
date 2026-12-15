@@ -13,11 +13,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
-	"github.com/coma-toast/ast-context-cache/internal/errs"
-	"github.com/coma-toast/ast-context-cache/internal/version"
-	"github.com/coma-toast/ast-context-cache/rules"
-	"github.com/coma-toast/ast-context-cache/skills"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/version"
+	"github.com/coma-toast/dragonfly/rules"
+	"github.com/coma-toast/dragonfly/skills"
 )
 
 const (

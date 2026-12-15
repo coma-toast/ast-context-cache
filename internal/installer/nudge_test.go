@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/hooks"
+	"github.com/coma-toast/dragonfly/internal/hooks"
 )
 
 func hooksReq(targets ...Target) PlanRequest {

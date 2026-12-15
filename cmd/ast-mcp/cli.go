@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/logging"
-	"github.com/coma-toast/ast-context-cache/internal/version"
+	"github.com/coma-toast/dragonfly/internal/logging"
+	"github.com/coma-toast/dragonfly/internal/version"
 )
 
 // CLI exit codes. mcp-local and scripts branch on these.

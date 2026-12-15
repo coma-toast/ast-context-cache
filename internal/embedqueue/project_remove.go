@@ -3,9 +3,9 @@ package embedqueue
 import (
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/watcher"
 )
 
 const deleteProjectEmbedPendingQuery = `DELETE FROM embed_pending WHERE project_path = ?`

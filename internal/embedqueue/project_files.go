@@ -3,7 +3,7 @@ package embedqueue
 import (
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
+	"github.com/coma-toast/dragonfly/internal/watcher"
 )
 
 // RemoveProjectFilesUnder drops queued/pending embed work for files under child owned by parent project_path.

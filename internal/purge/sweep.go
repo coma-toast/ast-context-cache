@@ -6,11 +6,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/projectlinks"
-	"github.com/coma-toast/ast-context-cache/internal/projectmeta"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
-	"github.com/coma-toast/ast-context-cache/internal/watcher"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/projectlinks"
+	"github.com/coma-toast/dragonfly/internal/projectmeta"
+	"github.com/coma-toast/dragonfly/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/watcher"
 )
 
 const (

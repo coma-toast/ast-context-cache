@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/dashboard/components"
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/dashboard/components"
+	"github.com/coma-toast/dragonfly/internal/embedder"
 )
 
 func handleEmbedModels(w http.ResponseWriter, r *http.Request) {

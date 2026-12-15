@@ -1,8 +1,8 @@
 package contextnotes
 
 import (
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
-	"github.com/coma-toast/ast-context-cache/internal/search"
+	"github.com/coma-toast/dragonfly/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/search"
 )
 
 func noteVectorKey(ref string) string {

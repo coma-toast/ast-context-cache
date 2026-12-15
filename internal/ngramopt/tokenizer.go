@@ -7,8 +7,8 @@ import (
 
 	"github.com/daulet/tokenizers"
 
-	"github.com/coma-toast/ast-context-cache/internal/engineclient"
-	"github.com/coma-toast/ast-context-cache/internal/tokens"
+	"github.com/coma-toast/dragonfly/internal/engineclient"
+	"github.com/coma-toast/dragonfly/internal/tokens"
 )
 
 const (

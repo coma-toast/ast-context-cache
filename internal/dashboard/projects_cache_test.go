@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/dashboard/components"
+	"github.com/coma-toast/dragonfly/internal/dashboard/components"
 )
 
 // Regression test for the "delete/pin/rename briefly wipes the whole Projects

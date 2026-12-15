@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/engineclient"
+	"github.com/coma-toast/dragonfly/internal/engineclient"
 )
 
 // PrewarmResult summarizes either an HTTP prewarm push or a local v1 snapshot merge.

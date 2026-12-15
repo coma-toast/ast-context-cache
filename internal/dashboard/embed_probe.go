@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/embedder"
 )
 
 func handleEmbedderTest(w http.ResponseWriter, r *http.Request) {

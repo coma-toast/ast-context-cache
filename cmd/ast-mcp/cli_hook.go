@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/coma-toast/ast-context-cache/internal/hooks"
-	"github.com/coma-toast/ast-context-cache/internal/logging"
+	"github.com/coma-toast/dragonfly/internal/hooks"
+	"github.com/coma-toast/dragonfly/internal/logging"
 )
 
 // runHook handles "ast-mcp hook <event>" for Claude Code. It always exits 0 and writes nothing

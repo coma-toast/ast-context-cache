@@ -4,8 +4,8 @@ import (
 	"os"
 	"sync/atomic"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/ortinstall"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/ortinstall"
 )
 
 // ortLoadResult is what ensureONNXRuntime saw when it loaded the library.

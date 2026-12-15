@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
 )
 
 // SetActive (a dashboard-triggered Reload) can run concurrently with per-request

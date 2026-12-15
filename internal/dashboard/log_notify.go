@@ -4,8 +4,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/realtime"
 )
 
 const logNotifyInterval = 2 * time.Second

@@ -1,9 +1,9 @@
 package context
 
 import (
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/search"
-	"github.com/coma-toast/ast-context-cache/internal/trail"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/search"
+	"github.com/coma-toast/dragonfly/internal/trail"
 )
 
 // SearchTrailEntry describes one ranked search for the search trail. HitCount is every ranked

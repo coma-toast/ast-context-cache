@@ -5,9 +5,9 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/ignorefiles"
-	"github.com/coma-toast/ast-context-cache/internal/ignorepatterns"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/ignorefiles"
+	"github.com/coma-toast/dragonfly/internal/ignorepatterns"
 )
 
 // PathFilter decides which paths under a project the indexer and watcher skip,

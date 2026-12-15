@@ -5,15 +5,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/coma-toast/ast-context-cache/internal/dashboard/components"
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/embedder"
-	"github.com/coma-toast/ast-context-cache/internal/embedqueue"
-	"github.com/coma-toast/ast-context-cache/internal/handoff"
-	"github.com/coma-toast/ast-context-cache/internal/hostdisk"
-	"github.com/coma-toast/ast-context-cache/internal/ignorepatterns"
-	"github.com/coma-toast/ast-context-cache/internal/projectmeta"
-	"github.com/coma-toast/ast-context-cache/internal/transcripts"
+	"github.com/coma-toast/dragonfly/internal/dashboard/components"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/embedder"
+	"github.com/coma-toast/dragonfly/internal/embedqueue"
+	"github.com/coma-toast/dragonfly/internal/handoff"
+	"github.com/coma-toast/dragonfly/internal/hostdisk"
+	"github.com/coma-toast/dragonfly/internal/ignorepatterns"
+	"github.com/coma-toast/dragonfly/internal/projectmeta"
+	"github.com/coma-toast/dragonfly/internal/transcripts"
 )
 
 // handoffEnvLocked lists the handoff limit keys overridden by a non-empty environment variable.

@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/ignorepatterns"
+	"github.com/coma-toast/dragonfly/internal/ignorepatterns"
 )
 
 func TestMatchWatcherIgnore(t *testing.T) {

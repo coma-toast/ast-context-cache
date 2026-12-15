@@ -7,7 +7,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/coma-toast/ast-context-cache/internal/errs"
+	"github.com/coma-toast/dragonfly/internal/errs"
 )
 
 // badKey is the key slog assigns to an argument that is not part of a key-value pair.

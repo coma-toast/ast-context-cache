@@ -1,7 +1,7 @@
 package installer
 
 import (
-	"github.com/coma-toast/ast-context-cache/rules"
+	"github.com/coma-toast/dragonfly/rules"
 )
 
 const claudeJSONWarning = "Claude Code rewrites ~/.claude.json while running; apply with Claude Code closed"

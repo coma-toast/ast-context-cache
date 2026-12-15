@@ -1,6 +1,6 @@
 package embedqueue
 
-import "github.com/coma-toast/ast-context-cache/internal/realtime"
+import "github.com/coma-toast/dragonfly/internal/realtime"
 
 // ForgetFile drops one file from the pending retry set (memory and the batched
 // embed_pending writer) after its index rows were purged, so recovery and

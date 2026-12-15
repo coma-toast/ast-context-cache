@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/ngramopt"
+	"github.com/coma-toast/dragonfly/internal/ngramopt"
 )
 
 func TestCLIOptimizeConvertDryRunAndWrite(t *testing.T) {

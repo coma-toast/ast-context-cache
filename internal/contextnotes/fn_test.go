@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 // The paper's point is that the agent writes a function once and invokes it repeatedly

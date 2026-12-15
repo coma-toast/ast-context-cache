@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db"
 )
 
 func TestMain(m *testing.M) {

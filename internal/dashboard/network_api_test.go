@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/coma-toast/ast-context-cache/internal/db"
-	"github.com/coma-toast/ast-context-cache/internal/db/dbtest"
-	"github.com/coma-toast/ast-context-cache/internal/httpguard"
-	"github.com/coma-toast/ast-context-cache/internal/netlisten"
+	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/db/dbtest"
+	"github.com/coma-toast/dragonfly/internal/httpguard"
+	"github.com/coma-toast/dragonfly/internal/netlisten"
 )
 
 // No t.Parallel: the db pools, the netlisten registry and httpguard's token and trusted

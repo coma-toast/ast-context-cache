@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coma-toast/ast-context-cache/internal/realtime"
+	"github.com/coma-toast/dragonfly/internal/realtime"
 )
 
 // WALPhase is the current WAL maintenance step for dashboard display.

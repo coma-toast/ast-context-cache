@@ -1,6 +1,6 @@
 package contextnotes
 
-import "github.com/coma-toast/ast-context-cache/internal/db"
+import "github.com/coma-toast/dragonfly/internal/db"
 
 // Revisions exist because context-as-a-file editing makes stored context mutable:
 // every edit writes the body it replaced into context_note_revisions before
