@@ -11,6 +11,13 @@ let h: Harness
 
 beforeEach(() => {
   h = mountHarness()
+  vi.spyOn(api, 'engineAutofill').mockResolvedValue({
+    detected: false,
+    running: false,
+    has_api_key: false,
+    filled_url: false,
+    filled_api_key: false,
+  })
 })
 
 afterEach(() => {
@@ -169,5 +176,102 @@ describe('DragonflyEngineSettingsSection', () => {
     await clickAndSettle(buttonByText(h.container, 'Test connection'))
     expect(statsSpy).toHaveBeenCalledTimes(2)
     expect(h.container.textContent).toContain('Connected · dynamic')
+  })
+
+  it('auto-fills unset URL/API key when toggling ON and refreshes settings', async () => {
+    vi.spyOn(api, 'flags').mockResolvedValue({ flags: [makeFlag({ enabled: false })] })
+    vi.spyOn(api, 'setFlag').mockResolvedValue({
+      status: 'ok',
+      flags: [makeFlag({ enabled: true, source: 'setting' })],
+    })
+    vi.spyOn(api, 'engineStats')
+      .mockResolvedValueOnce({ enabled: false, connected: false })
+      .mockResolvedValueOnce({ enabled: true, connected: true, mode: 'dynamic' })
+    const autofillSpy = vi.spyOn(api, 'engineAutofill').mockResolvedValue({
+      detected: true,
+      running: true,
+      engine_url: 'http://127.0.0.1:8000',
+      has_api_key: true,
+      filled_url: true,
+      filled_api_key: true,
+      source: 'omlx_config',
+    })
+
+    await act(async () => {
+      renderSection({})
+    })
+
+    await act(async () => {
+      toggleSwitch().click()
+    })
+
+    expect(autofillSpy).toHaveBeenCalledWith({ force: false })
+    expect(h.refresh).toHaveBeenCalledTimes(1)
+    expect(h.container.textContent).toContain('Dragonfly Engine enabled — auto-filled local URL & API key')
+  })
+
+  it('triggers force autofill on Auto-fill local click, refreshes settings and stats, and shows toast', async () => {
+    vi.spyOn(api, 'flags').mockResolvedValue({ flags: [makeFlag({ enabled: true, source: 'setting' })] })
+    const statsSpy = vi
+      .spyOn(api, 'engineStats')
+      .mockResolvedValueOnce({ enabled: true, connected: false })
+      .mockResolvedValueOnce({ enabled: true, connected: true, mode: 'dynamic' })
+      .mockResolvedValueOnce({ enabled: true, connected: false })
+    const autofillSpy = vi
+      .spyOn(api, 'engineAutofill')
+      .mockResolvedValueOnce({
+        detected: true,
+        running: true,
+        engine_url: 'http://127.0.0.1:8000',
+        has_api_key: false,
+        filled_url: true,
+        filled_api_key: false,
+      })
+      .mockResolvedValueOnce({
+        detected: false,
+        running: false,
+        has_api_key: false,
+        filled_url: false,
+        filled_api_key: false,
+      })
+
+    await act(async () => {
+      renderSection({})
+    })
+
+    await clickAndSettle(buttonByText(h.container, 'Auto-fill local'))
+    expect(autofillSpy).toHaveBeenNthCalledWith(1, { force: true })
+    expect(h.refresh).toHaveBeenCalledTimes(1)
+    expect(statsSpy).toHaveBeenCalledTimes(2)
+    expect(h.container.textContent).toContain('Auto-filled local URL')
+
+    await clickAndSettle(buttonByText(h.container, 'Auto-fill local'))
+    expect(autofillSpy).toHaveBeenNthCalledWith(2, { force: true })
+    expect(h.refresh).toHaveBeenCalledTimes(2)
+    expect(statsSpy).toHaveBeenCalledTimes(3)
+    expect(h.container.textContent).toContain('Local Dragonfly Engine is not running')
+  })
+
+  it('still enables the flag when engineAutofill rejects or returns running: false', async () => {
+    vi.spyOn(api, 'flags').mockResolvedValue({ flags: [makeFlag({ enabled: false })] })
+    const setFlagSpy = vi.spyOn(api, 'setFlag').mockResolvedValue({
+      status: 'ok',
+      flags: [makeFlag({ enabled: true, source: 'setting' })],
+    })
+    vi.spyOn(api, 'engineStats').mockResolvedValue({ enabled: true, connected: false })
+    const autofillSpy = vi.spyOn(api, 'engineAutofill').mockRejectedValueOnce(new Error('network error'))
+
+    await act(async () => {
+      renderSection({})
+    })
+
+    await act(async () => {
+      toggleSwitch().click()
+    })
+
+    expect(setFlagSpy).toHaveBeenCalledWith('feature_dragonfly_engine', true)
+    expect(autofillSpy).toHaveBeenCalledWith({ force: false })
+    expect(h.refresh).not.toHaveBeenCalled()
+    expect(h.container.textContent).toContain('Dragonfly Engine enabled')
   })
 })

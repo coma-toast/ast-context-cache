@@ -1715,6 +1715,17 @@ export interface EnginePrewarmResponse {
   error?: string
 }
 
+export interface EngineAutofillResponse {
+  detected: boolean
+  running: boolean
+  engine_url?: string
+  has_api_key: boolean
+  filled_url: boolean
+  filled_api_key: boolean
+  source?: string
+  error?: string
+}
+
 export type OptClusterKind =
   | 'synonym_local'
   | 'naming_drift'

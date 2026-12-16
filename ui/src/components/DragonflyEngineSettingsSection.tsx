@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import {
   Alert,
   Box,
@@ -17,7 +17,7 @@ import {
 import { api } from '../api/client'
 import type { EngineStatsResponse, FlagState, SettingsData } from '../api/types'
 import { useToast } from '../context/ToastContext'
-import { useSettingsDraft } from '../hooks/useSettingsDraft'
+import { SettingsSaveContext, useSettingsDraft } from '../hooks/useSettingsDraft'
 import {
   DRAGONFLY_ENGINE_API_KEY,
   DRAGONFLY_ENGINE_SECRET_KEYS,
@@ -42,12 +42,20 @@ function statusChipProps(stats: EngineStatsResponse | null): {
   return { label: 'Standalone', color: 'default' }
 }
 
+function autofillTargetLabel(filledUrl: boolean, filledApiKey: boolean): string {
+  if (filledUrl && filledApiKey) return 'URL & API key'
+  if (filledUrl) return 'URL'
+  if (filledApiKey) return 'API key'
+  return ''
+}
+
 /**
  * Dragonfly Engine settings card (General tab): feature flag toggle, engine URL,
  * optional admin API key, and live connection status check.
  */
 export function DragonflyEngineSettingsSection({ data }: { data: SettingsData }) {
   const { showToast } = useToast()
+  const saveCtx = useContext(SettingsSaveContext)
   const saved = dragonflyEngineSaved(data)
   const draft = useSettingsDraft('engine', 'Dragonfly Engine', saved, {
     secrets: DRAGONFLY_ENGINE_SECRET_KEYS,
@@ -68,6 +76,7 @@ export function DragonflyEngineSettingsSection({ data }: { data: SettingsData })
   const [stats, setStats] = useState<EngineStatsResponse | null>(null)
   const [statsError, setStatsError] = useState('')
   const [testing, setTesting] = useState(false)
+  const [autofilling, setAutofilling] = useState(false)
   const statsReqRef = useRef(0)
 
   const loadFlags = useCallback(async () => {
@@ -124,7 +133,26 @@ export function DragonflyEngineSettingsSection({ data }: { data: SettingsData })
     try {
       const res = await api.setFlag(ENGINE_FLAG_KEY, nextEnabled)
       setFlags(res.flags ?? previous)
-      showToast(nextEnabled ? 'Dragonfly Engine enabled' : 'Dragonfly Engine disabled', 'success')
+      let filledLabel = ''
+      if (nextEnabled && (!saved[DRAGONFLY_ENGINE_URL_KEY] || !saved[DRAGONFLY_ENGINE_API_KEY])) {
+        try {
+          const af = await api.engineAutofill({ force: false })
+          if (af.filled_url || af.filled_api_key) {
+            await saveCtx.refresh()
+            filledLabel = autofillTargetLabel(af.filled_url, af.filled_api_key)
+          }
+        } catch {
+          // Non-fatal: enabling the flag still succeeds if local detection fails.
+        }
+      }
+      showToast(
+        nextEnabled
+          ? filledLabel
+            ? `Dragonfly Engine enabled — auto-filled local ${filledLabel}`
+            : 'Dragonfly Engine enabled'
+          : 'Dragonfly Engine disabled',
+        'success',
+      )
       await refreshStats()
     } catch (e) {
       setFlags(previous)
@@ -132,6 +160,28 @@ export function DragonflyEngineSettingsSection({ data }: { data: SettingsData })
     } finally {
       flagPendingRef.current = false
       setFlagPending(false)
+    }
+  }
+
+  const handleAutofill = async () => {
+    if (autofilling) return
+    setAutofilling(true)
+    try {
+      const res = await api.engineAutofill({ force: true })
+      await saveCtx.refresh()
+      await refreshStats()
+      const filledLabel = autofillTargetLabel(res.filled_url, res.filled_api_key)
+      if (filledLabel) {
+        showToast(`Auto-filled local ${filledLabel}`, 'success')
+      } else if (res.running) {
+        showToast('Local Dragonfly Engine detected; settings already set', 'info')
+      } else {
+        showToast(res.error || 'Local Dragonfly Engine is not running', 'info')
+      }
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e), 'error')
+    } finally {
+      setAutofilling(false)
     }
   }
 
@@ -158,14 +208,24 @@ export function DragonflyEngineSettingsSection({ data }: { data: SettingsData })
               <Chip size="small" color="warning" variant="outlined" label="env" />
             )}
           </Stack>
-          <Button
-            size="small"
-            variant="outlined"
-            disabled={testing}
-            onClick={() => void refreshStats(true)}
-          >
-            {testing ? 'Testing…' : 'Test connection'}
-          </Button>
+          <Stack direction="row" spacing={1}>
+            <Button
+              size="small"
+              variant="outlined"
+              disabled={testing || autofilling || flagPending}
+              onClick={() => void handleAutofill()}
+            >
+              {autofilling ? 'Auto-filling…' : 'Auto-fill local'}
+            </Button>
+            <Button
+              size="small"
+              variant="outlined"
+              disabled={testing || autofilling || flagPending}
+              onClick={() => void refreshStats(true)}
+            >
+              {testing ? 'Testing…' : 'Test connection'}
+            </Button>
+          </Stack>
         </Stack>
 
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>

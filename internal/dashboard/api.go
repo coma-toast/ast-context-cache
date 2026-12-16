@@ -132,6 +132,7 @@ func NewHandler(listen string) http.Handler {
 	mux.HandleFunc("/api/context-stats", handleContextStats)
 	mux.HandleFunc("/api/kv-repair-stats", handleKvRepairStats)
 	mux.HandleFunc("/api/engine/stats", handleEngineStats)
+	mux.HandleFunc("/api/engine/autofill", handleEngineAutofill)
 	mux.HandleFunc("/api/engine/reset", handleEngineReset)
 	mux.HandleFunc("/api/engine/prewarm", handleEnginePrewarm)
 	mux.HandleFunc("/api/engine/draft-context", handleEngineDraftContext)

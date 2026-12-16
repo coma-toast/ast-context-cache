@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"github.com/coma-toast/dragonfly/internal/flags"
 	"github.com/coma-toast/dragonfly/internal/ignorefiles"
 	"github.com/coma-toast/dragonfly/internal/indexer"
+	"github.com/coma-toast/dragonfly/internal/realtime"
 	"github.com/coma-toast/dragonfly/internal/trail"
 )
 
@@ -74,6 +76,43 @@ type engineDraftContextResponse struct {
 	ProjectPath   string   `json:"project_path,omitempty"`
 	NgramRepoID   string   `json:"ngram_repo_id"`
 	ASTDraftTexts []string `json:"ast_draft_texts"`
+}
+
+type engineAutofillRequest struct {
+	Force bool `json:"force"`
+}
+
+type engineAutofillResponse struct {
+	Detected     bool   `json:"detected"`
+	Running      bool   `json:"running"`
+	EngineURL    string `json:"engine_url,omitempty"`
+	HasAPIKey    bool   `json:"has_api_key"`
+	FilledURL    bool   `json:"filled_url"`
+	FilledAPIKey bool   `json:"filled_api_key"`
+	Source       string `json:"source,omitempty"`
+	Error        string `json:"error,omitempty"`
+}
+
+type omlxSettingsFile struct {
+	Server struct {
+		Port int `json:"port"`
+	} `json:"server"`
+	TLS struct {
+		Enabled bool `json:"enabled"`
+		Port    int  `json:"port"`
+	} `json:"tls"`
+	Auth struct {
+		APIKey string `json:"api_key"`
+	} `json:"auth"`
+}
+
+type localEngineDetection struct {
+	Detected  bool
+	Running   bool
+	EngineURL string
+	APIKey    string
+	Source    string
+	Error     string
 }
 
 var slugUnsafeRe = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
@@ -316,6 +355,189 @@ func handleEngineDraftContext(w http.ResponseWriter, r *http.Request) {
 		NgramRepoID:   safeRepoSlug(projectPath),
 		ASTDraftTexts: texts,
 	})
+}
+
+const localEngineProbeTimeout = 1500 * time.Millisecond
+
+var defaultLocalEngineFallbackURL = "http://127.0.0.1:8000"
+
+func currentLocalEngineFallbackURL() string {
+	prewarmMu.Lock()
+	u := defaultLocalEngineFallbackURL
+	prewarmMu.Unlock()
+	return u
+}
+
+func setLocalEngineFallbackURLForTest(u string) func() {
+	prewarmMu.Lock()
+	old := defaultLocalEngineFallbackURL
+	defaultLocalEngineFallbackURL = u
+	prewarmMu.Unlock()
+	return func() {
+		prewarmMu.Lock()
+		defaultLocalEngineFallbackURL = old
+		prewarmMu.Unlock()
+	}
+}
+
+func resolveOMLXSettingsPath(override string) string {
+	if p := strings.TrimSpace(override); p != "" {
+		return p
+	}
+	if env := strings.TrimSpace(os.Getenv("OMLX_SETTINGS_PATH")); env != "" {
+		return env
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		return ""
+	}
+	return filepath.Join(home, ".omlx", "settings.json")
+}
+
+func probeLocalEngineURL(ctx context.Context, baseURL, apiKey string) (bool, error) {
+	probeCtx, cancel := context.WithTimeout(ctx, localEngineProbeTimeout)
+	defer cancel()
+
+	endpoint := strings.TrimRight(baseURL, "/") + "/v1/models"
+	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return false, err
+	}
+	if apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+	}
+	client := &http.Client{Timeout: localEngineProbeTimeout}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+
+	switch resp.StatusCode {
+	case http.StatusOK, http.StatusUnauthorized, http.StatusForbidden:
+		return true, nil
+	default:
+		return false, fmt.Errorf("unexpected status %d", resp.StatusCode)
+	}
+}
+
+// detectLocalEngine checks for a local oMLX / Dragonfly Engine instance via OMLX_SETTINGS_PATH,
+// ~/.omlx/settings.json, or the fallback localhost:8000 endpoint.
+func detectLocalEngine(ctx context.Context) localEngineDetection {
+	return detectLocalEngineWith(ctx, "", currentLocalEngineFallbackURL())
+}
+
+func detectLocalEngineWith(ctx context.Context, settingsPath, fallbackURL string) localEngineDetection {
+	resolvedPath := resolveOMLXSettingsPath(settingsPath)
+	if resolvedPath != "" {
+		raw, err := os.ReadFile(resolvedPath)
+		if err == nil {
+			var cfg omlxSettingsFile
+			if jerr := json.Unmarshal(raw, &cfg); jerr != nil {
+				return localEngineDetection{
+					Detected: true,
+					Source:   "omlx_settings",
+					Error:    "invalid omlx settings json: " + jerr.Error(),
+				}
+			}
+			port := cfg.Server.Port
+			if port <= 0 {
+				port = 8000
+			}
+			candidateURL := fmt.Sprintf("http://127.0.0.1:%d", port)
+			apiKey := strings.TrimSpace(cfg.Auth.APIKey)
+			running, perr := probeLocalEngineURL(ctx, candidateURL, apiKey)
+			det := localEngineDetection{
+				Detected:  true,
+				Running:   running,
+				EngineURL: candidateURL,
+				APIKey:    apiKey,
+				Source:    "omlx_settings",
+			}
+			if !running && perr != nil {
+				msg := perr.Error()
+				if apiKey != "" {
+					msg = strings.ReplaceAll(msg, apiKey, "[redacted]")
+				}
+				det.Error = msg
+			}
+			return det
+		}
+		if !os.IsNotExist(err) {
+			return localEngineDetection{
+				Detected: true,
+				Source:   "omlx_settings",
+				Error:    err.Error(),
+			}
+		}
+	}
+
+	fallback := strings.TrimRight(strings.TrimSpace(fallbackURL), "/")
+	if fallback == "" {
+		fallback = currentLocalEngineFallbackURL()
+	}
+	if fallback == "" {
+		return localEngineDetection{}
+	}
+	running, _ := probeLocalEngineURL(ctx, fallback, "")
+	if !running {
+		return localEngineDetection{}
+	}
+	return localEngineDetection{
+		Detected:  true,
+		Running:   true,
+		EngineURL: fallback,
+		Source:    "fallback",
+	}
+}
+
+func handleEngineAutofill(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+
+	var reqBody engineAutofillRequest
+	if r.Method == http.MethodPost && r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&reqBody)
+	}
+
+	det := detectLocalEngine(r.Context())
+	resp := engineAutofillResponse{
+		Detected:  det.Detected,
+		Running:   det.Running,
+		EngineURL: det.EngineURL,
+		HasAPIKey: det.APIKey != "",
+		Source:    det.Source,
+		Error:     det.Error,
+	}
+
+	if r.Method == http.MethodPost && det.Running {
+		existingURL := strings.TrimSpace(db.GetSetting("dragonfly_engine_url", ""))
+		if det.EngineURL != "" && (existingURL == "" || reqBody.Force) {
+			if err := db.SetSetting("dragonfly_engine_url", det.EngineURL); err != nil {
+				resp.Error = err.Error()
+			} else {
+				resp.FilledURL = true
+			}
+		}
+		existingKey := strings.TrimSpace(db.GetSetting("dragonfly_engine_api_key", ""))
+		if det.APIKey != "" && (existingKey == "" || reqBody.Force) {
+			if err := db.SetSetting("dragonfly_engine_api_key", det.APIKey); err != nil {
+				if resp.Error == "" {
+					resp.Error = err.Error()
+				}
+			} else {
+				resp.FilledAPIKey = true
+			}
+		}
+		if resp.FilledURL || resp.FilledAPIKey {
+			realtime.Notify(realtime.SettingsChanged)
+		}
+	}
+
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 var (
