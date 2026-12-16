@@ -134,6 +134,30 @@ func TestRestartChildEnvReplacesMarker(t *testing.T) {
 	assert.Equal(t, []string{"A=1", "B=2", envRestartedFrom + "=99"}, env)
 }
 
+func TestRestartChildEnvStripsSessionTreeVars(t *testing.T) {
+	in := []string{
+		"PATH=/usr/bin:/bin",
+		"ORCA_PROVIDER_TREE=root/child",
+		"DRAGONFLY_PORT=7821",
+		"ORCA_AGENT_SESSION_ID=sess-123",
+		"AST_MCP_TIER=complete",
+		"ANTIGRAVITY_SESSION_ID=ag-456",
+		"ANTIGRAVITY_TASK=task-789",
+		"MY_ORCA_VAR=keep",
+		"PAYLOAD=ANTIGRAVITY_VALUE",
+		envRestartedFrom + "=42",
+	}
+	want := []string{
+		"PATH=/usr/bin:/bin",
+		"DRAGONFLY_PORT=7821",
+		"AST_MCP_TIER=complete",
+		"MY_ORCA_VAR=keep",
+		"PAYLOAD=ANTIGRAVITY_VALUE",
+		envRestartedFrom + "=101",
+	}
+	assert.Equal(t, want, restartChildEnv(in, 101))
+}
+
 func healthServer(t *testing.T, pid *atomic.Int64) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
