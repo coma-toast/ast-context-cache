@@ -255,11 +255,28 @@ func performRestart(strategy restartStrategy, exe string, ops restartOps) {
 	}
 }
 
-// restartChildEnv is env with envRestartedFrom set to pid.
+var restartStripEnvPrefixes = []string{"ORCA_", "ANTIGRAVITY_"}
+
+func shouldStripRestartEnv(kv string) bool {
+	key, _, _ := strings.Cut(kv, "=")
+	if key == envRestartedFrom {
+		return true
+	}
+	for _, prefix := range restartStripEnvPrefixes {
+		if strings.HasPrefix(key, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// restartChildEnv returns env with envRestartedFrom set to pid and session-tree
+// variables (ORCA_*, ANTIGRAVITY_*) stripped so a restarted server does not
+// inherit an ephemeral agent session context.
 func restartChildEnv(env []string, pid int) []string {
 	out := make([]string, 0, len(env)+1)
 	for _, kv := range env {
-		if !strings.HasPrefix(kv, envRestartedFrom+"=") {
+		if !shouldStripRestartEnv(kv) {
 			out = append(out, kv)
 		}
 	}
