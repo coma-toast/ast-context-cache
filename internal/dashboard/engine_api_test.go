@@ -1,11 +1,15 @@
 package dashboard
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -201,4 +205,231 @@ func TestEngineStatsAndDraftContextStandaloneAndConnected(t *testing.T) {
 	assert.Equal(t, "ok", resetResp.Status)
 	assert.True(t, resetResp.Connected)
 	assert.Equal(t, 1, resetResp.TablesReset)
+}
+
+func serverPortFromURL(t *testing.T, rawURL string) int {
+	t.Helper()
+	u, err := url.Parse(rawURL)
+	require.NoError(t, err)
+	port, err := strconv.Atoi(u.Port())
+	require.NoError(t, err)
+	return port
+}
+
+func writeTempOMLXSettings(t *testing.T, port int, apiKey string, tlsEnabled bool) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "settings.json")
+	payload := map[string]any{
+		"server": map[string]any{"port": port},
+		"tls":    map[string]any{"enabled": tlsEnabled, "port": 8443},
+		"auth":   map[string]any{"api_key": apiKey},
+	}
+	b, err := json.Marshal(payload)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, b, 0o600))
+	return path
+}
+
+func TestEngineAutofillEndpoint(t *testing.T) {
+	h := setupFlagsAPI(t)
+
+	const secretKey = "omlx-super-secret-token-xyz"
+	var mu sync.Mutex
+	statusCode := http.StatusOK
+	var seenAuthHeader string
+
+	mockEngine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		mu.Lock()
+		code := statusCode
+		seenAuthHeader = r.Header.Get("Authorization")
+		mu.Unlock()
+		w.WriteHeader(code)
+	}))
+	defer mockEngine.Close()
+
+	port := serverPortFromURL(t, mockEngine.URL)
+	settingsPath := writeTempOMLXSettings(t, port, secretKey, false)
+	t.Setenv("OMLX_SETTINGS_PATH", settingsPath)
+	expectedURL := fmt.Sprintf("http://127.0.0.1:%d", port)
+
+	// 1. Unsupported HTTP method returns 405.
+	reqMethod := httptest.NewRequest(http.MethodDelete, "/api/engine/autofill", nil)
+	reqMethod.Host = "127.0.0.1:7830"
+	recMethod := httptest.NewRecorder()
+	h.ServeHTTP(recMethod, reqMethod)
+	assert.Equal(t, http.StatusMethodNotAllowed, recMethod.Code)
+
+	// 2. GET is read-only: detects running engine and key without writing DB.
+	reqGet := httptest.NewRequest(http.MethodGet, "/api/engine/autofill", nil)
+	reqGet.Host = "127.0.0.1:7830"
+	recGet := httptest.NewRecorder()
+	h.ServeHTTP(recGet, reqGet)
+	require.Equal(t, http.StatusOK, recGet.Code)
+	assert.NotContains(t, recGet.Body.String(), secretKey)
+
+	var getResp engineAutofillResponse
+	require.NoError(t, json.Unmarshal(recGet.Body.Bytes(), &getResp))
+	assert.True(t, getResp.Detected)
+	assert.True(t, getResp.Running)
+	assert.Equal(t, expectedURL, getResp.EngineURL)
+	assert.True(t, getResp.HasAPIKey)
+	assert.False(t, getResp.FilledURL)
+	assert.False(t, getResp.FilledAPIKey)
+	assert.Equal(t, "omlx_settings", getResp.Source)
+	assert.Empty(t, db.GetSetting("dragonfly_engine_url", ""))
+	assert.Empty(t, db.GetSetting("dragonfly_engine_api_key", ""))
+
+	mu.Lock()
+	assert.Equal(t, "Bearer "+secretKey, seenAuthHeader)
+	mu.Unlock()
+
+	// 3. POST when running (200) fills empty url + api_key without leaking api_key.
+	reqPost := httptest.NewRequest(http.MethodPost, "/api/engine/autofill", strings.NewReader(`{}`))
+	reqPost.Host = "127.0.0.1:7830"
+	recPost := httptest.NewRecorder()
+	h.ServeHTTP(recPost, reqPost)
+	require.Equal(t, http.StatusOK, recPost.Code)
+	assert.NotContains(t, recPost.Body.String(), secretKey)
+
+	var postResp engineAutofillResponse
+	require.NoError(t, json.Unmarshal(recPost.Body.Bytes(), &postResp))
+	assert.True(t, postResp.Detected)
+	assert.True(t, postResp.Running)
+	assert.Equal(t, expectedURL, postResp.EngineURL)
+	assert.True(t, postResp.HasAPIKey)
+	assert.True(t, postResp.FilledURL)
+	assert.True(t, postResp.FilledAPIKey)
+	assert.Equal(t, expectedURL, db.GetSetting("dragonfly_engine_url", ""))
+	assert.Equal(t, secretKey, db.GetSetting("dragonfly_engine_api_key", ""))
+
+	// 4. POST with force=false preserves existing settings; 401 still counts as running.
+	require.NoError(t, db.SetSetting("dragonfly_engine_url", "http://127.0.0.1:9999"))
+	require.NoError(t, db.SetSetting("dragonfly_engine_api_key", "existing-user-key"))
+	mu.Lock()
+	statusCode = http.StatusUnauthorized
+	mu.Unlock()
+
+	reqNoForce := httptest.NewRequest(http.MethodPost, "/api/engine/autofill", strings.NewReader(`{"force":false}`))
+	reqNoForce.Host = "127.0.0.1:7830"
+	recNoForce := httptest.NewRecorder()
+	h.ServeHTTP(recNoForce, reqNoForce)
+	require.Equal(t, http.StatusOK, recNoForce.Code)
+	assert.NotContains(t, recNoForce.Body.String(), secretKey)
+
+	var noForceResp engineAutofillResponse
+	require.NoError(t, json.Unmarshal(recNoForce.Body.Bytes(), &noForceResp))
+	assert.True(t, noForceResp.Detected)
+	assert.True(t, noForceResp.Running)
+	assert.False(t, noForceResp.FilledURL)
+	assert.False(t, noForceResp.FilledAPIKey)
+	assert.Equal(t, "http://127.0.0.1:9999", db.GetSetting("dragonfly_engine_url", ""))
+	assert.Equal(t, "existing-user-key", db.GetSetting("dragonfly_engine_api_key", ""))
+
+	// 5. POST with force=true overwrites existing settings (also test 403 treated as running).
+	mu.Lock()
+	statusCode = http.StatusForbidden
+	mu.Unlock()
+
+	reqForce := httptest.NewRequest(http.MethodPost, "/api/engine/autofill", strings.NewReader(`{"force":true}`))
+	reqForce.Host = "127.0.0.1:7830"
+	recForce := httptest.NewRecorder()
+	h.ServeHTTP(recForce, reqForce)
+	require.Equal(t, http.StatusOK, recForce.Code)
+	assert.NotContains(t, recForce.Body.String(), secretKey)
+
+	var forceResp engineAutofillResponse
+	require.NoError(t, json.Unmarshal(recForce.Body.Bytes(), &forceResp))
+	assert.True(t, forceResp.Detected)
+	assert.True(t, forceResp.Running)
+	assert.True(t, forceResp.FilledURL)
+	assert.True(t, forceResp.FilledAPIKey)
+	assert.Equal(t, expectedURL, db.GetSetting("dragonfly_engine_url", ""))
+	assert.Equal(t, secretKey, db.GetSetting("dragonfly_engine_api_key", ""))
+
+	// 6. POST when not running does not write settings (even with force=true).
+	mockEngine.Close()
+	require.NoError(t, db.SetSetting("dragonfly_engine_url", ""))
+	require.NoError(t, db.SetSetting("dragonfly_engine_api_key", ""))
+
+	reqDown := httptest.NewRequest(http.MethodPost, "/api/engine/autofill", strings.NewReader(`{"force":true}`))
+	reqDown.Host = "127.0.0.1:7830"
+	recDown := httptest.NewRecorder()
+	h.ServeHTTP(recDown, reqDown)
+	require.Equal(t, http.StatusOK, recDown.Code)
+	assert.NotContains(t, recDown.Body.String(), secretKey)
+
+	var downResp engineAutofillResponse
+	require.NoError(t, json.Unmarshal(recDown.Body.Bytes(), &downResp))
+	assert.True(t, downResp.Detected)
+	assert.False(t, downResp.Running)
+	assert.True(t, downResp.HasAPIKey)
+	assert.False(t, downResp.FilledURL)
+	assert.False(t, downResp.FilledAPIKey)
+	assert.Empty(t, db.GetSetting("dragonfly_engine_url", ""))
+	assert.Empty(t, db.GetSetting("dragonfly_engine_api_key", ""))
+}
+
+func TestEngineAutofillFallbackWhenSettingsAbsent(t *testing.T) {
+	h := setupFlagsAPI(t)
+
+	missingPath := filepath.Join(t.TempDir(), "does-not-exist.json")
+	t.Setenv("OMLX_SETTINGS_PATH", missingPath)
+
+	fallbackSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer fallbackSrv.Close()
+
+	restoreFallback := setLocalEngineFallbackURLForTest(fallbackSrv.URL)
+	defer restoreFallback()
+
+	// Fallback running (401) saves URL on POST.
+	req := httptest.NewRequest(http.MethodPost, "/api/engine/autofill", nil)
+	req.Host = "127.0.0.1:7830"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var resp engineAutofillResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	assert.True(t, resp.Detected)
+	assert.True(t, resp.Running)
+	assert.Equal(t, fallbackSrv.URL, resp.EngineURL)
+	assert.False(t, resp.HasAPIKey)
+	assert.True(t, resp.FilledURL)
+	assert.False(t, resp.FilledAPIKey)
+	assert.Equal(t, "fallback", resp.Source)
+	assert.Equal(t, fallbackSrv.URL, db.GetSetting("dragonfly_engine_url", ""))
+
+	// Fallback stopped -> detected=false, running=false, nothing saved.
+	fallbackSrv.Close()
+	require.NoError(t, db.SetSetting("dragonfly_engine_url", ""))
+
+	req2 := httptest.NewRequest(http.MethodPost, "/api/engine/autofill", nil)
+	req2.Host = "127.0.0.1:7830"
+	rec2 := httptest.NewRecorder()
+	h.ServeHTTP(rec2, req2)
+	require.Equal(t, http.StatusOK, rec2.Code)
+
+	var resp2 engineAutofillResponse
+	require.NoError(t, json.Unmarshal(rec2.Body.Bytes(), &resp2))
+	assert.False(t, resp2.Detected)
+	assert.False(t, resp2.Running)
+	assert.Empty(t, resp2.EngineURL)
+	assert.False(t, resp2.FilledURL)
+	assert.Empty(t, db.GetSetting("dragonfly_engine_url", ""))
+
+	// Default port 8000 when settings.json has port <= 0.
+	zeroPortSettings := writeTempOMLXSettings(t, 0, "", false)
+	det := detectLocalEngineWith(context.Background(), zeroPortSettings, fallbackSrv.URL)
+	assert.True(t, det.Detected)
+	assert.Equal(t, "http://127.0.0.1:8000", det.EngineURL)
 }

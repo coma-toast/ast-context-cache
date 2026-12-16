@@ -11,6 +11,7 @@ import type {
   DataDirMoveOnConflict,
   DataDirMoveStatus,
   DocEntriesResponse,
+  EngineAutofillResponse,
   EnginePrewarmResponse,
   EngineResetResponse,
   EngineStatsResponse,
@@ -471,6 +472,8 @@ export const api = {
     const q = p.toString()
     return get<EngineStatsResponse>(`/api/engine/stats${q ? `?${q}` : ''}`)
   },
+  engineAutofill: (opts?: { force?: boolean }) =>
+    post<EngineAutofillResponse>('/api/engine/autofill', { force: Boolean(opts?.force) }),
   engineReset: (repoId?: string, clearEntries = false) =>
     post<EngineResetResponse>('/api/engine/reset', {
       repo_id: repoId ?? '',
