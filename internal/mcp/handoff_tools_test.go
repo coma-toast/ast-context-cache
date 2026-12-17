@@ -4,9 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,6 +20,7 @@ import (
 	"github.com/coma-toast/dragonfly/internal/db"
 	"github.com/coma-toast/dragonfly/internal/flags"
 	"github.com/coma-toast/dragonfly/internal/handoff"
+	"github.com/coma-toast/dragonfly/internal/ngramopt"
 )
 
 // setupHandoffToolTest indexes the trail fixture project, pins every handoff flag on (callers
@@ -323,4 +330,157 @@ func TestClaimsGrantedNoticeTruncates(t *testing.T) {
 	assert.True(t, strings.HasPrefix(text, "[claims_granted] internal/handoff/claims.go"))
 	assert.Equal(t, "[claims_granted] x.go (scratchpad)", grantNotice([]string{"x.go"}))
 	assert.Equal(t, "[claims_granted] +1 more (scratchpad)", grantNotice([]string{strings.Repeat("k", 200)}))
+}
+
+func TestOpenHandoffEngineWarmStartDisabled(t *testing.T) {
+	project := setupHandoffToolTest(t)
+	var prewarmCalls atomic.Int32
+	mockEngine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/admin/api/ngram/prewarm" {
+			prewarmCalls.Add(1)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer mockEngine.Close()
+
+	setFlagEnvs(t, map[string]string{
+		"DRAGONFLY_FEATURE_ENGINE": "false",
+		"DRAGONFLY_ENGINE_URL":     mockEngine.URL,
+	})
+
+	created := mustCall(t, toolHandoff, map[string]any{
+		"action":       "create",
+		"session_id":   t.Name() + "-parent",
+		"project_path": project,
+		"brief":        "Inspect pointer",
+		"pointers":     []any{"llamacpp.py"},
+	})
+	ref, _ := created["handoff"].(string)
+
+	opened := mustCall(t, toolOpenHandoff, map[string]any{"handoff": ref, "project_path": project})
+	assert.NotContains(t, opened, "engine_hint")
+	time.Sleep(50 * time.Millisecond)
+	assert.Zero(t, prewarmCalls.Load())
+}
+
+func TestOpenHandoffEngineWarmStartEnabledMockEngine(t *testing.T) {
+	project := setupHandoffToolTest(t)
+	require.NoError(t, os.WriteFile(filepath.Join(project, "pointer_seed.py"), []byte("def unique_pointer_warmstart_symbol():\n    return 42\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(project, ".env"), []byte("TOP_SECRET=do_not_send\n"), 0o644))
+
+	var mu sync.Mutex
+	var gotPayloads []map[string]any
+	var gotAuth string
+	prewarmDone := make(chan struct{}, 2)
+	mockEngine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/admin/api/ngram/prewarm" {
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			gotPayloads = append(gotPayloads, body)
+			gotAuth = r.Header.Get("Authorization")
+			mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status":        "ok",
+				"entries_added": 3,
+				"total_entries": 3,
+			})
+			select {
+			case prewarmDone <- struct{}{}:
+			default:
+			}
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer mockEngine.Close()
+
+	const testAuthVal = "fixture-auth-value"
+	setFlagEnvs(t, map[string]string{
+		"DRAGONFLY_FEATURE_ENGINE": "true",
+		"DRAGONFLY_ENGINE_URL":     mockEngine.URL,
+		"DRAGONFLY_ENGINE_API_KEY": testAuthVal,
+	})
+
+	// Empty project_path omits engine_hint even when Engine is enabled.
+	noProjCreated := mustCall(t, toolHandoff, map[string]any{
+		"action":     "create",
+		"session_id": t.Name() + "-noproj",
+		"brief":      "No project path",
+	})
+	noProjRef, _ := noProjCreated["handoff"].(string)
+	noProjOpened := mustCall(t, toolOpenHandoff, map[string]any{"handoff": noProjRef})
+	assert.NotContains(t, noProjOpened, "engine_hint")
+
+	// Handoff with pointer file seeds prewarm asynchronously and returns engine_hint without API key.
+	parent := t.Name() + "-parent"
+	capsule(t, project, parent)
+	created := mustCall(t, toolHandoff, map[string]any{
+		"action":       "create",
+		"session_id":   parent,
+		"project_path": project,
+		"brief":        "Warmstart from pointer and trail",
+		"pointers":     []any{"pointer_seed.py"},
+	})
+	ref, _ := created["handoff"].(string)
+
+	opened := mustCall(t, toolOpenHandoff, map[string]any{"handoff": ref})
+	rawResp, err := json.Marshal(opened)
+	require.NoError(t, err)
+	assert.NotContains(t, string(rawResp), testAuthVal)
+
+	hint, ok := opened["engine_hint"].(map[string]any)
+	require.True(t, ok, "expected engine_hint in %v", opened)
+	assert.Equal(t, ngramopt.RepoID(project), hint["ngram_repo_id"])
+	assert.Equal(t, mockEngine.URL, hint["engine_url"])
+	assert.Equal(t, true, hint["prewarm_dispatched"])
+
+	select {
+	case <-prewarmDone:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for async /admin/api/ngram/prewarm")
+	}
+
+	mu.Lock()
+	require.Len(t, gotPayloads, 1)
+	payload := gotPayloads[0]
+	auth := gotAuth
+	mu.Unlock()
+
+	assert.Equal(t, "Bearer "+testAuthVal, auth)
+	assert.Equal(t, ngramopt.RepoID(project), payload["repo_id"])
+	textsRaw, _ := json.Marshal(payload["texts"])
+	assert.Contains(t, string(textsRaw), "unique_pointer_warmstart_symbol")
+	assert.NotContains(t, string(textsRaw), "TOP_SECRET")
+}
+
+func TestOpenHandoffEngineWarmStartUnreachableEngine(t *testing.T) {
+	project := setupHandoffToolTest(t)
+	deadSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	deadURL := deadSrv.URL
+	deadSrv.Close()
+
+	setFlagEnvs(t, map[string]string{
+		"DRAGONFLY_FEATURE_ENGINE": "true",
+		"DRAGONFLY_ENGINE_URL":     deadURL,
+	})
+
+	created := mustCall(t, toolHandoff, map[string]any{
+		"action":       "create",
+		"session_id":   t.Name() + "-parent",
+		"project_path": project,
+		"brief":        "Unreachable engine check",
+		"pointers":     []any{"llamacpp.py"},
+	})
+	ref, _ := created["handoff"].(string)
+
+	start := time.Now()
+	opened := mustCall(t, toolOpenHandoff, map[string]any{"handoff": ref, "project_path": project})
+	assert.Less(t, time.Since(start), time.Second)
+	hint, ok := opened["engine_hint"].(map[string]any)
+	require.True(t, ok, "expected engine_hint in %v", opened)
+	assert.Equal(t, ngramopt.RepoID(project), hint["ngram_repo_id"])
+	assert.Equal(t, deadURL, hint["engine_url"])
+	assert.Equal(t, true, hint["prewarm_dispatched"])
 }

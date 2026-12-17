@@ -2,25 +2,20 @@ package dashboard
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/coma-toast/dragonfly/internal/db"
 	"github.com/coma-toast/dragonfly/internal/engineclient"
 	"github.com/coma-toast/dragonfly/internal/flags"
-	"github.com/coma-toast/dragonfly/internal/ignorefiles"
 	"github.com/coma-toast/dragonfly/internal/indexer"
+	"github.com/coma-toast/dragonfly/internal/ngramopt"
 	"github.com/coma-toast/dragonfly/internal/realtime"
 	"github.com/coma-toast/dragonfly/internal/trail"
 )
@@ -115,16 +110,8 @@ type localEngineDetection struct {
 	Error     string
 }
 
-var slugUnsafeRe = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
-
 func safeRepoSlug(projectPath string) string {
-	clean := filepath.Clean(strings.TrimSpace(projectPath))
-	if clean == "" || clean == "." {
-		return ""
-	}
-	base := slugUnsafeRe.ReplaceAllString(filepath.Base(clean), "_")
-	sum := sha256.Sum256([]byte(clean))
-	return base + "_" + hex.EncodeToString(sum[:4])
+	return ngramopt.RepoID(projectPath)
 }
 
 func engineConfigFromSettings() engineclient.Config {
@@ -250,7 +237,7 @@ func handleEnginePrewarm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	started := time.Now()
-	texts := collectSafeDraftTexts(projectPath, 60)
+	texts := ngramopt.CollectSafeDraftTexts(projectPath, 60)
 	repoID := strings.TrimSpace(reqBody.RepoID)
 	if repoID == "" {
 		repoID = safeRepoSlug(projectPath)
@@ -590,7 +577,7 @@ func pushEnginePrewarm(projectPath string) {
 	if !client.Enabled() {
 		return
 	}
-	texts := collectSafeDraftTexts(projectPath, 20)
+	texts := ngramopt.CollectSafeDraftTexts(projectPath, 20)
 	if len(texts) == 0 {
 		return
 	}
@@ -601,56 +588,4 @@ func pushEnginePrewarm(projectPath string) {
 		Texts:  texts,
 		Weight: 1,
 	})
-}
-
-func isSecretOrIgnoredPath(rel string) bool {
-	base := strings.ToLower(filepath.Base(rel))
-	if strings.HasPrefix(base, ".env") || strings.HasSuffix(base, ".pem") || strings.HasSuffix(base, ".key") || strings.HasSuffix(base, ".p12") {
-		return true
-	}
-	if strings.Contains(base, "secret") || strings.Contains(base, "credential") {
-		return true
-	}
-	return false
-}
-
-func collectSafeDraftTexts(projectPath string, maxFiles int) []string {
-	ign := ignorefiles.New(projectPath, []string{"node_modules", ".git", "vendor"})
-	var texts []string
-	_ = filepath.WalkDir(projectPath, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			name := d.Name()
-			if name == ".git" || name == "node_modules" || name == "vendor" {
-				return filepath.SkipDir
-			}
-			if ign != nil && path != projectPath && ign.Excluded(path, true) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if len(texts) >= maxFiles {
-			return fs.SkipAll
-		}
-		rel, rerr := filepath.Rel(projectPath, path)
-		if rerr != nil || isSecretOrIgnoredPath(rel) {
-			return nil
-		}
-		if ign != nil && ign.Excluded(path, false) {
-			return nil
-		}
-		info, ierr := d.Info()
-		if ierr != nil || info.Size() == 0 || info.Size() > 256*1024 {
-			return nil
-		}
-		raw, rerr := os.ReadFile(path)
-		if rerr != nil || !utf8.Valid(raw) {
-			return nil
-		}
-		texts = append(texts, string(raw))
-		return nil
-	})
-	return texts
 }
