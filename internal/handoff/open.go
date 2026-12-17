@@ -140,6 +140,7 @@ func (s *realService) Open(ctx context.Context, req OpenRequest) (*OpenResponse,
 	if project == "" {
 		project = h.project
 	}
+	resp.ProjectPath = project
 	switch {
 	case !resumed:
 		childrenOpened.Inc()
@@ -353,6 +354,9 @@ func (s *realService) openDigest(h *handoffRow, sid SessionID, resumed bool, bud
 		if err != nil {
 			return nil, err
 		}
+		if next == nil {
+			collectSeedFiles(&resp.SeedFiles, sec, items)
+		}
 		offset := 0
 		if next != nil && sec == next.Section {
 			offset = max(0, next.Offset)
@@ -402,6 +406,35 @@ func appendDigestItem(resp *OpenResponse, it snapshotItem) (undo func()) {
 		return func() { resp.Trail = resp.Trail[:len(resp.Trail)-1] }
 	}
 	return func() {}
+}
+
+func collectSeedFiles(dst *[]string, sec Section, items []snapshotItem) {
+	switch sec {
+	case SectionPointer:
+		for _, it := range items {
+			if it.fileRel != "" {
+				*dst = append(*dst, it.fileRel)
+			} else if p, _, _, ok := parseDedupKey(it.key); ok && p != "" {
+				*dst = append(*dst, p)
+			} else if f, _, ok := strings.Cut(it.key, "|"); ok && f != "" {
+				*dst = append(*dst, f)
+			} else if it.key != "" {
+				*dst = append(*dst, it.key)
+			}
+		}
+	case SectionTrail:
+		for _, it := range items {
+			var tc trailContent
+			if json.Unmarshal([]byte(it.content), &tc) != nil {
+				continue
+			}
+			for _, hit := range tc.TopHits {
+				if idx := strings.LastIndex(hit, "#"); idx > 0 {
+					*dst = append(*dst, hit[:idx])
+				}
+			}
+		}
+	}
 }
 
 // scratchpadDigest summarizes the tree's scratchpad: counts by type, the latest headlines, dead

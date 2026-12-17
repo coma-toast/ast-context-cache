@@ -222,6 +222,13 @@ type ScratchpadDigest struct {
 	Claims   []ClaimView       `json:"claims,omitempty"`
 }
 
+// EngineHint gives a Dragonfly Engine harness the repo binding and warm-start status on open.
+type EngineHint struct {
+	NgramRepoID       string `json:"ngram_repo_id"`
+	EngineURL         string `json:"engine_url,omitempty"`
+	PrewarmDispatched bool   `json:"prewarm_dispatched"`
+}
+
 // OpenResponse is the compact open digest (OP-3).
 type OpenResponse struct {
 	Handoff     HandoffRef        `json:"handoff"`
@@ -241,11 +248,14 @@ type OpenResponse struct {
 	Truncated   bool              `json:"truncated,omitempty"`
 	Next        *PageCursor       `json:"next,omitempty"`
 	CodecLegend string            `json:"codec_legend,omitempty"`
+	EngineHint  *EngineHint       `json:"engine_hint,omitempty"`
 	// TokensAvailable and TokensDelivered are the child's running OB-2 totals after this call:
 	// the snapshot content it could pull, and what open and expand delivered. The MCP layer
 	// logs the difference as handoff tokens saved; they are not sent to the agent.
-	TokensAvailable int `json:"-"`
-	TokensDelivered int `json:"-"`
+	TokensAvailable int      `json:"-"`
+	TokensDelivered int      `json:"-"`
+	ProjectPath     string   `json:"-"`
+	SeedFiles       []string `json:"-"`
 }
 
 // ExpandRequest expands snapshot items on demand (OP-4). Items are snapshot item ids; All

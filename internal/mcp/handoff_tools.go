@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -11,9 +13,11 @@ import (
 	"github.com/coma-toast/dragonfly/internal/codec"
 	astcontext "github.com/coma-toast/dragonfly/internal/context"
 	"github.com/coma-toast/dragonfly/internal/db"
+	"github.com/coma-toast/dragonfly/internal/engineclient"
 	"github.com/coma-toast/dragonfly/internal/errs"
 	"github.com/coma-toast/dragonfly/internal/flags"
 	"github.com/coma-toast/dragonfly/internal/handoff"
+	"github.com/coma-toast/dragonfly/internal/ngramopt"
 	"github.com/coma-toast/dragonfly/internal/sys"
 )
 
@@ -26,6 +30,10 @@ const (
 	actionAll = "all"
 	// maxGrantNoticeTokens caps the claims_granted content item (CL-5, NFR-3).
 	maxGrantNoticeTokens = 30
+
+	handoffPrewarmMaxFiles = 20
+	handoffPrewarmMaxBytes = 16 * 1024
+	handoffPrewarmTimeout  = 8 * time.Second
 )
 
 // errHandoffNotStarted is reported, as a plain {"error"}, when no service is installed.
@@ -256,6 +264,7 @@ func (c *handoffCall) runOpenHandoff(ctx context.Context, svc handoff.Service) (
 				resp.CodecLegend = strings.TrimSpace(leg)
 			}
 		}
+		attachEngineWarmStart(resp, next != nil)
 		c.recordDelivery(!resp.Resumed, resp.TokensAvailable, resp.TokensDelivered, resp.TokensUsed)
 		return resp, nil
 	case "expand":
@@ -314,6 +323,60 @@ func (c *handoffCall) recordDelivery(firstOpen bool, available, delivered, used 
 		return
 	}
 	c.savings.TokensSaved = -used
+}
+
+func attachEngineWarmStart(resp *handoff.OpenResponse, isPaging bool) {
+	if resp == nil || resp.ProjectPath == "" || !flags.Enabled(flags.KeyDragonflyEngine) {
+		return
+	}
+	repoID := ngramopt.RepoID(resp.ProjectPath)
+	if repoID == "" {
+		return
+	}
+	cfg := engineConfigFromMCP()
+	cfg.Timeout = handoffPrewarmTimeout
+	client := engineclient.New(cfg)
+
+	hint := &handoff.EngineHint{
+		NgramRepoID: repoID,
+		EngineURL:   sanitizedEngineURL(cfg.BaseURL),
+	}
+	if !isPaging && client.Enabled() {
+		hint.PrewarmDispatched = true
+		projectPath := resp.ProjectPath
+		seedFiles := slices.Clone(resp.SeedFiles)
+		go prewarmHandoffEngine(client, projectPath, repoID, seedFiles)
+	}
+	resp.EngineHint = hint
+}
+
+func prewarmHandoffEngine(client *engineclient.Client, projectPath, repoID string, seedFiles []string) {
+	ctx, cancel := context.WithTimeout(context.Background(), handoffPrewarmTimeout)
+	defer cancel()
+
+	texts := ngramopt.CollectSafeFileTexts(projectPath, seedFiles, handoffPrewarmMaxFiles, handoffPrewarmMaxBytes)
+	if len(texts) == 0 {
+		texts = ngramopt.CollectSafeDraftTexts(projectPath, handoffPrewarmMaxFiles)
+	}
+	if len(texts) == 0 {
+		logger.Debug("Skipped handoff engine prewarm: no readable draft texts", "project_path", projectPath, "repo_id", repoID)
+		return
+	}
+	if _, err := ngramopt.PrewarmRepo(ctx, client, projectPath, repoID, "", "", texts, ""); err != nil {
+		logger.Debug("Handoff engine prewarm failed", "project_path", projectPath, "repo_id", repoID, "error", err)
+	}
+}
+
+func sanitizedEngineURL(raw string) string {
+	clean := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if clean == "" {
+		return ""
+	}
+	if u, err := url.Parse(clean); err == nil && u.User != nil {
+		u.User = nil
+		clean = u.String()
+	}
+	return clean
 }
 
 // touchHandoffSession records MCP activity for a tree session (FI-3); other sessions cost one

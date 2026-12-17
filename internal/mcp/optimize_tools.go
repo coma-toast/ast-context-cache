@@ -48,7 +48,7 @@ func getDraftContextTool() Tool {
 	}
 }
 
-func engineClientFromMCP() *engineclient.Client {
+func engineConfigFromMCP() engineclient.Config {
 	enabled := flags.Enabled(flags.KeyDragonflyEngine)
 	baseURL := strings.TrimSpace(db.GetSetting("dragonfly_engine_url", ""))
 	if baseURL == "" {
@@ -58,11 +58,15 @@ func engineClientFromMCP() *engineclient.Client {
 	if apiKey == "" {
 		apiKey = strings.TrimSpace(os.Getenv("DRAGONFLY_ENGINE_API_KEY"))
 	}
-	return engineclient.New(engineclient.Config{
+	return engineclient.Config{
 		Enabled: enabled,
 		BaseURL: baseURL,
 		APIKey:  apiKey,
-	})
+	}
+}
+
+func engineClientFromMCP() *engineclient.Client {
+	return engineclient.New(engineConfigFromMCP())
 }
 
 func handleOptimizeRepo(projectPath, scope string, includeExported bool) string {
